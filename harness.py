@@ -1,0 +1,371 @@
+#!/usr/bin/env python3
+"""
+harness.py - Red Team Pentest Harness
+Main orchestrator for web app / DeFi / API pentesting
+
+Usage:
+  python3 harness.py -t example.com
+  python3 harness.py -t example.com --modules recon,cors,ssrf
+  python3 harness.py -t https://app.defi.com --jwt <token> --defi
+  python3 harness.py -f targets.txt --full
+"""
+
+import argparse
+import json
+import os
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+# Ensure modules dir is in path
+sys.path.insert(0, str(Path(__file__).parent / "modules"))
+
+import recon as recon_mod
+import api_auth_bypass as auth_mod
+import ssrf as ssrf_mod
+import idor as idor_mod
+import cors as cors_mod
+import defi as defi_mod
+import injection as injection_mod
+import api_advanced as api_advanced_mod
+import infra as infra_mod
+import race_smuggling as race_mod
+import business_logic as bizlogic_mod
+import deserialization as deser_mod
+import oauth_sso as oauth_mod
+import fileupload as fileupload_mod
+import cloud_container as cloud_mod
+import websocket_attacks as ws_mod
+import framework_misconfig as framework_mod
+import credential_exposure as creds_mod
+import protocol_attacks as protocol_mod
+import defi_advanced as defi_adv_mod
+import defi_poc as defi_poc_mod
+import desync as desync_mod
+import cache_poison as cache_poison_mod
+import nextjs_rce as nextjs_rce_mod
+
+
+BANNER = """
+\033[1;31m
+ ██████╗ ███████╗██████╗ ████████╗███████╗ █████╗ ███╗   ███╗
+ ██╔══██╗██╔════╝██╔══██╗╚══██╔══╝██╔════╝██╔══██╗████╗ ████║
+ ██████╔╝█████╗  ██║  ██║   ██║   █████╗  ███████║██╔████╔██║
+ ██╔══██╗██╔══╝  ██║  ██║   ██║   ██╔══╝  ██╔══██║██║╚██╔╝██║
+ ██║  ██║███████╗██████╔╝   ██║   ███████╗██║  ██║██║ ╚═╝ ██║
+ ╚═╝  ╚═╝╚══════╝╚═════╝    ╚═╝   ╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝
+\033[0m
+ \033[1;33mWeb / API / DeFi Red Team Harness\033[0m
+ \033[0;37mFor authorized pentesting only. Use responsibly.\033[0m
+"""
+
+MODULES = {
+    # ── Round 1 ──────────────────────────────────────────────────────────────
+    "recon":        ("Subdomain enum, live host probe, port scan, tech fingerprint",  recon_mod),
+    "auth":         ("API auth bypass: JWT, method override, mass assignment, OAuth", auth_mod),
+    "ssrf":         ("SSRF: metadata endpoints, localhost bypass, protocol smuggling",ssrf_mod),
+    "idor":         ("IDOR: ID enum, horizontal privesc, encoded IDs, GraphQL, DeFi", idor_mod),
+    "cors":         ("CORS: reflected origin, null, subdomain bypass, CSRF chain",    cors_mod),
+    "defi":         ("DeFi/Web3: RPC, secrets, ABI, oracle, replay, flash loan",      defi_mod),
+    # ── Round 2 ──────────────────────────────────────────────────────────────
+    "injection":    ("XSS, SQLi, XXE, SSTI, path traversal, CRLF, host header",      injection_mod),
+    "api_advanced": ("GraphQL introspection/batch, BOPLA, rate limit, JWT kid, HPP",  api_advanced_mod),
+    "infra":        ("Subdomain takeover, S3/GCS, exposed files, headers, TLS, DNS",  infra_mod),
+    "race":         ("Race conditions (TOCTOU), HTTP smuggling (CL.TE/TE.CL), cache", race_mod),
+    # ── Round 3 ──────────────────────────────────────────────────────────────
+    "bizlogic":     ("Neg amounts, price tamper, workflow skip, OTP, session, ATO",   bizlogic_mod),
+    "deser":        ("Java/Python pickle/PHP/Node.js deserialization, ViewState",      deser_mod),
+    "oauth":        ("PKCE downgrade, state fixation, SAML XSW, SSO linking bypass",  oauth_mod),
+    "fileupload":   ("MIME bypass, polyglot, zip slip, ImageTragick, SVG XXE",         fileupload_mod),
+    "cloud":        ("IMDSv2 SSRF, ECS/Lambda/K8s/Docker, container escape, GQL",     cloud_mod),
+    # ── Round 4 ──────────────────────────────────────────────────────────────
+    "websocket":    ("WS origin bypass, unauth upgrade, replay, SSRF, CSWSH, DoS",    ws_mod),
+    "framework":    ("Spring Actuator, Laravel, Django, WP, Drupal, Log4Shell, Struts", framework_mod),
+    "creds":        ("Git exposure, .env, backups, admin panels, source maps, Swagger", creds_mod),
+    "protocol":     ("gRPC, WebDAV, SMTP injection, JSONP, JSON interop, HTTP/2",      protocol_mod),
+    "defi_adv":     ("Proxy vulns, permit phishing, multicall reentrancy, bridge, RPC key", defi_adv_mod),
+    "defi_poc":     ("Foundry fork-based DeFi PoC runner (needs FORK_RPC+ALLOW_FOUNDRY)", defi_poc_mod),
+    "desync":       ("HTTP desync: CL.TE / TE.CL / CL.0 / TE.TE raw sockets",           desync_mod),
+    "cache_poison": ("Cache poisoning canary, Host-header, cache deception",        cache_poison_mod),
+    "nextjs_rce":   ("React2Shell CVE-2025-55182 Next.js Server Action probe",      nextjs_rce_mod),
+}
+
+
+def print_banner():
+    print(BANNER)
+
+
+def parse_targets(args) -> list:
+    targets = []
+    if args.target:
+        t = args.target.strip()
+        if not t.startswith("http"):
+            t = f"https://{t}"
+        targets.append(t)
+    if args.file:
+        with open(args.file) as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#"):
+                    if not line.startswith("http"):
+                        line = f"https://{line}"
+                    targets.append(line)
+    return list(set(targets))
+
+
+def normalize_domain(target: str) -> str:
+    from urllib.parse import urlparse
+    p = urlparse(target)
+    return p.netloc or p.path
+
+
+def run_module(name, mod, targets, args, all_findings):
+    print(f"\n\033[1;36m{'─'*60}\033[0m")
+    print(f"\033[1;36m[MODULE] {name.upper()}\033[0m")
+    print(f"\033[0;37m{MODULES[name][0]}\033[0m")
+    print(f"\033[1;36m{'─'*60}\033[0m")
+
+    import inspect
+    try:
+        # ── Modules with bespoke execution shape ─────────────────
+        if name == "recon":
+            for target in targets:
+                domain = normalize_domain(target)
+                outdir = Path(args.output) / domain / "recon"
+                mod.run(domain, outdir)
+            return
+
+        if name == "defi_poc":
+            import os as _os
+            _rpc = _os.environ.get("FORK_RPC")
+            if _rpc and _os.environ.get("ALLOW_FOUNDRY") == "1":
+                results = mod.run(targets=targets, rpc_url=_rpc)
+                all_findings.extend(results or [])
+            else:
+                print("[!] defi_poc needs FORK_RPC + ALLOW_FOUNDRY=1 — skipping")
+            return
+
+        # ── Everything else: pass only kwargs the module accepts ─
+        candidate_kwargs = {
+            "auth_token":   args.jwt,
+            "jwt_token":    args.jwt,
+            "wordlist_path": args.wordlist,
+            "oob_domain":   args.oob,
+            "own_id":       args.own_id,
+            "deep":         args.deep,
+            "known_email":  getattr(args, "email", None),
+            "pre_2fa_token": None,
+            "expired_token": None,
+            "target_email":  None,
+            "client_id":     None,
+            "subdomains":    None,
+            "test_xxe_upload": False,
+            "ssrf_param":    "url",
+            "rpc_url":       __import__("os").environ.get("FORK_RPC"),
+            "quick":         getattr(args, "creds_quick", False),
+            "contract_addresses": [],
+            "etherscan_api_key":  __import__("os").environ.get("ETHERSCAN_API_KEY"),
+        }
+        sig = inspect.signature(mod.run)
+        accepted = set(sig.parameters.keys())
+        kwargs = {k: v for k, v in candidate_kwargs.items() if k in accepted}
+        results = mod.run(targets, **kwargs)
+        all_findings.extend(results or [])
+
+    except Exception as e:
+        print(f"\033[1;31m[ERROR]\033[0m Module {name} failed: {e}")
+        import traceback
+        traceback.print_exc()
+
+
+def generate_report(findings, output_dir, targets):
+    """Generate markdown + JSON report."""
+    ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    report_dir = Path(output_dir) / "reports"
+    report_dir.mkdir(parents=True, exist_ok=True)
+
+    json_path = report_dir / f"findings_{ts}.json"
+    md_path = report_dir / f"report_{ts}.md"
+
+    # JSON
+    json_path.write_text(json.dumps(findings, indent=2))
+
+    # Severity grouping
+    by_sev = {"CRITICAL": [], "HIGH": [], "MEDIUM": [], "LOW": [], "INFO": []}
+    for f in findings:
+        sev = f.get("severity", "INFO")
+        by_sev.setdefault(sev, []).append(f)
+
+    # Markdown report
+    lines = [
+        f"# Red Team Pentest Report",
+        f"",
+        f"**Date:** {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}",
+        f"**Targets:** {', '.join(targets)}",
+        f"**Total Findings:** {len(findings)}",
+        f"",
+        f"## Summary",
+        f"",
+        f"| Severity | Count |",
+        f"|----------|-------|",
+    ]
+    for sev in ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]:
+        count = len(by_sev.get(sev, []))
+        if count:
+            lines.append(f"| {sev} | {count} |")
+
+    lines += ["", "---", ""]
+
+    for sev in ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]:
+        sev_findings = by_sev.get(sev, [])
+        if not sev_findings:
+            continue
+        lines.append(f"## {sev} Findings ({len(sev_findings)})")
+        lines.append("")
+        for i, f in enumerate(sev_findings, 1):
+            lines += [
+                f"### {i}. {f.get('title', 'Unknown')}",
+                f"",
+                f"- **Module:** `{f.get('module', '')}`",
+                f"- **URL:** `{f.get('url', '')}`",
+                f"- **Detail:** {f.get('detail', '')}",
+            ]
+            if f.get("evidence"):
+                lines += [
+                    f"",
+                    f"**Evidence:**",
+                    f"```",
+                    f"{f.get('evidence', '')[:500]}",
+                    f"```",
+                ]
+            if f.get("payload") or f.get("payload_origin"):
+                payload = f.get("payload") or f.get("payload_origin", "")
+                lines += [f"- **Payload:** `{payload[:200]}`"]
+            lines.append("")
+
+    lines += [
+        "---",
+        "",
+        "*Generated by RedTeam Harness — for authorized pentesting only.*",
+    ]
+
+    md_path.write_text("\n".join(lines))
+
+    print(f"\n\033[1;32m[REPORT]\033[0m")
+    print(f"  JSON: {json_path}")
+    print(f"  MD:   {md_path}")
+    return md_path, json_path
+
+
+def main():
+    print_banner()
+
+    parser = argparse.ArgumentParser(
+        description="Red Team Harness — Web / API / DeFi Pentesting"
+    )
+
+    # Target
+    target_grp = parser.add_argument_group("Target")
+    target_grp.add_argument("-t", "--target", help="Single target domain or URL")
+    target_grp.add_argument("-f", "--file", help="File with list of targets (one per line)")
+
+    # Modules
+    mod_grp = parser.add_argument_group("Modules")
+    mod_grp.add_argument("--modules", default="all",
+                         help="Comma-separated modules: recon,auth,ssrf,idor,cors,defi (default: all)")
+    mod_grp.add_argument("--full", action="store_true",
+                         help="Run all modules including deep scans")
+    mod_grp.add_argument("--defi", action="store_true",
+                         help="Enable DeFi/Web3 specific modules")
+    mod_grp.add_argument("--creds-quick", action="store_true",
+                         help="Quick creds scan: 12 requests, not 600")
+    mod_grp.add_argument("--deep", action="store_true",
+                         help="Deep mode: crawl all discovered endpoints")
+
+    # Auth
+    auth_grp = parser.add_argument_group("Auth")
+    auth_grp.add_argument("--jwt", help="JWT token to use for authenticated tests")
+    auth_grp.add_argument("--cookie", help="Cookie string (name=value)")
+    auth_grp.add_argument("--header", help="Custom header (Name:Value)")
+    auth_grp.add_argument("--wordlist", help="Wordlist for JWT bruteforce")
+
+    # IDOR
+    idor_grp = parser.add_argument_group("IDOR")
+    idor_grp.add_argument("--own-id", type=int, default=1,
+                          help="Your known user/object ID for IDOR baseline (default: 1)")
+
+    # SSRF
+    ssrf_grp = parser.add_argument_group("SSRF")
+    ssrf_grp.add_argument("--oob", help="OOB domain for blind SSRF (e.g. interactsh/Burp Collaborator)")
+
+    # Output
+    out_grp = parser.add_argument_group("Output")
+    out_grp.add_argument("-o", "--output", default="./output",
+                         help="Output directory (default: ./output)")
+
+    args = parser.parse_args()
+
+    if not args.target and not args.file:
+        parser.print_help()
+        sys.exit(1)
+
+    targets = parse_targets(args)
+    if not targets:
+        print("[!] No valid targets found")
+        sys.exit(1)
+
+    # Determine which modules to run
+    if args.full:
+        selected = list(MODULES.keys())
+    elif args.modules == "all":
+        selected = list(MODULES.keys())
+    else:
+        selected = [m.strip().lower() for m in args.modules.split(",")]
+        invalid = [m for m in selected if m not in MODULES]
+        if invalid:
+            print(f"[!] Unknown modules: {', '.join(invalid)}")
+            print(f"    Available: {', '.join(MODULES.keys())}")
+            sys.exit(1)
+
+    if args.defi and "defi" not in selected:
+        selected.append("defi")
+
+    print(f"\033[1;32m[*] Targets:\033[0m {', '.join(targets)}")
+    print(f"\033[1;32m[*] Modules:\033[0m {', '.join(selected)}")
+    print(f"\033[1;32m[*] Output:\033[0m  {args.output}")
+    print(f"\033[1;32m[*] Start:\033[0m   {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
+
+    all_findings = []
+    start = time.time()
+
+    for mod_name in selected:
+        _, mod = MODULES[mod_name]
+        run_module(mod_name, mod, targets, args, all_findings)
+
+    elapsed = time.time() - start
+
+    # Summary
+    print(f"\n\033[1;32m{'═'*60}\033[0m")
+    print(f"\033[1;32m SCAN COMPLETE\033[0m  ({elapsed:.1f}s)")
+    print(f"\033[1;32m{'═'*60}\033[0m")
+
+    by_sev = {}
+    for f in all_findings:
+        s = f.get("severity", "INFO")
+        by_sev[s] = by_sev.get(s, 0) + 1
+
+    for sev, color in [("CRITICAL", "\033[1;31m"), ("HIGH", "\033[0;31m"),
+                        ("MEDIUM", "\033[0;33m"), ("LOW", "\033[0;34m"), ("INFO", "\033[0;37m")]:
+        cnt = by_sev.get(sev, 0)
+        if cnt:
+            print(f"  {color}{sev}\033[0m: {cnt}")
+
+    print(f"\n  Total: {len(all_findings)} findings across {len(targets)} target(s)")
+
+    if all_findings:
+        generate_report(all_findings, args.output, targets)
+
+
+if __name__ == "__main__":
+    main()

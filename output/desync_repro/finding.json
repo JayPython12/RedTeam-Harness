@@ -1,0 +1,10 @@
+[
+  {
+    "module": "desync",
+    "severity": "HIGH",
+    "title": "TE.TE desync: smuggled bytes produced extra response(s)",
+    "url": "https://testnet.ticko.xyz",
+    "detail": "obf=Transfer-Encoding : chunked | base=[301] | got=[301, 404] | extra=[404]",
+    "evidence": "HTTP/1.1 301 Moved Permanently\r\nDate: Thu, 26 Nov 2026 08:36:07 GMT\r\nContent-Type: text/html\r\nTransfer-Encoding: chunked\r\nConnection: keep-alive\r\nlocation: https://testnet.ticko.xyz/trade\r\nServer: cloudflare\r\nx-frame-options: DENY\r\nx-content-type-options: nosniff\r\nreferrer-policy: strict-origin-when-cross-origin\r\npermissions-policy: camera=(), microphone=(), geolocation=()\r\nstrict-transport-securi"
+  }
+]
