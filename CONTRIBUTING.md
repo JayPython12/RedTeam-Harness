@@ -31,3 +31,24 @@ A detector that fires on "suspicious response" must also fire on
 `harness.py` filters kwargs by each module's `run()` signature. A new
 flag must be (1) added to `candidate_kwargs` and (2) declared in the
 module's `run()` signature. Only one of the two is a silent no-op.
+
+## Verification anchors
+
+A verification step is only as reliable as the string it searches
+for. Every `grep`-based check must be paired with a positive control
+(search for a string you know is present) to confirm the check itself
+works.
+
+Examples of anchor mismatches from this session:
+
+- `_timed` patch: `src.replace("def run(url, findings, options):", …)`
+  didn't match (real signature was different) but the appended loop
+  was added anyway → NameError at import.
+- Rule A comment restore: guard searched for `404 is MEANINGFUL` but
+  the comment text says `4xx 'extra' … is MEANINGFUL` → false "not
+  landed" report while the comment was already present.
+
+Rule: before running a `grep`-based verification, run the same
+`grep` against the known-good state and confirm it returns what you
+expect. If the anchor itself is wrong, no amount of re-running the
+check will tell you.
