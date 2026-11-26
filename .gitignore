@@ -1,0 +1,4 @@
+output/reports/
+output/*.log
+__pycache__/
+*.pyc
