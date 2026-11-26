@@ -12,6 +12,7 @@ Covers:
 """
 
 import requests
+import uuid
 import re
 import sys
 import json
@@ -97,10 +98,10 @@ def test_ssrf_param(base_url: str, param: str, payload: str, session: requests.S
 
         # Cloud metadata indicators
         indicators = [
-            "ami-id", "instance-id", "iam", "security-credentials",  # AWS
+            "ami-id", "instance-id", "iam/security-credentials",  # AWS
             "computeMetadata", "serviceAccounts",                       # GCP
             "subscriptionId", "resourceGroupName",                      # Azure
-            "metadata",
+            "ami-id", "metadata.google.internal",
         ]
         for ind in indicators:
             if ind.lower() in body:
@@ -132,20 +133,30 @@ def probe_metadata_endpoints(base_url: str, params: List[str], session: requests
                 break  # found one, move on
 
 
-def probe_localhost_bypass(base_url: str, params: List[str], session: requests.Session):
-    """Test localhost bypass techniques."""
+def probe_localhost_bypass(base_url: str, params: List[str],
+                           session: requests.Session):
+    """Test localhost bypass techniques with differential suppression.
+
+    The pre-differential version fired on ANY 200 with body > 50 bytes,
+    which on an SPA (returns 200 for every path) means every request
+    produces a finding. The differential sends the same shape request
+    with a benign token as the injected value; if the benign response
+    has the same body, the SPA is reflecting the URL — not bypassing.
+    """
+    from modules._differential import differential_probe
+
     for bypass in LOCALHOST_BYPASSES:
         for param in params[:5]:
-            test_url = f"{base_url}?{param}={quote(bypass + '/admin')}"
-            try:
-                r = session.get(test_url, verify=False, timeout=8)
-                if r.status_code == 200 and len(r.text) > 50:
-                    finding("HIGH", f"SSRF localhost bypass via {param}",
-                            test_url, bypass, r.text[:200])
-            except Exception:
-                pass
-
-
+            injected = f"{base_url}?{param}={quote(bypass + '/admin')}"
+            control  = f"{base_url}?{param}={quote('ssrf-control-' + uuid.uuid4().hex[:8])}"
+            diff = differential_probe(session, injected, control,
+                                      tokens_to_strip=(bypass, "admin"))
+            if diff is None:
+                continue
+            inj_body, ctl_body, delta = diff
+            finding("HIGH", f"SSRF localhost bypass via {param}",
+                    injected, bypass,
+                    f"delta={delta} | injected[:200]={inj_body[:200]}")
 def test_protocol_smuggling(base_url: str, params: List[str], session: requests.Session):
     """Test file://, dict://, gopher:// protocol handlers."""
     protocols = [
@@ -223,7 +234,7 @@ def test_defi_rpc_ssrf(base_url: str, params: List[str], session: requests.Sessi
             try:
                 r = session.get(test_url, verify=False, timeout=8)
                 body = r.text
-                if '"jsonrpc"' in body or '"result"' in body or "eth_" in body:
+                if '"jsonrpc"' in body and '"id"' in body:
                     finding("CRITICAL", "SSRF → Internal Ethereum RPC node exposed",
                             test_url, rpc_target, body[:300])
             except Exception:
@@ -236,7 +247,7 @@ def test_defi_rpc_ssrf(base_url: str, params: List[str], session: requests.Sessi
                 # Some apps take rpc_url in body
                 r = session.post(base_url, json={"rpc_url": target, "data": rpc_payload},
                                  verify=False, timeout=8)
-                if '"jsonrpc"' in r.text or '"result"' in r.text:
+                if '"jsonrpc"' in r.text and '"id"' in r.text:
                     finding("CRITICAL", "SSRF → RPC node via POST body rpc_url",
                             base_url, rpc_payload, r.text[:300])
             except Exception:
