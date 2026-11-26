@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""
+cors.py - CORS Misconfiguration Attack Module
+
+Covers:
+- Wildcard origin with credentials
+- Null origin bypass
+- Subdomain trust bypass
+- Pre-domain bypass (evil.target.com)
+- Post-domain bypass (target.com.evil.com)
+- Special character injection in Origin
+- Reflected origin (arbitrary origin allowed)
+- DeFi: CORS on RPC/wallet endpoints
+"""
+
+import requests
+import json
+import sys
+import re
+from urllib.parse import urlparse, urljoin
+from typing import List, Dict
+
+requests.packages.urllib3.disable_warnings()
+
+FINDINGS = []
+
+def finding(severity, title, url, payload_origin, evidence=""):
+    f = {
+        "module": "cors",
+        "severity": severity,
+        "title": title,
+        "url": url,
+        "payload_origin": payload_origin,
+        "evidence": evidence
+    }
+    FINDINGS.append(f)
+    color = {"CRITICAL": "\033[1;31m", "HIGH": "\033[0;31m", "MEDIUM": "\033[0;33m"}.get(severity, "")
+    print(f"{color}[{severity}]\033[0m {title}")
+    print(f"   URL:    {url}")
+    print(f"   Origin: {payload_origin}")
+    if evidence:
+        print(f"   ACAO:   {evidence}")
+
+
+def build_bypass_origins(target_url: str) -> List[Dict]:
+    """Generate all CORS bypass origin payloads for a given target."""
+    parsed = urlparse(target_url)
+    domain = parsed.netloc  # e.g. api.target.com
+    base_domain = ".".join(domain.split(".")[-2:])  # target.com
+
+    payloads = [
+        # Reflected / arbitrary origin
+        {"label": "arbitrary origin", "origin": "https://evil.com"},
+        {"label": "null origin", "origin": "null"},
+        {"label": "null origin (file)", "origin": "null"},
+
+        # Subdomain of target (target has wildcard subdomain trust)
+        {"label": "pre-domain bypass", "origin": f"https://evil.{base_domain}"},
+        {"label": "subdomain", "origin": f"https://subdomain.{base_domain}"},
+
+        # Post-domain (attacker registers target.com.evil.com)
+        {"label": "post-domain bypass", "origin": f"https://{base_domain}.evil.com"},
+        {"label": "post-domain 2", "origin": f"https://{domain}.evil.com"},
+
+        # Same domain, different protocol
+        {"label": "HTTP downgrade", "origin": f"http://{domain}"},
+
+        # Unicode / special chars
+        {"label": "Unicode dot", "origin": f"https://evil。{base_domain}"},
+        {"label": "Underscore", "origin": f"https://evil_{base_domain}"},
+
+        # Port variations
+        {"label": "non-standard port", "origin": f"https://{domain}:3000"},
+        {"label": "localhost", "origin": "http://localhost"},
+        {"label": "localhost:8080", "origin": "http://localhost:8080"},
+        {"label": "127.0.0.1", "origin": "http://127.0.0.1"},
+
+        # Scheme confusion
+        {"label": "data uri", "origin": "data://"},
+        {"label": "javascript scheme", "origin": "javascript://"},
+    ]
+
+    return payloads
+
+
+def analyze_cors_response(r: requests.Response, payload: Dict, url: str):
+    """Check response headers for CORS misconfigurations."""
+    acao = r.headers.get("Access-Control-Allow-Origin", "")
+    acac = r.headers.get("Access-Control-Allow-Credentials", "").lower()
+    acam = r.headers.get("Access-Control-Allow-Methods", "")
+    acah = r.headers.get("Access-Control-Allow-Headers", "")
+
+    origin = payload["origin"]
+    label = payload["label"]
+
+    # Wildcard with credentials — theoretically impossible but check anyway
+    if acao == "*" and acac == "true":
+        finding("CRITICAL", "Wildcard CORS with credentials=true",
+                url, origin, f"ACAO: * | ACAC: true")
+
+    # Reflected arbitrary origin with credentials
+    elif acao == origin and acac == "true":
+        if origin not in ["https://evil.com", "null"]:
+            sev = "HIGH"
+        else:
+            sev = "CRITICAL"
+        finding(sev, f"CORS: reflected origin with credentials ({label})",
+                url, origin, f"ACAO: {acao} | ACAC: {acac}")
+
+    # Null origin accepted with credentials
+    elif acao == "null" and acac == "true":
+        finding("HIGH", "CORS: null origin with credentials",
+                url, "null", f"ACAO: null | ACAC: {acac}")
+
+    # Origin reflected without credentials — lower severity
+    elif acao == origin and acac != "true":
+        if origin in ["https://evil.com"]:
+            finding("MEDIUM", f"CORS: arbitrary origin reflected (no credentials) ({label})",
+                    url, origin, f"ACAO: {acao}")
+
+    # Overly permissive methods
+    if "DELETE" in acam or "PUT" in acam:
+        finding("LOW", "CORS allows dangerous methods",
+                url, origin, f"ACAM: {acam}")
+
+
+def test_cors_on_endpoint(url: str, session: requests.Session, with_credentials: bool = True):
+    """Test all CORS bypass payloads on an endpoint."""
+    payloads = build_bypass_origins(url)
+
+    for payload in payloads:
+        try:
+            headers = {
+                "Origin": payload["origin"],
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Headers": "Authorization, Content-Type",
+            }
+
+            # Preflight
+            r_opt = session.options(url, headers=headers, verify=False, timeout=8)
+            analyze_cors_response(r_opt, payload, url)
+
+            # Actual request
+            r_get = session.get(url, headers={"Origin": payload["origin"]},
+                                verify=False, timeout=8)
+            analyze_cors_response(r_get, payload, url)
+
+        except Exception:
+            pass
+
+
+def discover_api_endpoints(url: str, session: requests.Session) -> List[str]:
+    """Crawl for API endpoints to test CORS on."""
+    endpoints = set([url])
+    try:
+        r = session.get(url, verify=False, timeout=10)
+        # Find API paths in body
+        api_patterns = re.findall(r'["\'](/api/[a-zA-Z0-9/_\-]+)["\']', r.text)
+        for path in api_patterns:
+            endpoints.add(urljoin(url, path))
+
+        # Look for endpoints returning JSON
+        for path in ["/api/", "/api/v1/", "/api/v2/", "/graphql"]:
+            endpoints.add(urljoin(url, path))
+    except Exception:
+        pass
+    return list(endpoints)
+
+
+def check_cors_policy(url: str, session: requests.Session):
+    """Get the existing CORS policy details."""
+    r = session.options(url, headers={"Origin": "https://test.com"},
+                        verify=False, timeout=10)
+    print(f"\n  CORS headers on {url}:")
+    for h in ["Access-Control-Allow-Origin", "Access-Control-Allow-Credentials",
+              "Access-Control-Allow-Methods", "Access-Control-Allow-Headers",
+              "Vary"]:
+        val = r.headers.get(h, "not set")
+        print(f"    {h}: {val}")
+
+
+# ─────────────────────────────────────────────────────────
+# DeFi-specific: CORS on wallet/trading endpoints
+# ─────────────────────────────────────────────────────────
+
+DEFI_SENSITIVE_PATHS = [
+    "/api/wallet",
+    "/api/withdraw",
+    "/api/transfer",
+    "/api/trade",
+    "/api/account/private",
+    "/api/user/key",
+    "/api/sign",
+    "/api/transactions",
+    "/api/balance",
+    "/connect/walletconnect",
+]
+
+def test_defi_cors(base_url: str, session: requests.Session):
+    """Test CORS specifically on DeFi-sensitive endpoints."""
+    print(f"\033[1;35m[*] DeFi CORS probe on {base_url}\033[0m")
+    for path in DEFI_SENSITIVE_PATHS:
+        url = urljoin(base_url, path)
+        try:
+            # Quick check: does it respond?
+            r = session.get(url, verify=False, timeout=5)
+            if r.status_code not in [404, 410]:
+                check_cors_policy(url, session)
+                test_cors_on_endpoint(url, session)
+        except Exception:
+            pass
+
+
+# ─────────────────────────────────────────────────────────
+# CORS + CSRF Chaining Check
+# ─────────────────────────────────────────────────────────
+
+def test_cors_csrf_chain(url: str, session: requests.Session):
+    """Check if CORS misconfiguration could be chained with CSRF."""
+    evil_origin = "https://evil.com"
+    try:
+        r = session.post(url,
+                         headers={"Origin": evil_origin,
+                                  "Content-Type": "application/json"},
+                         json={"test": "cors_csrf"},
+                         verify=False, timeout=10)
+        acao = r.headers.get("Access-Control-Allow-Origin", "")
+        acac = r.headers.get("Access-Control-Allow-Credentials", "").lower()
+        csrf_token = r.headers.get("X-CSRF-Token", "")
+
+        if acao == evil_origin and acac == "true":
+            if not csrf_token:
+                finding("CRITICAL", "CORS+CSRF chain: no CSRF token + reflected origin with creds",
+                        url, evil_origin,
+                        "Attacker can make cross-origin state-changing requests")
+    except Exception:
+        pass
+
+
+# ─────────────────────────────────────────────────────────
+# Main runner
+# ─────────────────────────────────────────────────────────
+
+def run(targets: List[str], auth_token: str = None, deep: bool = False):
+    session = requests.Session()
+    session.headers.update({"User-Agent": "Mozilla/5.0 (Pentest; RedTeam/1.0)"})
+    if auth_token:
+        session.headers["Authorization"] = f"Bearer {auth_token}"
+
+    for target in targets:
+        print(f"\n\033[1;35m[*] CORS → {target}\033[0m")
+        check_cors_policy(target, session)
+        test_cors_on_endpoint(target, session)
+        test_cors_csrf_chain(target, session)
+        test_defi_cors(target, session)
+
+        if deep:
+            endpoints = discover_api_endpoints(target, session)
+            for ep in endpoints:
+                if ep != target:
+                    test_cors_on_endpoint(ep, session)
+
+    return FINDINGS
+
+
+if __name__ == "__main__":
+    targets = sys.argv[1:] or ["http://localhost:8080"]
+    results = run(targets, deep=True)
+    print(f"\n[+] {len(results)} findings")
+    print(json.dumps(results, indent=2))

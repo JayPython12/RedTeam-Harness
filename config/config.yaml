@@ -1,0 +1,63 @@
+# Red Team Harness Configuration
+
+general:
+  threads: 50
+  timeout: 10
+  user_agent: "Mozilla/5.0 (Pentest; RedTeam/1.0)"
+  output_dir: "./output"
+  verify_ssl: false
+
+recon:
+  tools:
+    - subfinder
+    - amass
+    - httpx
+    - nmap
+    - whatweb
+    - wafw00f
+  nmap_ports: "21,22,23,25,80,443,3000,3306,4000,5000,5432,6379,8000,8080,8443,8888,9000,9200,27017"
+  httpx_threads: 50
+  js_harvest: true
+  crt_sh: true
+
+auth:
+  jwt_secrets_wordlist: "./wordlists/jwt_secrets.txt"
+  test_mass_assignment: true
+  test_method_override: true
+  test_oauth_redirect: true
+
+ssrf:
+  oob_domain: null           # Set to your Burp Collaborator / interactsh domain
+  test_cloud_metadata: true
+  test_localhost_bypass: true
+  test_protocol_smuggling: true
+  test_defi_rpc: true
+
+idor:
+  enum_range: 20             # Number of IDs to test around the baseline
+  test_graphql: true
+  test_encoded_ids: true
+  test_api_versions: true
+
+cors:
+  deep_crawl: false
+  test_csrf_chain: true
+  test_defi_endpoints: true
+
+defi:
+  scan_js_secrets: true
+  probe_rpc: true
+  inspect_abi: true
+  test_oracle: true
+  test_signature_replay: true
+  test_mempool: true
+  rpc_ports:
+    - 8545
+    - 7545
+    - 8546
+    - 8551
+
+wordlists:
+  jwt_secrets: "./wordlists/jwt_secrets.txt"
+  directories: "/usr/share/wordlists/dirb/common.txt"
+  api_endpoints: "./wordlists/api_endpoints.txt"
