@@ -52,3 +52,18 @@ Rule: before running a `grep`-based verification, run the same
 `grep` against the known-good state and confirm it returns what you
 expect. If the anchor itself is wrong, no amount of re-running the
 check will tell you.
+
+## Slices need bounded assertions, not just "faster"
+
+Every time a loop is sliced for a time budget (COMMON_ID_PARAMS[:N],
+GIT_PATHS[:8], BACKUP_FILES[:3]), the test must assert the *sliced*
+behaviour is still sufficient, not just that the slice is faster.
+
+Example: test_param_idor's test_range was sliced 5 -> 2 to fit the
+budget. The bounded case "serve user_id=2 AND user_id=3, expect
+exactly 2 findings" then failed (got 1) — because test_range=2 with
+own_id=1 only tests {2} after the self-skip. That's a real detection
+gap: user_id=3 would never be tested on a real target.
+
+Fix: test_range=3 (still 78% fewer requests than 5, but covers
+adjacent-user ids), not loosening the test to accept 1.
