@@ -296,21 +296,34 @@ COMMON_ID_PARAMS = [
 ]
 
 def test_param_idor(base_url: str, session: requests.Session,
-                    own_id: int = 1, test_range: int = 5):
-    """Replace known ID params with other users' IDs."""
+                    own_id: int = 1, test_range: int = 3):
+    """Replace known ID params with other users' IDs, with differential
+    suppression.
+
+    The pre-differential version fired on ANY 200 with body > 50 bytes,
+    which on an SPA (returns 200 for every path) means every
+    (param, id) pair produces a finding. The differential sends the same
+    param with an id that cannot exist (99999999); if the responses
+    match, the SPA is catching both URLs, not serving distinct objects.
+    """
+    from modules._differential import differential_probe
+
     print(f"\033[1;35m[*] Parameter IDOR on {base_url}\033[0m")
-    for param in COMMON_ID_PARAMS:
+    for param in COMMON_ID_PARAMS[:5]:
         for test_id in range(max(1, own_id - 2), own_id + test_range):
             if test_id == own_id:
                 continue
-            url = f"{base_url}?{param}={test_id}"
-            try:
-                r = session.get(url, verify=False, timeout=8)
-                if r.status_code == 200 and len(r.text) > 50:
-                    finding("MEDIUM", f"Potential IDOR via param {param}={test_id}",
-                            url, f"param {param} accepted other user's ID", r.text[:200])
-            except Exception:
-                pass
+            injected = f"{base_url}?{param}={test_id}"
+            control  = f"{base_url}?{param}=99999999"
+            diff = differential_probe(session, injected, control,
+                                      tokens_to_strip=(str(test_id),))
+            if diff is None:
+                continue
+            inj_body, ctl_body, delta = diff
+            finding("MEDIUM", f"Potential IDOR via param {param}={test_id}",
+                    injected,
+                    f"delta={delta} vs control id=99999999",
+                    inj_body[:200])
 
 
 # ─────────────────────────────────────────────────────────
