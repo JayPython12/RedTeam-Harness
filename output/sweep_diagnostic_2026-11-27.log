@@ -1,0 +1,958 @@
+
+[1;31m
+ ██████╗ ███████╗██████╗ ████████╗███████╗ █████╗ ███╗   ███╗
+ ██╔══██╗██╔════╝██╔══██╗╚══██╔══╝██╔════╝██╔══██╗████╗ ████║
+ ██████╔╝█████╗  ██║  ██║   ██║   █████╗  ███████║██╔████╔██║
+ ██╔══██╗██╔══╝  ██║  ██║   ██║   ██╔══╝  ██╔══██║██║╚██╔╝██║
+ ██║  ██║███████╗██████╔╝   ██║   ███████╗██║  ██║██║ ╚═╝ ██║
+ ╚═╝  ╚═╝╚══════╝╚═════╝    ╚═╝   ╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝
+[0m
+ [1;33mWeb / API / DeFi Red Team Harness[0m
+ [0;37mFor authorized pentesting only. Use responsibly.[0m
+
+[1;32m[*] Targets:[0m https://testnet.ticko.xyz
+[1;32m[*] Modules:[0m recon, auth, ssrf, idor, cors, defi, injection, api_advanced, infra, race, bizlogic, deser, oauth, fileupload, cloud, websocket, framework, creds, protocol, defi_adv, defi_poc, desync, cache_poison, nextjs_rce
+[1;32m[*] Output:[0m  ./output
+[1;32m[*] Start:[0m   2026-11-27 06:20 UTC
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] RECON[0m
+[0;37mSubdomain enum, live host probe, port scan, tech fingerprint[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+
+[1;36m[RECON][0m Subdomain enumeration: testnet.ticko.xyz
+[1;31m[MODULE TIMEOUT][0m recon exceeded 60s — partial results may be missing
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] AUTH[0m
+[0;37mAPI auth bypass: JWT, method override, mass assignment, OAuth[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=auth budget=60s
+
+[1;35m[*] API Auth Bypass → https://testnet.ticko.xyz[0m
+[0;37m[MODULE OK][0m auth completed in 26.3s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] SSRF[0m
+[0;37mSSRF: metadata endpoints, localhost bypass, protocol smuggling[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=ssrf budget=60s
+
+[1;35m[*] SSRF → https://testnet.ticko.xyz[0m
+[1;35m[*] SSRF metadata probe on https://testnet.ticko.xyz[0m
+[1;31m[MODULE TIMEOUT][0m ssrf exceeded 60s — partial results may be missing
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] IDOR[0m
+[0;37mIDOR: ID enum, horizontal privesc, encoded IDs, GraphQL, DeFi[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=idor budget=60s
+
+[1;35m[*] IDOR → https://testnet.ticko.xyz[0m
+[1;35m[*] Parameter IDOR on https://testnet.ticko.xyz[0m
+[1;35m[*] DeFi IDOR enumeration on https://testnet.ticko.xyz[0m
+
+[1;36m[RECON][0m Total unique subdomains: 0 → output/testnet.ticko.xyz/recon/subdomains_raw.txt
+
+[1;36m[RECON][0m Recon complete → output/testnet.ticko.xyz/recon/recon_report.json
+[1;35m[*] IDOR numeric enum: https://testnet.ticko.xyz/api/users/{id}[0m
+[1;35m[*] IDOR numeric enum: https://testnet.ticko.xyz/api/account/{id}[0m
+[1;35m[*] IDOR numeric enum: https://testnet.ticko.xyz/user/{id}[0m
+[1;31m[MODULE TIMEOUT][0m idor exceeded 60s — partial results may be missing
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] CORS[0m
+[0;37mCORS: reflected origin, null, subdomain bypass, CSRF chain[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=cors budget=60s
+
+[1;35m[*] CORS → https://testnet.ticko.xyz[0m
+
+  CORS headers on https://testnet.ticko.xyz:
+    Access-Control-Allow-Origin: not set
+    Access-Control-Allow-Credentials: not set
+    Access-Control-Allow-Methods: not set
+    Access-Control-Allow-Headers: not set
+    Vary: not set
+[1;35m[*] DeFi CORS probe on https://testnet.ticko.xyz[0m
+[0;37m[MODULE OK][0m cors completed in 33.2s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] DEFI[0m
+[0;37mDeFi/Web3: RPC, secrets, ABI, oracle, replay, flash loan[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=defi budget=60s
+
+[1;35m[*] DeFi/Web3 → https://testnet.ticko.xyz[0m
+[1;35m[*] DeFi JS secret scan: https://testnet.ticko.xyz[0m
+[0;37m[MODULE OK][0m defi completed in 29.8s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] INJECTION[0m
+[0;37mXSS, SQLi, XXE, SSTI, path traversal, CRLF, host header[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=injection budget=60s
+
+[1;35m[*] Injection → https://testnet.ticko.xyz[0m
+   Discovered 0 parameters
+[1;31m[MODULE TIMEOUT][0m injection exceeded 60s — partial results may be missing
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] API_ADVANCED[0m
+[0;37mGraphQL introspection/batch, BOPLA, rate limit, JWT kid, HPP[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=api_advanced budget=60s
+
+[1;35m[*] Advanced API → https://testnet.ticko.xyz[0m
+[1;35m[*] DeFi RPC SSRF probe on https://testnet.ticko.xyz[0m
+[1;35m[*] Broken function auth: https://testnet.ticko.xyz[0m
+[1;35m[*] Rate limit bypass: https://testnet.ticko.xyz/api/auth/login[0m
+[1;31m[MODULE TIMEOUT][0m api_advanced exceeded 60s — partial results may be missing
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] INFRA[0m
+[0;37mSubdomain takeover, S3/GCS, exposed files, headers, TLS, DNS[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=infra budget=60s
+
+[1;35m[*] Infra → https://testnet.ticko.xyz[0m
+[1;35m[*] Exposed file scan: https://testnet.ticko.xyz[0m
+[0;34m[LOW][0m HPP: duplicate GET param accepted
+   https://testnet.ticko.xyz?id=1&id=2
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[0;34m[LOW][0m HPP: array param accepted
+   https://testnet.ticko.xyz?id[]=1&id[]=2
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[0;34m[LOW][0m HPP: encoded ampersand accepted
+   https://testnet.ticko.xyz?id=1%26id=2
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[0;33m[MEDIUM][0m Missing/weak header: Content-Security-Policy
+   https://testnet.ticko.xyz
+   Value: 'absent'
+[0;37m[INFO][0m Information disclosure: Server
+   https://testnet.ticko.xyz
+   Value: cloudflare
+[1;35m[*] S3 bucket enumeration for ticko.xyz[0m
+[0;34m[LOW][0m S3 bucket exists but access denied: ticko
+   https://ticko.s3.amazonaws.com/
+[0;34m[LOW][0m S3 bucket exists but access denied: ticko
+   https://s3.amazonaws.com/ticko/
+[0;34m[LOW][0m S3 bucket exists but access denied: ticko
+   https://ticko.s3.us-east-1.amazonaws.com/
+[1;35m[*] DNS security check: ticko.xyz[0m
+[0;31m[HIGH][0m Missing SPF record — email spoofing possible
+   ticko.xyz
+[0;33m[MEDIUM][0m Missing DMARC record (_dmarc.domain not found)
+   ticko.xyz
+[1;35m[*] TLS check: testnet.ticko.xyz:443[0m
+[0;37m[MODULE OK][0m infra completed in 51.9s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] RACE[0m
+[0;37mRace conditions (TOCTOU), HTTP smuggling (CL.TE/TE.CL), cache[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=race budget=60s
+
+[1;35m[*] Race/Smuggling/Cache → https://testnet.ticko.xyz[0m
+[1;35m[*] Race condition (double spend): https://testnet.ticko.xyz[0m
+[1;35m[*] Race condition (registration): https://testnet.ticko.xyz[0m
+[1;35m[*] HTTP Request Smuggling → testnet.ticko.xyz:443[0m
+[1;35m[*] Cache poisoning probe: https://testnet.ticko.xyz[0m
+[1;35m[*] Cache deception probe: https://testnet.ticko.xyz[0m
+   [1;35m[*] WebSocket test: wss://*.ticko.xyz[0m
+   [1;35m[*] WebSocket test: wss://*.unixin.org[0m
+   [1;35m[*] WebSocket test: wss://*.unix.market[0m
+   [1;35m[*] WebSocket test: wss://*.walletconnect.com[0m
+   [1;35m[*] WebSocket test: wss://*.walletconnect.org[0m
+[0;37m[MODULE OK][0m race completed in 45.1s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] BIZLOGIC[0m
+[0;37mNeg amounts, price tamper, workflow skip, OTP, session, ATO[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=bizlogic budget=60s
+
+[1;35m[*] Business Logic → https://testnet.ticko.xyz[0m
+[1;35m[*] Negative amount / price manipulation: https://testnet.ticko.xyz[0m
+[0;31m[HIGH][0m CRLF Injection via next
+   https://testnet.ticko.xyz?next=%250d%250aSet-Cookie%3Acrlfinjected%3D1
+   Evidence: injected header: {'Date': 'Fri, 27 Nov 2026 06:28:40 GMT', 'Content-Type': 'text/html', 'Transfer-Encoding': 'chunked', 'Connection': 'keep-alive', 'l
+[0;31m[HIGH][0m Open Redirect via next
+   https://testnet.ticko.xyz?next=https%3A//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?next=https%3A//evil.com
+[0;31m[HIGH][0m Open Redirect via next
+   https://testnet.ticko.xyz?next=//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?next=//evil.com
+[0;31m[HIGH][0m Open Redirect via next
+   https://testnet.ticko.xyz?next=//evil.com/%252F..
+   Evidence: Location: https://testnet.ticko.xyz/trade?next=//evil.com/%252F..
+[0;31m[HIGH][0m Open Redirect via next
+   https://testnet.ticko.xyz?next=%5C%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?next=%5C%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via next
+   https://testnet.ticko.xyz?next=/%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?next=/%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via next
+   https://testnet.ticko.xyz?next=https%3Aevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?next=https%3Aevil.com
+[0;31m[HIGH][0m Open Redirect via next
+   https://testnet.ticko.xyz?next=https%3A//evil.com%40trusted.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?next=https%3A//evil.com%40trusted.com
+[0;31m[HIGH][0m Open Redirect via next
+   https://testnet.ticko.xyz?next=https%3A//trusted.com.evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?next=https%3A//trusted.com.evil.com
+[0;31m[HIGH][0m Open Redirect via url
+   https://testnet.ticko.xyz?url=https%3A//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?url=https%3A//evil.com
+[0;31m[HIGH][0m Open Redirect via url
+   https://testnet.ticko.xyz?url=//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?url=//evil.com
+[0;31m[HIGH][0m Open Redirect via url
+   https://testnet.ticko.xyz?url=//evil.com/%252F..
+   Evidence: Location: https://testnet.ticko.xyz/trade?url=//evil.com/%252F..
+[0;31m[HIGH][0m Open Redirect via url
+   https://testnet.ticko.xyz?url=%5C%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?url=%5C%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via url
+   https://testnet.ticko.xyz?url=/%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?url=/%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via url
+   https://testnet.ticko.xyz?url=https%3Aevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?url=https%3Aevil.com
+[0;31m[HIGH][0m Open Redirect via url
+   https://testnet.ticko.xyz?url=https%3A//evil.com%40trusted.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?url=https%3A//evil.com%40trusted.com
+[0;31m[HIGH][0m Open Redirect via url
+   https://testnet.ticko.xyz?url=https%3A//trusted.com.evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?url=https%3A//trusted.com.evil.com
+[0;31m[HIGH][0m Open Redirect via redirect
+   https://testnet.ticko.xyz?redirect=https%3A//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect=https%3A//evil.com
+[0;31m[HIGH][0m Open Redirect via redirect
+   https://testnet.ticko.xyz?redirect=//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect=//evil.com
+[1;35m[*] Price parameter tampering: https://testnet.ticko.xyz[0m
+[0;31m[HIGH][0m Open Redirect via redirect
+   https://testnet.ticko.xyz?redirect=//evil.com/%252F..
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect=//evil.com/%252F..
+[0;31m[HIGH][0m Open Redirect via redirect
+   https://testnet.ticko.xyz?redirect=%5C%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect=%5C%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via redirect
+   https://testnet.ticko.xyz?redirect=/%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect=/%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via redirect
+   https://testnet.ticko.xyz?redirect=https%3Aevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect=https%3Aevil.com
+[0;31m[HIGH][0m Open Redirect via redirect
+   https://testnet.ticko.xyz?redirect=https%3A//evil.com%40trusted.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect=https%3A//evil.com%40trusted.com
+[0;31m[HIGH][0m Open Redirect via redirect
+   https://testnet.ticko.xyz?redirect=https%3A//trusted.com.evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect=https%3A//trusted.com.evil.com
+[0;31m[HIGH][0m Open Redirect via redirect_uri
+   https://testnet.ticko.xyz?redirect_uri=https%3A//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect_uri=https%3A//evil.com
+[0;31m[HIGH][0m Open Redirect via redirect_uri
+   https://testnet.ticko.xyz?redirect_uri=//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect_uri=//evil.com
+[0;31m[HIGH][0m Open Redirect via redirect_uri
+   https://testnet.ticko.xyz?redirect_uri=//evil.com/%252F..
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect_uri=//evil.com/%252F..
+[0;31m[HIGH][0m Open Redirect via redirect_uri
+   https://testnet.ticko.xyz?redirect_uri=%5C%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect_uri=%5C%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via redirect_uri
+   https://testnet.ticko.xyz?redirect_uri=/%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect_uri=/%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via redirect_uri
+   https://testnet.ticko.xyz?redirect_uri=https%3Aevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect_uri=https%3Aevil.com
+[0;31m[HIGH][0m Open Redirect via redirect_uri
+   https://testnet.ticko.xyz?redirect_uri=https%3A//evil.com%40trusted.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect_uri=https%3A//evil.com%40trusted.com
+[0;31m[HIGH][0m Open Redirect via redirect_uri
+   https://testnet.ticko.xyz?redirect_uri=https%3A//trusted.com.evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect_uri=https%3A//trusted.com.evil.com
+[0;31m[HIGH][0m Open Redirect via redirect_url
+   https://testnet.ticko.xyz?redirect_url=https%3A//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect_url=https%3A//evil.com
+[0;31m[HIGH][0m Open Redirect via redirect_url
+   https://testnet.ticko.xyz?redirect_url=//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect_url=//evil.com
+[0;31m[HIGH][0m Open Redirect via redirect_url
+   https://testnet.ticko.xyz?redirect_url=//evil.com/%252F..
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect_url=//evil.com/%252F..
+[0;31m[HIGH][0m Open Redirect via redirect_url
+   https://testnet.ticko.xyz?redirect_url=%5C%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect_url=%5C%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via redirect_url
+   https://testnet.ticko.xyz?redirect_url=/%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect_url=/%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via redirect_url
+   https://testnet.ticko.xyz?redirect_url=https%3Aevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect_url=https%3Aevil.com
+[0;31m[HIGH][0m Open Redirect via redirect_url
+   https://testnet.ticko.xyz?redirect_url=https%3A//evil.com%40trusted.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect_url=https%3A//evil.com%40trusted.com
+[0;31m[HIGH][0m Open Redirect via redirect_url
+   https://testnet.ticko.xyz?redirect_url=https%3A//trusted.com.evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redirect_url=https%3A//trusted.com.evil.com
+[0;31m[HIGH][0m Open Redirect via return
+   https://testnet.ticko.xyz?return=https%3A//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?return=https%3A//evil.com
+[0;31m[HIGH][0m Open Redirect via return
+   https://testnet.ticko.xyz?return=//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?return=//evil.com
+[0;31m[HIGH][0m Open Redirect via return
+   https://testnet.ticko.xyz?return=//evil.com/%252F..
+   Evidence: Location: https://testnet.ticko.xyz/trade?return=//evil.com/%252F..
+[0;31m[HIGH][0m Open Redirect via return
+   https://testnet.ticko.xyz?return=%5C%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?return=%5C%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via return
+   https://testnet.ticko.xyz?return=/%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?return=/%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via return
+   https://testnet.ticko.xyz?return=https%3Aevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?return=https%3Aevil.com
+[0;31m[HIGH][0m Open Redirect via return
+   https://testnet.ticko.xyz?return=https%3A//evil.com%40trusted.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?return=https%3A//evil.com%40trusted.com
+[0;31m[HIGH][0m Open Redirect via return
+   https://testnet.ticko.xyz?return=https%3A//trusted.com.evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?return=https%3A//trusted.com.evil.com
+[0;31m[HIGH][0m Open Redirect via returnTo
+   https://testnet.ticko.xyz?returnTo=https%3A//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?returnTo=https%3A//evil.com
+[0;31m[HIGH][0m Open Redirect via returnTo
+   https://testnet.ticko.xyz?returnTo=//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?returnTo=//evil.com
+[0;31m[HIGH][0m Open Redirect via returnTo
+   https://testnet.ticko.xyz?returnTo=//evil.com/%252F..
+   Evidence: Location: https://testnet.ticko.xyz/trade?returnTo=//evil.com/%252F..
+[0;31m[HIGH][0m Open Redirect via returnTo
+   https://testnet.ticko.xyz?returnTo=%5C%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?returnTo=%5C%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via returnTo
+   https://testnet.ticko.xyz?returnTo=/%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?returnTo=/%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via returnTo
+   https://testnet.ticko.xyz?returnTo=https%3Aevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?returnTo=https%3Aevil.com
+[0;31m[HIGH][0m Open Redirect via returnTo
+   https://testnet.ticko.xyz?returnTo=https%3A//evil.com%40trusted.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?returnTo=https%3A//evil.com%40trusted.com
+[0;31m[HIGH][0m Open Redirect via returnTo
+   https://testnet.ticko.xyz?returnTo=https%3A//trusted.com.evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?returnTo=https%3A//trusted.com.evil.com
+[0;31m[HIGH][0m Open Redirect via goto
+   https://testnet.ticko.xyz?goto=https%3A//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?goto=https%3A//evil.com
+[0;31m[HIGH][0m Open Redirect via goto
+   https://testnet.ticko.xyz?goto=//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?goto=//evil.com
+[0;31m[HIGH][0m Open Redirect via goto
+   https://testnet.ticko.xyz?goto=//evil.com/%252F..
+   Evidence: Location: https://testnet.ticko.xyz/trade?goto=//evil.com/%252F..
+[0;31m[HIGH][0m Open Redirect via goto
+   https://testnet.ticko.xyz?goto=%5C%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?goto=%5C%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via goto
+   https://testnet.ticko.xyz?goto=/%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?goto=/%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via goto
+   https://testnet.ticko.xyz?goto=https%3Aevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?goto=https%3Aevil.com
+[0;31m[HIGH][0m Open Redirect via goto
+   https://testnet.ticko.xyz?goto=https%3A//evil.com%40trusted.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?goto=https%3A//evil.com%40trusted.com
+[0;31m[HIGH][0m Open Redirect via goto
+   https://testnet.ticko.xyz?goto=https%3A//trusted.com.evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?goto=https%3A//trusted.com.evil.com
+[0;31m[HIGH][0m Open Redirect via continue
+   https://testnet.ticko.xyz?continue=https%3A//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?continue=https%3A//evil.com
+[0;31m[HIGH][0m Open Redirect via continue
+   https://testnet.ticko.xyz?continue=//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?continue=//evil.com
+[0;31m[HIGH][0m Open Redirect via continue
+   https://testnet.ticko.xyz?continue=//evil.com/%252F..
+   Evidence: Location: https://testnet.ticko.xyz/trade?continue=//evil.com/%252F..
+[0;31m[HIGH][0m Open Redirect via continue
+   https://testnet.ticko.xyz?continue=%5C%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?continue=%5C%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via continue
+   https://testnet.ticko.xyz?continue=/%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?continue=/%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via continue
+   https://testnet.ticko.xyz?continue=https%3Aevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?continue=https%3Aevil.com
+[0;31m[HIGH][0m Open Redirect via continue
+   https://testnet.ticko.xyz?continue=https%3A//evil.com%40trusted.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?continue=https%3A//evil.com%40trusted.com
+[0;31m[HIGH][0m Open Redirect via continue
+   https://testnet.ticko.xyz?continue=https%3A//trusted.com.evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?continue=https%3A//trusted.com.evil.com
+[0;31m[HIGH][0m Open Redirect via dest
+   https://testnet.ticko.xyz?dest=https%3A//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?dest=https%3A//evil.com
+[0;31m[HIGH][0m Open Redirect via dest
+   https://testnet.ticko.xyz?dest=//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?dest=//evil.com
+[0;31m[HIGH][0m Open Redirect via dest
+   https://testnet.ticko.xyz?dest=//evil.com/%252F..
+   Evidence: Location: https://testnet.ticko.xyz/trade?dest=//evil.com/%252F..
+[0;31m[HIGH][0m Open Redirect via dest
+   https://testnet.ticko.xyz?dest=%5C%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?dest=%5C%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via dest
+   https://testnet.ticko.xyz?dest=/%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?dest=/%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via dest
+   https://testnet.ticko.xyz?dest=https%3Aevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?dest=https%3Aevil.com
+[0;31m[HIGH][0m Open Redirect via dest
+   https://testnet.ticko.xyz?dest=https%3A//evil.com%40trusted.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?dest=https%3A//evil.com%40trusted.com
+[0;31m[HIGH][0m Open Redirect via dest
+   https://testnet.ticko.xyz?dest=https%3A//trusted.com.evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?dest=https%3A//trusted.com.evil.com
+[0;31m[HIGH][0m Open Redirect via destination
+   https://testnet.ticko.xyz?destination=https%3A//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?destination=https%3A//evil.com
+[0;31m[HIGH][0m Open Redirect via destination
+   https://testnet.ticko.xyz?destination=//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?destination=//evil.com
+[0;31m[HIGH][0m Open Redirect via destination
+   https://testnet.ticko.xyz?destination=//evil.com/%252F..
+   Evidence: Location: https://testnet.ticko.xyz/trade?destination=//evil.com/%252F..
+[0;31m[HIGH][0m Open Redirect via destination
+   https://testnet.ticko.xyz?destination=%5C%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?destination=%5C%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via destination
+   https://testnet.ticko.xyz?destination=/%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?destination=/%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via destination
+   https://testnet.ticko.xyz?destination=https%3Aevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?destination=https%3Aevil.com
+[0;31m[HIGH][0m Open Redirect via destination
+   https://testnet.ticko.xyz?destination=https%3A//evil.com%40trusted.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?destination=https%3A//evil.com%40trusted.com
+[0;31m[HIGH][0m Open Redirect via destination
+   https://testnet.ticko.xyz?destination=https%3A//trusted.com.evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?destination=https%3A//trusted.com.evil.com
+[0;31m[HIGH][0m Open Redirect via target
+   https://testnet.ticko.xyz?target=https%3A//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?target=https%3A//evil.com
+[1;35m[*] Workflow step skip: https://testnet.ticko.xyz[0m
+[0;31m[HIGH][0m Open Redirect via target
+   https://testnet.ticko.xyz?target=//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?target=//evil.com
+[0;31m[HIGH][0m Open Redirect via target
+   https://testnet.ticko.xyz?target=//evil.com/%252F..
+   Evidence: Location: https://testnet.ticko.xyz/trade?target=//evil.com/%252F..
+[0;31m[HIGH][0m Open Redirect via target
+   https://testnet.ticko.xyz?target=%5C%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?target=%5C%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via target
+   https://testnet.ticko.xyz?target=/%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?target=/%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via target
+   https://testnet.ticko.xyz?target=https%3Aevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?target=https%3Aevil.com
+[0;31m[HIGH][0m Open Redirect via target
+   https://testnet.ticko.xyz?target=https%3A//evil.com%40trusted.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?target=https%3A//evil.com%40trusted.com
+[0;31m[HIGH][0m Open Redirect via target
+   https://testnet.ticko.xyz?target=https%3A//trusted.com.evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?target=https%3A//trusted.com.evil.com
+[0;31m[HIGH][0m Open Redirect via redir
+   https://testnet.ticko.xyz?redir=https%3A//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redir=https%3A//evil.com
+[1;35m[*] Coupon stacking: https://testnet.ticko.xyz[0m
+[0;31m[HIGH][0m Open Redirect via redir
+   https://testnet.ticko.xyz?redir=//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redir=//evil.com
+[0;31m[HIGH][0m Open Redirect via redir
+   https://testnet.ticko.xyz?redir=//evil.com/%252F..
+   Evidence: Location: https://testnet.ticko.xyz/trade?redir=//evil.com/%252F..
+[0;31m[HIGH][0m Open Redirect via redir
+   https://testnet.ticko.xyz?redir=%5C%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redir=%5C%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via redir
+   https://testnet.ticko.xyz?redir=/%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redir=/%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via redir
+   https://testnet.ticko.xyz?redir=https%3Aevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redir=https%3Aevil.com
+[0;31m[HIGH][0m Open Redirect via redir
+   https://testnet.ticko.xyz?redir=https%3A//evil.com%40trusted.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redir=https%3A//evil.com%40trusted.com
+[0;31m[HIGH][0m Open Redirect via redir
+   https://testnet.ticko.xyz?redir=https%3A//trusted.com.evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?redir=https%3A//trusted.com.evil.com
+[0;31m[HIGH][0m Open Redirect via ref
+   https://testnet.ticko.xyz?ref=https%3A//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?ref=https%3A//evil.com
+[1;35m[*] Feature flag / plan bypass: https://testnet.ticko.xyz[0m
+[0;31m[HIGH][0m Open Redirect via ref
+   https://testnet.ticko.xyz?ref=//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?ref=//evil.com
+[0;31m[HIGH][0m Open Redirect via ref
+   https://testnet.ticko.xyz?ref=//evil.com/%252F..
+   Evidence: Location: https://testnet.ticko.xyz/trade?ref=//evil.com/%252F..
+[0;31m[HIGH][0m Open Redirect via ref
+   https://testnet.ticko.xyz?ref=%5C%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?ref=%5C%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via ref
+   https://testnet.ticko.xyz?ref=/%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?ref=/%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via ref
+   https://testnet.ticko.xyz?ref=https%3Aevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?ref=https%3Aevil.com
+[0;31m[HIGH][0m Open Redirect via ref
+   https://testnet.ticko.xyz?ref=https%3A//evil.com%40trusted.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?ref=https%3A//evil.com%40trusted.com
+[0;31m[HIGH][0m Open Redirect via ref
+   https://testnet.ticko.xyz?ref=https%3A//trusted.com.evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?ref=https%3A//trusted.com.evil.com
+[0;31m[HIGH][0m Open Redirect via referrer
+   https://testnet.ticko.xyz?referrer=https%3A//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?referrer=https%3A//evil.com
+[0;31m[HIGH][0m Open Redirect via referrer
+   https://testnet.ticko.xyz?referrer=//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?referrer=//evil.com
+[0;31m[HIGH][0m Open Redirect via referrer
+   https://testnet.ticko.xyz?referrer=//evil.com/%252F..
+   Evidence: Location: https://testnet.ticko.xyz/trade?referrer=//evil.com/%252F..
+[0;31m[HIGH][0m Open Redirect via referrer
+   https://testnet.ticko.xyz?referrer=%5C%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?referrer=%5C%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via referrer
+   https://testnet.ticko.xyz?referrer=/%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?referrer=/%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via referrer
+   https://testnet.ticko.xyz?referrer=https%3Aevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?referrer=https%3Aevil.com
+[0;31m[HIGH][0m Open Redirect via referrer
+   https://testnet.ticko.xyz?referrer=https%3A//evil.com%40trusted.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?referrer=https%3A//evil.com%40trusted.com
+[0;31m[HIGH][0m Open Redirect via referrer
+   https://testnet.ticko.xyz?referrer=https%3A//trusted.com.evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?referrer=https%3A//trusted.com.evil.com
+[0;31m[HIGH][0m Open Redirect via forward
+   https://testnet.ticko.xyz?forward=https%3A//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?forward=https%3A//evil.com
+[0;31m[HIGH][0m Open Redirect via forward
+   https://testnet.ticko.xyz?forward=//evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?forward=//evil.com
+[0;31m[HIGH][0m Open Redirect via forward
+   https://testnet.ticko.xyz?forward=//evil.com/%252F..
+   Evidence: Location: https://testnet.ticko.xyz/trade?forward=//evil.com/%252F..
+[0;31m[HIGH][0m Open Redirect via forward
+   https://testnet.ticko.xyz?forward=%5C%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?forward=%5C%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via forward
+   https://testnet.ticko.xyz?forward=/%5Cevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?forward=/%5Cevil.com
+[0;31m[HIGH][0m Open Redirect via forward
+   https://testnet.ticko.xyz?forward=https%3Aevil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?forward=https%3Aevil.com
+[0;31m[HIGH][0m Open Redirect via forward
+   https://testnet.ticko.xyz?forward=https%3A//evil.com%40trusted.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?forward=https%3A//evil.com%40trusted.com
+[0;31m[HIGH][0m Open Redirect via forward
+   https://testnet.ticko.xyz?forward=https%3A//trusted.com.evil.com
+   Evidence: Location: https://testnet.ticko.xyz/trade?forward=https%3A//trusted.com.evil.com
+[1;31m[MODULE TIMEOUT][0m bizlogic exceeded 60s — partial results may be missing
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] DESER[0m
+[0;37mJava/Python pickle/PHP/Node.js deserialization, ViewState[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=deser budget=60s
+
+[1;35m[*] Deserialization → https://testnet.ticko.xyz[0m
+[1;35m[*] Deserialization detection: https://testnet.ticko.xyz[0m
+[0;33m[MEDIUM][0m Serialized data in response body: PHP serialized array
+   https://testnet.ticko.xyz/
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[LOW][0m Serialized data in response body: PHP serialized string
+   https://testnet.ticko.xyz/
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[0;33m[MEDIUM][0m Serialized data in response body: PHP serialized array
+   https://testnet.ticko.xyz/api/
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[LOW][0m Serialized data in response body: PHP serialized string
+   https://testnet.ticko.xyz/api/
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[0;33m[MEDIUM][0m Serialized data in response body: PHP serialized array
+   https://testnet.ticko.xyz/login
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[LOW][0m Serialized data in response body: PHP serialized string
+   https://testnet.ticko.xyz/login
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[0;33m[MEDIUM][0m Serialized data in response body: PHP serialized array
+   https://testnet.ticko.xyz/api/auth/login
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[LOW][0m Serialized data in response body: PHP serialized string
+   https://testnet.ticko.xyz/api/auth/login
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[0;33m[MEDIUM][0m Serialized data in response body: PHP serialized array
+   https://testnet.ticko.xyz/profile
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[LOW][0m Serialized data in response body: PHP serialized string
+   https://testnet.ticko.xyz/profile
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[0;33m[MEDIUM][0m Serialized data in response body: PHP serialized array
+   https://testnet.ticko.xyz/api/user/profile
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[LOW][0m Serialized data in response body: PHP serialized string
+   https://testnet.ticko.xyz/api/user/profile
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[0;33m[MEDIUM][0m Serialized data in response body: PHP serialized array
+   https://testnet.ticko.xyz/remoting
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[LOW][0m Serialized data in response body: PHP serialized string
+   https://testnet.ticko.xyz/remoting
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[0;33m[MEDIUM][0m Serialized data in response body: PHP serialized array
+   https://testnet.ticko.xyz/invoker
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[LOW][0m Serialized data in response body: PHP serialized string
+   https://testnet.ticko.xyz/invoker
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[0;33m[MEDIUM][0m Serialized data in response body: PHP serialized array
+   https://testnet.ticko.xyz/axis2/services
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[LOW][0m Serialized data in response body: PHP serialized string
+   https://testnet.ticko.xyz/axis2/services
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[0;33m[MEDIUM][0m Serialized data in response body: PHP serialized array
+   https://testnet.ticko.xyz/struts/
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[LOW][0m Serialized data in response body: PHP serialized string
+   https://testnet.ticko.xyz/struts/
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[0;33m[MEDIUM][0m Serialized data in response body: PHP serialized array
+   https://testnet.ticko.xyz/faces/
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[LOW][0m Serialized data in response body: PHP serialized string
+   https://testnet.ticko.xyz/faces/
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[0;33m[MEDIUM][0m Serialized data in response body: PHP serialized array
+   https://testnet.ticko.xyz/jsf/
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[LOW][0m Serialized data in response body: PHP serialized string
+   https://testnet.ticko.xyz/jsf/
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[0;33m[MEDIUM][0m Serialized data in response body: PHP serialized array
+   https://testnet.ticko.xyz/api/data
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[LOW][0m Serialized data in response body: PHP serialized string
+   https://testnet.ticko.xyz/api/data
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[0;33m[MEDIUM][0m Serialized data in response body: PHP serialized array
+   https://testnet.ticko.xyz/export
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[LOW][0m Serialized data in response body: PHP serialized string
+   https://testnet.ticko.xyz/export
+   <!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://auth.privy.io" crossorigin>
+    <link rel="dns-prefetch" href="http
+[1;35m[*] Python pickle test: https://testnet.ticko.xyz/[0m
+[1;31m[CRITICAL][0m Python pickle RCE via cookie 'session' (time-based)
+   https://testnet.ticko.xyz/
+   sleep(2) caused delay
+[1;31m[CRITICAL][0m Python pickle RCE via cookie 'cache' (time-based)
+   https://testnet.ticko.xyz/
+   sleep(2) caused delay
+[1;35m[*] OTP brute-force (no lockout): https://testnet.ticko.xyz[0m
+[1;31m[CRITICAL][0m Python pickle RCE via cookie 'state' (time-based)
+   https://testnet.ticko.xyz/
+   sleep(2) caused delay
+[1;31m[CRITICAL][0m Python pickle RCE via cookie 'object' (time-based)
+   https://testnet.ticko.xyz/
+   sleep(2) caused delay
+[1;35m[*] Email enumeration timing: https://testnet.ticko.xyz/api/auth/forgot-password[0m
+[1;31m[CRITICAL][0m Python pickle RCE via cookie 'payload' (time-based)
+   https://testnet.ticko.xyz/
+   sleep(2) caused delay
+[1;35m[*] PHP unserialize test: https://testnet.ticko.xyz/[0m
+[1;35m[*] Node.js YAML deserialization: https://testnet.ticko.xyz/[0m
+[0;37m[MODULE OK][0m deser completed in 49.1s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] OAUTH[0m
+[0;37mPKCE downgrade, state fixation, SAML XSW, SSO linking bypass[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=oauth budget=60s
+
+[1;35m[*] OAuth/SSO → https://testnet.ticko.xyz[0m
+[1;35m[*] OAuth discovery: https://testnet.ticko.xyz[0m
+[1;35m[*] PKCE downgrade test: https://testnet.ticko.xyz/oauth/authorize[0m
+[1;35m[*] OAuth state test: https://testnet.ticko.xyz/oauth/authorize[0m
+[1;35m[*] Token Referer leakage scan: https://testnet.ticko.xyz[0m
+[0;33m[MEDIUM][0m Potential implicit flow callback endpoint (tokens in URL → Referer leak)
+   https://testnet.ticko.xyz/#access_token=test
+   Status: 200
+[1;35m[*] redirect_uri bypass: https://testnet.ticko.xyz/oauth/authorize[0m
+[1;35m[*] SAML XSW test: https://testnet.ticko.xyz[0m
+[1;35m[*] SSO account linking bypass: https://testnet.ticko.xyz[0m
+[1;35m[*] Authorization code interception check: https://testnet.ticko.xyz[0m
+[0;37m[MODULE OK][0m oauth completed in 38.7s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] FILEUPLOAD[0m
+[0;37mMIME bypass, polyglot, zip slip, ImageTragick, SVG XXE[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=fileupload budget=60s
+
+[1;35m[*] File Upload → https://testnet.ticko.xyz[0m
+[1;35m[*] Probing upload endpoints: https://testnet.ticko.xyz[0m
+[1;35m[*] MIME bypass: https://testnet.ticko.xyz/upload[0m
+[1;35m[*] Polyglot upload: https://testnet.ticko.xyz/upload[0m
+[1;35m[*] Path traversal upload: https://testnet.ticko.xyz/upload[0m
+[1;35m[*] Zip slip: https://testnet.ticko.xyz/upload[0m
+[1;35m[*] ImageMagick test: https://testnet.ticko.xyz/upload[0m
+[1;35m[*] SVG XXE upload: https://testnet.ticko.xyz/upload[0m
+[0;37m[MODULE OK][0m fileupload completed in 33.8s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] CLOUD[0m
+[0;37mIMDSv2 SSRF, ECS/Lambda/K8s/Docker, container escape, GQL[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=cloud budget=60s
+
+[1;35m[*] Cloud/Container → https://testnet.ticko.xyz[0m
+[1;35m[*] AWS IMDSv2 SSRF: https://testnet.ticko.xyz[0m
+[1;35m[*] ECS metadata SSRF: https://testnet.ticko.xyz[0m
+[1;35m[*] Lambda env exposure: https://testnet.ticko.xyz[0m
+[1;31m[MODULE TIMEOUT][0m cloud exceeded 60s — partial results may be missing
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] WEBSOCKET[0m
+[0;37mWS origin bypass, unauth upgrade, replay, SSRF, CSWSH, DoS[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=websocket budget=60s
+
+[1;35m[*] WebSocket Attacks → https://testnet.ticko.xyz[0m
+[1;35m[*] WebSocket discovery: https://testnet.ticko.xyz[0m
+   [+] WS ref in page: wss://*.ticko.xyz
+   [+] WS ref in page: wss://*.unixin.org
+   [+] WS ref in page: wss://*.unix.market
+   [+] WS ref in page: wss://*.walletconnect.com
+   [+] WS ref in page: wss://*.walletconnect.org
+[1;35m[*] Unauthenticated WS upgrade: wss://*.ticko.xyz[0m
+[1;35m[*] WS origin bypass: wss://*.ticko.xyz[0m
+[1;35m[*] WS subprotocol confusion: wss://*.ticko.xyz[0m
+[1;35m[*] WS message replay: wss://*.ticko.xyz[0m
+[1;35m[*] WS SSRF: wss://*.ticko.xyz[0m
+[1;35m[*] CSWSH: wss://*.ticko.xyz[0m
+[1;35m[*] WS DoS detection: wss://*.ticko.xyz[0m
+[1;35m[*] Unauthenticated WS upgrade: wss://*.unixin.org[0m
+[1;35m[*] WS origin bypass: wss://*.unixin.org[0m
+[1;35m[*] WS subprotocol confusion: wss://*.unixin.org[0m
+[1;35m[*] WS message replay: wss://*.unixin.org[0m
+[1;35m[*] WS SSRF: wss://*.unixin.org[0m
+[1;35m[*] CSWSH: wss://*.unixin.org[0m
+[1;35m[*] WS DoS detection: wss://*.unixin.org[0m
+[1;35m[*] Unauthenticated WS upgrade: wss://*.unix.market[0m
+[1;35m[*] WS origin bypass: wss://*.unix.market[0m
+[1;35m[*] WS subprotocol confusion: wss://*.unix.market[0m
+[1;35m[*] WS message replay: wss://*.unix.market[0m
+[1;35m[*] WS SSRF: wss://*.unix.market[0m
+[1;35m[*] CSWSH: wss://*.unix.market[0m
+[1;35m[*] WS DoS detection: wss://*.unix.market[0m
+[1;35m[*] Unauthenticated WS upgrade: wss://*.walletconnect.com[0m
+[1;35m[*] WS origin bypass: wss://*.walletconnect.com[0m
+[1;35m[*] WS subprotocol confusion: wss://*.walletconnect.com[0m
+[1;35m[*] WS message replay: wss://*.walletconnect.com[0m
+[1;35m[*] WS SSRF: wss://*.walletconnect.com[0m
+[1;35m[*] CSWSH: wss://*.walletconnect.com[0m
+[1;35m[*] WS DoS detection: wss://*.walletconnect.com[0m
+[1;35m[*] Unauthenticated WS upgrade: wss://*.walletconnect.org[0m
+[1;35m[*] WS origin bypass: wss://*.walletconnect.org[0m
+[1;35m[*] WS subprotocol confusion: wss://*.walletconnect.org[0m
+[1;35m[*] WS message replay: wss://*.walletconnect.org[0m
+[1;35m[*] WS SSRF: wss://*.walletconnect.org[0m
+[1;35m[*] CSWSH: wss://*.walletconnect.org[0m
+[1;35m[*] WS DoS detection: wss://*.walletconnect.org[0m
+[1;35m[*] WS→HTTP smuggling: https://testnet.ticko.xyz[0m
+[1;35m[*] GCP metadata SSRF: https://testnet.ticko.xyz[0m
+[0;37m[MODULE OK][0m websocket completed in 27.3s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] FRAMEWORK[0m
+[0;37mSpring Actuator, Laravel, Django, WP, Drupal, Log4Shell, Struts[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=framework budget=60s
+
+[1;35m[*] Framework Misconfig → https://testnet.ticko.xyz[0m
+[1;35m[*] Spring Boot Actuator: https://testnet.ticko.xyz[0m
+[1;35m[*] Azure IMDS SSRF: https://testnet.ticko.xyz[0m
+[1;35m[*] Laravel: https://testnet.ticko.xyz[0m
+[1;35m[*] Docker daemon: https://testnet.ticko.xyz[0m
+[1;35m[*] Django: https://testnet.ticko.xyz[0m
+[1;35m[*] Rails: https://testnet.ticko.xyz[0m
+[1;35m[*] WordPress: https://testnet.ticko.xyz[0m
+[0;33m[MEDIUM][0m WordPress author enumeration via /?author=N
+   https://testnet.ticko.xyz/?author=1
+   <html>
+<head><title>301 Moved Permanently</title></head>
+<body>
+<center><h1>301 Moved Permanently</h1></center>
+<hr><center>nginx/1.27.5</center>
+[1;35m[*] Drupal: https://testnet.ticko.xyz[0m
+[1;35m[*] Struts2 OGNL: https://testnet.ticko.xyz[0m
+[1;35m[*] Log4Shell (CVE-2021-44228): https://testnet.ticko.xyz[0m
+   [!] No OOB domain set — Log4Shell requires out-of-band detection
+   [OOB] Log4Shell payloads sent — check YOURDOMAIN.interactsh.com for DNS/LDAP hits
+[1;35m[*] Debug/admin pages: https://testnet.ticko.xyz[0m
+[0;37m[MODULE OK][0m framework completed in 45.6s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] CREDS[0m
+[0;37mGit exposure, .env, backups, admin panels, source maps, Swagger[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=creds budget=60s
+
+[1;35m[*] Credential Exposure → https://testnet.ticko.xyz[0m
+[1;35m[*] Git exposure: https://testnet.ticko.xyz[0m
+[1;35m[*] .env file scan: https://testnet.ticko.xyz[0m
+[1;35m[*] Backup file scan: https://testnet.ticko.xyz[0m
+[1;35m[*] Kubernetes API: https://testnet.ticko.xyz[0m
+[1;31m[MODULE TIMEOUT][0m creds exceeded 60s — partial results may be missing
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] PROTOCOL[0m
+[0;37mgRPC, WebDAV, SMTP injection, JSONP, JSON interop, HTTP/2[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=protocol budget=60s
+
+[1;35m[*] Protocol Attacks → https://testnet.ticko.xyz[0m
+[1;35m[*] gRPC reflection: https://testnet.ticko.xyz[0m
+[1;35m[*] Container escape indicators: https://testnet.ticko.xyz[0m
