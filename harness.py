@@ -11,6 +11,7 @@ Usage:
 """
 
 import argparse
+import concurrent.futures
 import json
 import os
 import sys
@@ -92,6 +93,67 @@ MODULES = {
 }
 
 
+def run_one(name, mod, targets, kwargs, budget_seconds):
+    """Run a module in a daemon thread with a wall-clock timeout.
+
+    Using a daemon thread instead of ThreadPoolExecutor means that when
+    a module exceeds its budget, the runaway thread does not block
+    Python's exit. The module keeps running until the process exits,
+    but the harness continues to the next module.
+
+    This is what makes --module-timeout actually work: with the
+    ThreadPoolExecutor + with-block version, a timeout fires but the
+    'with' exit blocks on shutdown(wait=True), so the harness still
+    hangs waiting for the stuck module.
+    """
+    import threading
+    print(f"[DEBUG] run_one called: name={name} budget={budget_seconds}s", flush=True)
+    t0 = time.time()
+    holder = {"result": None, "error": None}
+
+    def target_fn():
+        try:
+            holder["result"] = mod.run(targets, **kwargs)
+        except Exception as e:
+            holder["error"] = e
+
+    t = threading.Thread(target=target_fn, daemon=True, name=f"mod-{name}")
+    t.start()
+    t.join(timeout=budget_seconds)
+    elapsed = time.time() - t0
+    if t.is_alive():
+        return (name, None, elapsed, "timeout")
+    if holder["error"] is not None:
+        return (name, None, elapsed, f"{type(holder['error']).__name__}: {holder['error']}")
+    return (name, holder["result"] or [], elapsed, None)
+
+
+def run_with_timeout(callable_fn, budget_seconds):
+    """Run a zero-arg callable in a daemon thread with a timeout.
+    Returns (result_or_None, elapsed, error_or_None).
+    Used by special-case dispatch blocks (recon, defi_poc) that don't
+    match the generic (targets, **kwargs) call shape."""
+    import threading
+    t0 = time.time()
+    holder = {"result": None, "error": None}
+
+    def target_fn():
+        try:
+            holder["result"] = callable_fn()
+        except Exception as e:
+            holder["error"] = e
+
+    t = threading.Thread(target=target_fn, daemon=True)
+    t.start()
+    t.join(timeout=budget_seconds)
+    elapsed = time.time() - t0
+    if t.is_alive():
+        return (None, elapsed, "timeout")
+    if holder["error"] is not None:
+        return (None, elapsed, f"{type(holder['error']).__name__}: {holder['error']}")
+    return (holder["result"] or [], elapsed, None)
+
+
 def print_banner():
     print(BANNER)
 
@@ -133,15 +195,34 @@ def run_module(name, mod, targets, args, all_findings):
             for target in targets:
                 domain = normalize_domain(target)
                 outdir = Path(args.output) / domain / "recon"
-                mod.run(domain, outdir)
+                _, elapsed, err = run_with_timeout(
+                    lambda d=domain, o=outdir: mod.run(d, o),
+                    budget_seconds=getattr(args, "module_timeout", 120))
+                if err == "timeout":
+                    print(f"\033[1;31m[MODULE TIMEOUT]\033[0m recon exceeded "
+                          f"{getattr(args, 'module_timeout', 120)}s — partial results may be missing")
+                    break
+                elif err:
+                    print(f"\033[1;31m[MODULE ERROR]\033[0m recon: {err}")
+                else:
+                    print(f"\033[0;37m[MODULE OK]\033[0m recon completed in {elapsed:.1f}s")
             return
 
         if name == "defi_poc":
             import os as _os
             _rpc = _os.environ.get("FORK_RPC")
             if _rpc and _os.environ.get("ALLOW_FOUNDRY") == "1":
-                results = mod.run(targets=targets, rpc_url=_rpc)
-                all_findings.extend(results or [])
+                results, elapsed, err = run_with_timeout(
+                    lambda: mod.run(targets=targets, rpc_url=_rpc),
+                    budget_seconds=getattr(args, "module_timeout", 120))
+                if err == "timeout":
+                    print(f"\033[1;31m[MODULE TIMEOUT]\033[0m defi_poc exceeded "
+                          f"{getattr(args, 'module_timeout', 120)}s")
+                elif err:
+                    print(f"\033[1;31m[MODULE ERROR]\033[0m defi_poc: {err}")
+                else:
+                    print(f"\033[0;37m[MODULE OK]\033[0m defi_poc completed in {elapsed:.1f}s")
+                    all_findings.extend(results or [])
             else:
                 print("[!] defi_poc needs FORK_RPC + ALLOW_FOUNDRY=1 — skipping")
             return
@@ -170,8 +251,17 @@ def run_module(name, mod, targets, args, all_findings):
         sig = inspect.signature(mod.run)
         accepted = set(sig.parameters.keys())
         kwargs = {k: v for k, v in candidate_kwargs.items() if k in accepted}
-        results = mod.run(targets, **kwargs)
-        all_findings.extend(results or [])
+        name_, results_, elapsed_, err_ = run_one(
+            name, mod, targets, kwargs,
+            budget_seconds=getattr(args, "module_timeout", 120))
+        if err_ == "timeout":
+            print(f"\033[1;31m[MODULE TIMEOUT]\033[0m {name} exceeded "
+                  f"{getattr(args, 'module_timeout', 120)}s — partial results may be missing")
+        elif err_:
+            print(f"\033[1;31m[MODULE ERROR]\033[0m {name}: {err_}")
+        else:
+            print(f"\033[0;37m[MODULE OK]\033[0m {name} completed in {elapsed_:.1f}s")
+        all_findings.extend(results_ or [])
 
     except Exception as e:
         print(f"\033[1;31m[ERROR]\033[0m Module {name} failed: {e}")
@@ -278,6 +368,8 @@ def main():
                          help="Run all modules including deep scans")
     mod_grp.add_argument("--defi", action="store_true",
                          help="Enable DeFi/Web3 specific modules")
+    mod_grp.add_argument("--module-timeout", type=int, default=120,
+                         help="Per-module wall-clock timeout in seconds (default 120)")
     mod_grp.add_argument("--creds-quick", action="store_true",
                          help="Quick creds scan: 12 requests, not 600")
     mod_grp.add_argument("--deep", action="store_true",
