@@ -2,3 +2,5 @@ output/reports/
 output/*.log
 __pycache__/
 *.pyc
+findings/
+output/testnet.ticko.xyz/
