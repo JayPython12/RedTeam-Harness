@@ -67,3 +67,22 @@ gap: user_id=3 would never be tested on a real target.
 
 Fix: test_range=3 (still 78% fewer requests than 5, but covers
 adjacent-user ids), not loosening the test to accept 1.
+
+## When a safety check reports "missing," verify the anchor first
+
+The grep anchor itself can be wrong. "404 is MEANINGFUL" doesn't match
+a comment that says "4xx 'extra' response is MEANINGFUL".
+
+When a verification returns 0, first test whether the string exists
+in a slightly different form:
+
+    git show HEAD:file.py | grep -c "MEANINGFUL"
+    git show HEAD:file.py | grep -c "4xx"
+
+If the broader grep finds it and the specific one doesn't, the check
+was wrong, not the file. This pattern has caused multiple false
+regressions in this session.
+
+Verified 2026-11-27: three separate "desync comment missing" scares
+were all caused by checking for "404 is MEANINGFUL" when the comment
+says "4xx 'extra' response is MEANINGFUL".
