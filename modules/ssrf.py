@@ -12,7 +12,6 @@ Covers:
 """
 
 import requests
-import uuid
 import re
 import sys
 import json
@@ -96,26 +95,43 @@ def test_ssrf_param(base_url: str, param: str, payload: str, session: requests.S
         r = session.get(test_url, verify=False, timeout=10, allow_redirects=True)
         body = r.text.lower()
 
-        # Cloud metadata indicators
+        # Cloud metadata indicators (case-insensitive body match)
         indicators = [
-            "ami-id", "instance-id", "iam/security-credentials",  # AWS
-            "computeMetadata", "serviceAccounts",                       # GCP
-            "subscriptionId", "resourceGroupName",                      # Azure
-            "ami-id", "metadata.google.internal",
+            "AccessKeyId", "SecretAccessKey", "Token:",
+            "ami-id", "instance-id", "iam/security-credentials",
+            "computeMetadata", "serviceAccounts",
+            "subscriptionId", "resourceGroupName",
+            "metadata.google.internal",
+            '"code":"Success"', '"type":"AWS-HMAC"',
         ]
+        body_lower = body.lower()
         for ind in indicators:
-            if ind.lower() in body:
-                finding("CRITICAL", f"SSRF → Cloud metadata leak via {param}",
+            if ind.lower() in body_lower:
+                finding("CRITICAL", f"SSRF -> Cloud metadata leak via {param}",
                         test_url, payload,
-                        f"Indicator '{ind}' found in response: {r.text[:300]}")
+                        f"Indicator '{ind}' found: {r.text[:300]}")
                 return True
 
-        # Local service indicators
-        if any(x in body for x in ["localhost", "127.0.0.1", "internal", "admin"]):
-            if r.status_code == 200:
-                finding("HIGH", f"SSRF → Internal service response via {param}",
-                        test_url, payload, r.text[:300])
-                return True
+        # Local-service indicator: require a *distinctive* marker,
+        # not generic SPA text. Strong signals only.
+        strong_markers = [
+            "localhost:8080", "localhost:3000", "localhost:9000",
+            "127.0.0.1:8080", "127.0.0.1:3000", "127.0.0.1:9000",
+            "kubernetes.default.svc", "docker.sock",
+            "internal-api", "internal_service",
+        ]
+        if r.status_code == 200 and any(mm.lower() in body for mm in strong_markers):
+            finding("HIGH", f"SSRF -> Internal service response via {param}",
+                    test_url, payload, r.text[:300])
+            return True
+
+        # Allow non-HTML localhost signals only
+        ct = r.headers.get("Content-Type", "").lower()
+        if r.status_code == 200 and "text/html" not in ct \
+           and any(x in body for x in ["localhost", "127.0.0.1"]):
+            finding("HIGH", f"SSRF -> Internal service response via {param}",
+                    test_url, payload, r.text[:300])
+            return True
 
     except requests.exceptions.ConnectionError:
         pass
@@ -133,30 +149,46 @@ def probe_metadata_endpoints(base_url: str, params: List[str], session: requests
                 break  # found one, move on
 
 
-def probe_localhost_bypass(base_url: str, params: List[str],
-                           session: requests.Session):
-    """Test localhost bypass techniques with differential suppression.
+def probe_localhost_bypass(base_url: str, params: List[str], session: requests.Session):
+    """Test localhost bypass techniques with differential evidence.
 
-    The pre-differential version fired on ANY 200 with body > 50 bytes,
-    which on an SPA (returns 200 for every path) means every request
-    produces a finding. The differential sends the same shape request
-    with a benign token as the injected value; if the benign response
-    has the same body, the SPA is reflecting the URL — not bypassing.
+    Status-code + length alone is too loose: any SPA returns 200 with
+    >50 chars for every URL parameter. Fire only when the response body
+    actually contains a marker that would only appear if the server
+    fetched an internal resource.
     """
-    from modules._differential import differential_probe
-
+    strong_markers = [
+        "root:x:", "daemon:x:",                          # /etc/passwd
+        "localhost:8080", "localhost:3000", "localhost:9000",
+        "127.0.0.1:8080", "127.0.0.1:3000", "127.0.0.1:9000",
+        "127.0.0.1:9200", "127.0.0.1:6379", "127.0.0.1:6379",
+        "kubernetes.default.svc", "docker.sock",
+        "ami-id", "instance-id", "accesskeyid", "secretaccesskey",
+        '"jsonrpc"', '"result"',
+        "redis_version", "memcached",
+    ]
     for bypass in LOCALHOST_BYPASSES:
         for param in params[:5]:
-            injected = f"{base_url}?{param}={quote(bypass + '/admin')}"
-            control  = f"{base_url}?{param}={quote('ssrf-control-' + uuid.uuid4().hex[:8])}"
-            diff = differential_probe(session, injected, control,
-                                      tokens_to_strip=(bypass, "admin"))
-            if diff is None:
+            test_url = f"{base_url}?{param}={quote(bypass + '/admin')}"
+            try:
+                r = session.get(test_url, verify=False, timeout=8,
+                                allow_redirects=False)
+            except Exception:
                 continue
-            inj_body, ctl_body, delta = diff
-            finding("HIGH", f"SSRF localhost bypass via {param}",
-                    injected, bypass,
-                    f"delta={delta} | injected[:200]={inj_body[:200]}")
+            if r.status_code != 200:
+                continue
+            ct = r.headers.get("Content-Type", "").lower()
+            body = r.text.lower()
+
+            # Reject generic HTML shells outright
+            if "text/html" in ct and ("<!doctype html" in body or "<html" in body):
+                continue
+
+            if any(m in body for m in strong_markers):
+                finding("HIGH", f"SSRF localhost bypass via {param}",
+                        test_url, bypass, r.text[:200])
+
+
 def test_protocol_smuggling(base_url: str, params: List[str], session: requests.Session):
     """Test file://, dict://, gopher:// protocol handlers."""
     protocols = [
@@ -234,7 +266,7 @@ def test_defi_rpc_ssrf(base_url: str, params: List[str], session: requests.Sessi
             try:
                 r = session.get(test_url, verify=False, timeout=8)
                 body = r.text
-                if '"jsonrpc"' in body and '"id"' in body:
+                if '"jsonrpc"' in body or '"result"' in body or "eth_" in body:
                     finding("CRITICAL", "SSRF → Internal Ethereum RPC node exposed",
                             test_url, rpc_target, body[:300])
             except Exception:
@@ -247,7 +279,7 @@ def test_defi_rpc_ssrf(base_url: str, params: List[str], session: requests.Sessi
                 # Some apps take rpc_url in body
                 r = session.post(base_url, json={"rpc_url": target, "data": rpc_payload},
                                  verify=False, timeout=8)
-                if '"jsonrpc"' in r.text and '"id"' in r.text:
+                if '"jsonrpc"' in r.text or '"result"' in r.text:
                     finding("CRITICAL", "SSRF → RPC node via POST body rpc_url",
                             base_url, rpc_payload, r.text[:300])
             except Exception:
