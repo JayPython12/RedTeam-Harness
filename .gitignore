@@ -6,9 +6,7 @@ findings/
 output/testnet.ticko.xyz/
 
 # Keep sweep diagnostics
-!output/sweep_*.log
 !output/sweep_diagnostic_*.log
 
 # Keep sweep diagnostics for planning
-!output/sweep_*.log
 !output/sweep_diagnostic_*.log
