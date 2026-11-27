@@ -62,32 +62,28 @@ BANNER = """
 """
 
 MODULES = {
-    # ── Round 1 ──────────────────────────────────────────────────────────────
-    "recon":        ("Subdomain enum, live host probe, port scan, tech fingerprint",  recon_mod),
-    "auth":         ("API auth bypass: JWT, method override, mass assignment, OAuth", auth_mod),
+    "desync":       ("HTTP desync: CL.TE / TE.CL / CL.0 / TE.TE raw sockets",           desync_mod),
+    "defi":         ("DeFi/Web3: RPC, secrets, ABI, oracle, replay, flash loan",      defi_mod),
+    "defi_adv":     ("Proxy vulns, permit phishing, multicall reentrancy, bridge, RPC key", defi_adv_mod),
+    "creds":        ("Git exposure, .env, backups, admin panels, source maps, Swagger", creds_mod),
     "ssrf":         ("SSRF: metadata endpoints, localhost bypass, protocol smuggling",ssrf_mod),
     "idor":         ("IDOR: ID enum, horizontal privesc, encoded IDs, GraphQL, DeFi", idor_mod),
-    "cors":         ("CORS: reflected origin, null, subdomain bypass, CSRF chain",    cors_mod),
-    "defi":         ("DeFi/Web3: RPC, secrets, ABI, oracle, replay, flash loan",      defi_mod),
-    # ── Round 2 ──────────────────────────────────────────────────────────────
     "injection":    ("XSS, SQLi, XXE, SSTI, path traversal, CRLF, host header",      injection_mod),
+    "recon":        ("Subdomain enum, live host probe, port scan, tech fingerprint",  recon_mod),
+    "auth":         ("API auth bypass: JWT, method override, mass assignment, OAuth", auth_mod),
+    "cors":         ("CORS: reflected origin, null, subdomain bypass, CSRF chain",    cors_mod),
     "api_advanced": ("GraphQL introspection/batch, BOPLA, rate limit, JWT kid, HPP",  api_advanced_mod),
     "infra":        ("Subdomain takeover, S3/GCS, exposed files, headers, TLS, DNS",  infra_mod),
     "race":         ("Race conditions (TOCTOU), HTTP smuggling (CL.TE/TE.CL), cache", race_mod),
-    # ── Round 3 ──────────────────────────────────────────────────────────────
     "bizlogic":     ("Neg amounts, price tamper, workflow skip, OTP, session, ATO",   bizlogic_mod),
     "deser":        ("Java/Python pickle/PHP/Node.js deserialization, ViewState",      deser_mod),
     "oauth":        ("PKCE downgrade, state fixation, SAML XSW, SSO linking bypass",  oauth_mod),
     "fileupload":   ("MIME bypass, polyglot, zip slip, ImageTragick, SVG XXE",         fileupload_mod),
     "cloud":        ("IMDSv2 SSRF, ECS/Lambda/K8s/Docker, container escape, GQL",     cloud_mod),
-    # ── Round 4 ──────────────────────────────────────────────────────────────
     "websocket":    ("WS origin bypass, unauth upgrade, replay, SSRF, CSWSH, DoS",    ws_mod),
     "framework":    ("Spring Actuator, Laravel, Django, WP, Drupal, Log4Shell, Struts", framework_mod),
-    "creds":        ("Git exposure, .env, backups, admin panels, source maps, Swagger", creds_mod),
     "protocol":     ("gRPC, WebDAV, SMTP injection, JSONP, JSON interop, HTTP/2",      protocol_mod),
-    "defi_adv":     ("Proxy vulns, permit phishing, multicall reentrancy, bridge, RPC key", defi_adv_mod),
     "defi_poc":     ("Foundry fork-based DeFi PoC runner (needs FORK_RPC+ALLOW_FOUNDRY)", defi_poc_mod),
-    "desync":       ("HTTP desync: CL.TE / TE.CL / CL.0 / TE.TE raw sockets",           desync_mod),
     "cache_poison": ("Cache poisoning canary, Host-header, cache deception",        cache_poison_mod),
     "nextjs_rce":   ("React2Shell CVE-2025-55182 Next.js Server Action probe",      nextjs_rce_mod),
 }
