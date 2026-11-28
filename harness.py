@@ -46,6 +46,7 @@ import defi_poc as defi_poc_mod
 import desync as desync_mod
 import cache_poison as cache_poison_mod
 import nextjs_rce as nextjs_rce_mod
+import agent_binding as agent_binding_mod
 
 
 BANNER = """
@@ -86,6 +87,7 @@ MODULES = {
     "defi_poc":     ("Foundry fork-based DeFi PoC runner (needs FORK_RPC+ALLOW_FOUNDRY)", defi_poc_mod),
     "cache_poison": ("Cache poisoning canary, Host-header, cache deception",        cache_poison_mod),
     "nextjs_rce":   ("React2Shell CVE-2025-55182 Next.js Server Action probe",      nextjs_rce_mod),
+    "agent_binding":("Agent/session signer↔target binding + replay (payload-driven, owned-only)", agent_binding_mod),
 }
 
 
@@ -243,6 +245,7 @@ def run_module(name, mod, targets, args, all_findings):
             "quick":         getattr(args, "creds_quick", False),
             "contract_addresses": [],
             "etherscan_api_key":  __import__("os").environ.get("ETHERSCAN_API_KEY"),
+            "agent_payload": getattr(args, "agent_payload", None),
         }
         sig = inspect.signature(mod.run)
         accepted = set(sig.parameters.keys())
@@ -370,6 +373,9 @@ def main():
                          help="Quick creds scan: 12 requests, not 600")
     mod_grp.add_argument("--deep", action="store_true",
                          help="Deep mode: crawl all discovered endpoints")
+    mod_grp.add_argument("--agent-payload",
+                         help="JSON file of pre-signed agent actions for the "
+                              "agent_binding module (owned addresses only)")
 
     # Auth
     auth_grp = parser.add_argument_group("Auth")
