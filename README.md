@@ -1,0 +1,114 @@
+# Red Team Harness
+
+A modular web / API / DeFi red-team harness with engagement scope enforcement,
+a global rate limit, and a behavioural test suite for every module.
+
+**Authorized testing only.** Run it against systems you own or have written
+permission to test. The `--scope` file is not a formality; it is enforced.
+
+## Install
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Python 3.11+.
+
+## Quick start
+
+```bash
+cp scope.example.yaml scope.yaml     # edit: in_scope, exclude, window, contacts
+
+python3 harness.py \
+  -t https://target.example \
+  --scope scope.yaml \
+  --max-rps 10 \
+  --modules cors,framework,protocol,defi,creds \
+  --creds-quick \
+  -o ./output
+```
+
+Reports land in `output/reports/` as `findings_*.json` and `report_*.md`; the
+Markdown header records the engagement, in-scope, exclude and window.
+
+## Safety rails
+
+- `--scope FILE` — YAML/JSON with `in_scope`, `exclude` (wildcards allowed) and
+  an optional ISO `window`. Every HTTP request is checked at a single
+  `requests.Session.request` guard before it is sent; out-of-scope explicit
+  targets exit **2** without scanning. A closed or not-yet-open window exits 2.
+- `--max-rps N` — global token bucket across all modules.
+- **Limit:** raw-socket modules (`desync`, `websocket` handshakes) bypass the
+  request guard. Their top-level targets are checked before dispatch; derived
+  raw hosts are not. Documented, not hidden.
+
+## Modules
+
+`recon` subdomain/host/port discovery · `creds` git/env/backup/admin/source-map/
+swagger/health · `cors` · `framework` Spring/Laravel/Django/Rails/WP/Drupal/
+Struts/Log4Shell · `protocol` gRPC/WebDAV/SMTP/JSONP/HTTP2 · `cloud` IMDS/ECS/
+K8s/Docker/GraphQL · `websocket` · `fileupload` · `business_logic` · `injection`
+(XSS/SQLi/XXE/SSTI/traversal/CRLF) · `ssrf` · `idor` · `auth` · `api_advanced` ·
+`infra` · `race` · `deser` · `oauth` · `cache_poison` · `nextjs_rce` ·
+`defi` / `defi_adv` / `defi_poc` (Foundry, gated) · `agent_binding`.
+
+### Seeded endpoints
+
+```bash
+python3 harness.py -t https://api.example \
+  --endpoints endpoints.txt --modules cors
+```
+
+One path or URL per line. CORS tests seeded endpoints first and skips its broad
+sweep when seeds are supplied.
+
+### Agent binding
+
+Payload-driven by default (you sign, the harness submits) or local EIP-712
+signing with a key read from an env var. Three gates: `allow_state_change`,
+`target_address` must be in `owned_addresses`, endpoint must be in scope.
+
+```bash
+python3 harness.py -t https://api.example \
+  --modules agent_binding --agent-payload actions.json --agent-profile ticko
+```
+
+Profiles live in `profiles/` (`ticko`, `hyperliquid`, `_template`); capture new
+ones from the target's bundle and verify against `ecrecover` before use.
+
+## Tests
+
+```bash
+python3 verify_all.py
+```
+
+22 behavioural suites: every module has a positive fixture and a negative
+control. Includes CLI → dispatch → finding → report end-to-end, scope
+enforcement, and independent EIP-712 signature recovery.
+
+## Bug bounty reality check
+
+This is a **triage and coverage accelerator**, not an autonomous bug-finder.
+
+- Detectors are heuristics. Verify every finding by hand before reporting.
+- It does not do authenticated multi-role testing (IDOR across roles, business
+  logic, privilege escalation) — pass `--jwt` for token-scoped checks, but the
+  interesting bugs usually need manual work.
+- Many programs forbid automated scanning or reject scanner output outright.
+  Read the rules; a scoped, rate-limited run is not the same as permission.
+- Coverage is broad and shallow. The value is in the differential logic that
+  has tests, and in what you do with the findings afterward.
+
+## Layout
+
+```
+harness.py        dispatcher, report generation
+scope.py          scope guard + rate limiter
+modules/          one file per attack class
+profiles/         EIP-712 protocol profiles
+verify_*.py       behavioural suites (22)
+verify_all.py     the gate
+scope.example.yaml
+```

@@ -1,0 +1,5 @@
+requests==2.32.3
+PyYAML==6.0.2
+eth-account==0.14.0
+eth-utils==6.0.0
+msgpack==1.0.3
