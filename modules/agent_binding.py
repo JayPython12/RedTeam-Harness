@@ -2,50 +2,36 @@
 """agent_binding.py - verify that an agent / session signer is bound to the
 account it acts for.
 
-Two modes, both gated:
+Protocol-agnostic. Two signing paths:
 
+  typed_data  (generic)  - the action supplies a full EIP-712 template
+                           (domain/types/primaryType/message) with
+                           {{placeholders}}, plus an optional body_template.
+                           Works for any perp DEX that signs typed data.
+
+  ticko       (profile)  - action_tag + action_params, hashed the way Ticko's
+                           client does: keccak256(tagByte || sorted-json).
+
+A profile is selected with signer.profile ("ticko" | "typed_data" | path to
+a JSON profile). Keys are read only from an env var named in config.
+
+Two modes overall:
   payload mode  - actions are supplied pre-signed ("body").
-  signer mode   - actions carry action_tag + action_params; the module builds
-                  the EIP-712 "Agent" typed data and signs locally with a key
-                  read from an environment variable.
+  signer mode   - actions carry action_tag/action_params or typed_data and are
+                  signed locally.
 
-Signer mode never reads a key from config; only the *name* of the env var.
-Before anything is sent, three gates must pass:
-
+Gates before anything is sent:
   1. payload.allow_state_change == true
-  2. every resolved target_address is listed in payload.owned_addresses
+  2. every resolved target_address is in payload.owned_addresses
   3. payload.endpoint host is inside the scanned target set
 
 Checks:
-  * authorization - an action the server is expected to reject (agent not
-    authorized for the target account, or target differs from the session)
-    is accepted  -> CRITICAL (unauthorized state change).
-  * replay - the same signed action is accepted twice -> HIGH.
+  * authorization - an action expected to be rejected is accepted -> CRITICAL
+  * replay        - the same signed action accepted twice -> HIGH
 
-Payload schema:
-{
-  "endpoint": "https://api.example.test/v1/trade/orders",
-  "method": "POST",
-  "allow_state_change": true,
-  "owned_addresses": ["0x...", "0x..."],
-  "success_http": [200, 201],
-  "success_codes": ["0"],
-  "signer": {                       # optional; enables signer mode
-    "private_key_env": "AGENT_PRIVATE_KEY",
-    "chain": "testnet",             # or "mainnet", or explicit "chain_id"
-    "expires_minutes": 10,
-    "domain": { ... }               # optional override
-  },
-  "actions": [
-    {"label": "agent(A) -> target B", "expect": "reject", "replay": true,
-     "body": { ...pre-signed... }},
-    {"label": "signed agent(A) -> target B", "expect": "reject",
-     "action_tag": 7,
-     "action_params": {"symbol_id": 20001, "is_buy": true, "...": "..."},
-     "target_address": "0x...",     # optional; omit for no-target actions
-     "extra_body": { ... }}         # optional
-  ]
-}
+Placeholders usable in typed_data.message / body_template:
+  {{signer_address}} {{nonce}} {{expires_after}} {{target_address}}
+  {{signature}} {{signature.r}} {{signature.s}} {{signature.v}}
 """
 import json
 import os
@@ -65,8 +51,9 @@ requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
 FINDINGS = []
 
-# Ticko action tags, recovered from the client bundle (EnableTradingGuard).
-ACTION_TAGS = {
+ZERO_ADDRESS = "0x0000000000000000000000000000000000000000"
+
+TICKO_TAGS = {
     "Deposit": 2,
     "PlaceOrder": 7,
     "CancelOrder": 8,
@@ -81,12 +68,16 @@ ACTION_TAGS = {
     "BatchModify": 18,
 }
 
-# EIP-712 domain, recovered from useWalletSign-*.js
-DOMAINS = {
-    "mainnet": 84256,
-    "testnet": 84257,
+PROFILES = {
+    "ticko": {
+        "kind": "ticko",
+        "domain": {"name": "Ticko", "version": "1",
+                   "verifyingContract": ZERO_ADDRESS},
+        "chain_ids": {"mainnet": 84256, "testnet": 84257},
+        "action_tags": TICKO_TAGS,
+    },
+    "typed_data": {"kind": "typed_data"},
 }
-ZERO_ADDRESS = "0x0000000000000000000000000000000000000000"
 
 
 def finding(severity, title, url, detail, evidence=""):
@@ -117,8 +108,6 @@ def _in_scope(host, targets):
 
 
 def _accepted(resp, success_http, success_codes):
-    """Return (accepted, reason). Honours a JSON envelope with a `code`
-    field when present; otherwise falls back to HTTP status."""
     if resp.status_code not in success_http:
         return False, f"http {resp.status_code}"
     try:
@@ -132,11 +121,39 @@ def _accepted(resp, success_http, success_codes):
     return True, f"http {resp.status_code}"
 
 
-# ── local signer ────────────────────────────────────────────────────────────
+# ── templating ──────────────────────────────────────────────────────────────
+
+def substitute(value, ctx):
+    """Recursively replace exact-match "{{key}}" / "{{a.b}}" strings."""
+    if isinstance(value, dict):
+        return {k: substitute(v, ctx) for k, v in value.items()}
+    if isinstance(value, list):
+        return [substitute(v, ctx) for v in value]
+    if isinstance(value, str) and value.startswith("{{") and value.endswith("}}"):
+        key = value[2:-2].strip()
+        cur = ctx
+        for part in key.split("."):
+            if not isinstance(cur, dict) or part not in cur:
+                raise KeyError(f"unknown placeholder {{{{{key}}}}}")
+            cur = cur[part]
+        return cur
+    return value
+
+
+# ── profiles / typed data ───────────────────────────────────────────────────
+
+def _profile(cfg):
+    sc = cfg.get("signer") or {}
+    name = sc.get("profile") or "ticko"
+    if os.path.exists(name):
+        with open(name) as fh:
+            prof = json.load(fh)
+        prof.setdefault("kind", "ticko")
+        return prof
+    return PROFILES.get(name, PROFILES["ticko"])
+
 
 def _sort_keys(obj):
-    """Match the client's canonical serializer: recursively sort object keys,
-    preserve array order."""
     if isinstance(obj, dict):
         return {k: _sort_keys(obj[k]) for k in sorted(obj)}
     if isinstance(obj, list):
@@ -145,11 +162,79 @@ def _sort_keys(obj):
 
 
 def action_hash(tag, params):
-    """keccak256( bytes([tag]) || utf8(compact_json(sorted_keys(params))) )."""
+    """Ticko scheme: keccak256(bytes([tag]) || utf8(compact_json(sorted_keys)))."""
     from eth_utils import keccak
     serialized = json.dumps(_sort_keys(params), separators=(",", ":"),
                             ensure_ascii=False)
     return keccak(bytes([int(tag)]) + serialized.encode("utf-8"))
+
+
+def _ticko_typed_data(cfg, act, account, nonce, expires):
+    prof = _profile(cfg)
+    sc = cfg.get("signer") or {}
+    chain = sc.get("chain", "testnet")
+    chain_id = int(sc.get("chain_id")
+                   or prof.get("chain_ids", {}).get(chain, 84257))
+    domain = {**prof.get("domain", {}), "chainId": chain_id}
+
+    tag = act.get("action_tag")
+    if isinstance(tag, str) and tag in prof.get("action_tags", {}):
+        tag = prof["action_tags"][tag]
+    tag = int(tag)
+
+    params = act.get("action_params") or {}
+    target = act.get("target_address")
+    ah = action_hash(tag, params)
+
+    if target:
+        types = {"Agent": [
+            {"name": "signerAddress", "type": "address"},
+            {"name": "targetAddress", "type": "address"},
+            {"name": "actionHash", "type": "bytes32"},
+            {"name": "nonce", "type": "uint64"},
+            {"name": "expiresAfter", "type": "uint64"},
+        ]}
+        message = {"signerAddress": account.address, "targetAddress": target,
+                   "actionHash": ah, "nonce": nonce, "expiresAfter": expires}
+    else:
+        types = {"Agent": [
+            {"name": "signerAddress", "type": "address"},
+            {"name": "actionHash", "type": "bytes32"},
+            {"name": "nonce", "type": "uint64"},
+            {"name": "expiresAfter", "type": "uint64"},
+        ]}
+        message = {"signerAddress": account.address, "actionHash": ah,
+                   "nonce": nonce, "expiresAfter": expires}
+
+    return domain, types, "Agent", message
+
+
+def _generic_typed_data(act, account, nonce, expires):
+    td = act["typed_data"]
+    ctx = {
+        "signer_address": account.address,
+        "nonce": nonce,
+        "expires_after": expires,
+        "target_address": act.get("target_address"),
+    }
+    domain = substitute(td.get("domain", {}), ctx)
+    message = substitute(td.get("message", {}), ctx)
+    return domain, td["types"], td.get("primaryType", "Order"), message
+
+
+def _default_body(act, account, nonce, expires, signature):
+    target = act.get("target_address")
+    body = {
+        "signer_address": account.address,
+        **(act.get("action_params") or {}),
+        **(act.get("extra_body") or {}),
+        "nonce": nonce,
+        "expires_after": expires,
+        "signature": signature,
+    }
+    if target:
+        body["target_address"] = target
+    return body
 
 
 def _sign_action(cfg, act):
@@ -163,61 +248,17 @@ def _sign_action(cfg, act):
         raise RuntimeError(f"signer.private_key_env {env_name} is not set")
 
     account = Account.from_key(pk)
-
-    chain = sc.get("chain", "testnet")
-    chain_id = int(sc.get("chain_id") or DOMAINS.get(chain, DOMAINS["testnet"]))
-    domain = sc.get("domain") or {
-        "name": "Ticko",
-        "version": "1",
-        "chainId": chain_id,
-        "verifyingContract": ZERO_ADDRESS,
-    }
-
-    tag = act.get("action_tag")
-    if isinstance(tag, str) and tag in ACTION_TAGS:
-        tag = ACTION_TAGS[tag]
-    tag = int(tag)
-
-    params = act.get("action_params") or {}
-    target = act.get("target_address")
-
     now_ms = int(time.time() * 1000)
     nonce = int(act.get("nonce", now_ms))
-    expires = int(act.get(
-        "expires_after",
-        now_ms + int(sc.get("expires_minutes", 10)) * 60_000,
-    ))
+    expires = int(act.get("expires_after",
+                           now_ms + int(sc.get("expires_minutes", 10)) * 60_000))
 
-    ah = action_hash(tag, params)
-
-    if target:
-        types = {"Agent": [
-            {"name": "signerAddress", "type": "address"},
-            {"name": "targetAddress", "type": "address"},
-            {"name": "actionHash", "type": "bytes32"},
-            {"name": "nonce", "type": "uint64"},
-            {"name": "expiresAfter", "type": "uint64"},
-        ]}
-        message = {
-            "signerAddress": account.address,
-            "targetAddress": target,
-            "actionHash": ah,
-            "nonce": nonce,
-            "expiresAfter": expires,
-        }
+    if "typed_data" in act:
+        domain, types, primary, message = _generic_typed_data(
+            act, account, nonce, expires)
     else:
-        types = {"Agent": [
-            {"name": "signerAddress", "type": "address"},
-            {"name": "actionHash", "type": "bytes32"},
-            {"name": "nonce", "type": "uint64"},
-            {"name": "expiresAfter", "type": "uint64"},
-        ]}
-        message = {
-            "signerAddress": account.address,
-            "actionHash": ah,
-            "nonce": nonce,
-            "expiresAfter": expires,
-        }
+        domain, types, primary, message = _ticko_typed_data(
+            cfg, act, account, nonce, expires)
 
     signable = encode_typed_data(
         domain_data=domain, message_types=types, message_data=message)
@@ -229,17 +270,20 @@ def _sign_action(cfg, act):
         "v": int(signed.v),
     }
 
-    body = {
-        "signer_address": account.address,
-        **params,
-        **(act.get("extra_body") or {}),
-        "nonce": nonce,
-        "expires_after": expires,
-        "signature": signature,
-    }
-    if target:
-        body["target_address"] = target
-    return body
+    if act.get("body_template") is not None:
+        ctx = {
+            "signer_address": account.address,
+            "nonce": nonce,
+            "expires_after": expires,
+            "target_address": act.get("target_address"),
+            "signature": signature,
+            "signature.r": signature["r"],
+            "signature.s": signature["s"],
+            "signature.v": signature["v"],
+        }
+        return substitute(act["body_template"], ctx)
+
+    return _default_body(act, account, nonce, expires, signature)
 
 
 # ── runner ──────────────────────────────────────────────────────────────────
@@ -305,9 +349,11 @@ def run(targets: List[str], auth_token: str = None, agent_payload: str = None):
 
         body = act.get("body")
         if body is None:
-            if "signer" not in cfg or act.get("action_tag") is None:
+            if "signer" not in cfg or not (
+                    act.get("action_tag") is not None
+                    or "typed_data" in act):
                 print(f"[REFUSE] agent_binding: {label}: no pre-signed body "
-                      f"and no signer/action_tag configured", flush=True)
+                      f"and no signer input (action_tag/typed_data)", flush=True)
                 continue
             try:
                 body = _sign_action(cfg, act)

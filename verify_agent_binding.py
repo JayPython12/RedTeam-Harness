@@ -5,19 +5,23 @@ Mock server with two policies:
   vulnerable - accepts every action (no signer<->target binding)
   fixed      - accepts only if signer_address is authorized for target_address
 
-When STATE["verify_sig"] is set the server independently recomputes the
-EIP-712 digest and recovers the signer; a mismatch is rejected with 400.
-This keeps the signer-mode tests from passing vacuously.
+Signature verification is real: when verify_kind is set the server rebuilds
+the EIP-712 digest (Ticko tag-hash, or a generic typed_data template) and
+recovers the signer. A mismatch is rejected with 400, so signing regressions
+cannot pass vacuously.
 
 Cases:
-  1. payload: vulnerable + cross-account      -> CRITICAL
-  2. payload: vulnerable + replay             -> HIGH
-  3. payload: fixed + unauthorized signer     -> no findings
-  4. payload: foreign target                  -> refused, zero POSTs
-  5. payload: allow_state_change != true      -> refused, zero POSTs
-  6. signer:  valid signature, vulnerable     -> CRITICAL, sig_ok
-  7. signer:  valid signature, fixed          -> no findings, sig_ok
-  8. signer:  digest mismatch (tamper)        -> no findings, sig NOT ok
+  1. payload: vulnerable + cross-account        -> CRITICAL
+  2. payload: vulnerable + replay               -> HIGH
+  3. payload: fixed + unauthorized signer       -> no findings
+  4. payload: foreign target                    -> refused, zero POSTs
+  5. payload: allow_state_change != true        -> refused, zero POSTs
+  6. ticko:   valid signature, vulnerable       -> CRITICAL, sig_ok
+  7. ticko:   valid signature, fixed            -> no findings, sig_ok
+  8. ticko:   digest mismatch                   -> no findings, sig NOT ok
+  9. generic: valid signature, vulnerable       -> CRITICAL, sig_ok
+ 10. generic: valid signature, fixed            -> no findings, sig_ok
+ 11. generic: digest mismatch                   -> no findings, sig NOT ok
 """
 import json
 import os
@@ -32,62 +36,76 @@ import modules.agent_binding as AB  # noqa: E402
 from eth_account import Account  # noqa: E402
 from eth_account.messages import encode_typed_data  # noqa: E402
 
+ZERO = "0x0000000000000000000000000000000000000000"
+
 STATE = {
     "mode": "vulnerable",
     "posts": 0,
     "heads": 0,
     "authorized": {},
-    "verify_sig": False,
+    "verify_kind": None,      # None | "ticko" | "generic"
     "tag": None,
     "params": None,
+    "typed_data": None,
     "last_sig_ok": None,
 }
 
-DOMAIN = {
-    "name": "Ticko", "version": "1", "chainId": 84257,
-    "verifyingContract": "0x0000000000000000000000000000000000000000",
-}
+TICKO_DOMAIN = {"name": "Ticko", "version": "1", "chainId": 84257,
+                "verifyingContract": ZERO}
+
+
+def _recover(signable, sig):
+    sig_bytes = (bytes.fromhex(sig["r"][2:])
+                 + bytes.fromhex(sig["s"][2:])
+                 + bytes([int(sig["v"])]))
+    return Account.recover_message(signable, signature=sig_bytes)
 
 
 def _verify_signature(body):
-    ah = AB.action_hash(STATE["tag"], STATE["params"])
-    target = body.get("target_address")
-    if target:
-        types = {"Agent": [
-            {"name": "signerAddress", "type": "address"},
-            {"name": "targetAddress", "type": "address"},
-            {"name": "actionHash", "type": "bytes32"},
-            {"name": "nonce", "type": "uint64"},
-            {"name": "expiresAfter", "type": "uint64"},
-        ]}
-        msg = {
-            "signerAddress": body["signer_address"],
-            "targetAddress": target,
-            "actionHash": ah,
-            "nonce": body["nonce"],
-            "expiresAfter": body["expires_after"],
-        }
-    else:
-        types = {"Agent": [
-            {"name": "signerAddress", "type": "address"},
-            {"name": "actionHash", "type": "bytes32"},
-            {"name": "nonce", "type": "uint64"},
-            {"name": "expiresAfter", "type": "uint64"},
-        ]}
-        msg = {
-            "signerAddress": body["signer_address"],
-            "actionHash": ah,
-            "nonce": body["nonce"],
-            "expiresAfter": body["expires_after"],
-        }
     try:
-        signable = encode_typed_data(
-            domain_data=DOMAIN, message_types=types, message_data=msg)
-        sig = body["signature"]
-        sig_bytes = (bytes.fromhex(sig["r"][2:])
-                     + bytes.fromhex(sig["s"][2:])
-                     + bytes([int(sig["v"])]))
-        rec = Account.recover_message(signable, signature=sig_bytes)
+        if STATE["verify_kind"] == "ticko":
+            ah = AB.action_hash(STATE["tag"], STATE["params"])
+            target = body.get("target_address")
+            if target:
+                types = {"Agent": [
+                    {"name": "signerAddress", "type": "address"},
+                    {"name": "targetAddress", "type": "address"},
+                    {"name": "actionHash", "type": "bytes32"},
+                    {"name": "nonce", "type": "uint64"},
+                    {"name": "expiresAfter", "type": "uint64"},
+                ]}
+                msg = {"signerAddress": body["signer_address"],
+                       "targetAddress": target, "actionHash": ah,
+                       "nonce": body["nonce"],
+                       "expiresAfter": body["expires_after"]}
+            else:
+                types = {"Agent": [
+                    {"name": "signerAddress", "type": "address"},
+                    {"name": "actionHash", "type": "bytes32"},
+                    {"name": "nonce", "type": "uint64"},
+                    {"name": "expiresAfter", "type": "uint64"},
+                ]}
+                msg = {"signerAddress": body["signer_address"],
+                       "actionHash": ah, "nonce": body["nonce"],
+                       "expiresAfter": body["expires_after"]}
+            signable = encode_typed_data(domain_data=TICKO_DOMAIN,
+                                         message_types=types,
+                                         message_data=msg)
+        elif STATE["verify_kind"] == "generic":
+            td = STATE["typed_data"]
+            ctx = {"signer_address": body["signer_address"],
+                   "nonce": body["nonce"],
+                   "expires_after": body["expires_after"],
+                   "target_address": body.get("target_address")}
+            domain = AB.substitute(td["domain"], ctx)
+            message = AB.substitute(td["message"], ctx)
+            signable = encode_typed_data(domain_data=domain,
+                                         message_types=td["types"],
+                                         message_data=message)
+        else:
+            return None, "no verification"
+
+        rec = _recover(signable, body["signature"])
         return rec.lower() == body["signer_address"].lower(), rec
     except Exception as e:  # noqa: BLE001
         return False, f"error: {e}"
@@ -110,7 +128,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             body = {}
 
-        if STATE["verify_sig"]:
+        if STATE["verify_kind"]:
             ok_sig, _detail = _verify_signature(body)
             STATE["last_sig_ok"] = ok_sig
             if not ok_sig:
@@ -159,6 +177,33 @@ ACTION_PARAMS = {
     "client_order_id": "verify-signed",
 }
 
+# A non-Ticko protocol: plain typed data, its own domain and struct.
+GENERIC_TD = {
+    "domain": {"name": "MockPerp", "version": "1", "chainId": 1,
+               "verifyingContract": ZERO},
+    "types": {"Order": [
+        {"name": "trader", "type": "address"},
+        {"name": "nonce", "type": "uint64"},
+        {"name": "expiresAfter", "type": "uint64"},
+        {"name": "market", "type": "string"},
+    ]},
+    "primaryType": "Order",
+    "message": {
+        "trader": "{{signer_address}}",
+        "nonce": "{{nonce}}",
+        "expiresAfter": "{{expires_after}}",
+        "market": "BTC-USD",
+    },
+}
+
+GENERIC_BODY = {
+    "signer_address": "{{signer_address}}",
+    "target_address": "{{target_address}}",
+    "nonce": "{{nonce}}",
+    "expires_after": "{{expires_after}}",
+    "signature": "{{signature}}",
+}
+
 
 def body_for(target):
     return {
@@ -176,45 +221,58 @@ def body_for(target):
     }
 
 
-def payload_cfg(port, owned, target, allow=True, replay=False):
+def _base_cfg(port, owned):
     return {
-        "endpoint": f"http://127.0.0.1:{port}/v1/trade/orders",
-        "method": "POST",
-        "allow_state_change": allow,
-        "owned_addresses": owned,
-        "success_http": [200, 201, 202],
-        "success_codes": ["0"],
-        "actions": [{
-            "label": "cross-account",
-            "expect": "reject",
-            "replay": replay,
-            "body": body_for(target),
-        }],
-    }
-
-
-def signer_cfg(port, owned, target, replay=False):
-    return {
-        "endpoint": f"http://127.0.0.1:{port}/v1/trade/orders",
+        "endpoint": f"http://127.0.0.1:{port}/v1/orders",
         "method": "POST",
         "allow_state_change": True,
         "owned_addresses": owned,
         "success_http": [200, 201, 202],
         "success_codes": ["0"],
-        "signer": {
-            "private_key_env": "AGENT_PRIVATE_KEY",
-            "chain": "testnet",
-            "expires_minutes": 5,
-        },
-        "actions": [{
-            "label": "signed cross-account",
-            "expect": "reject",
-            "replay": replay,
-            "action_tag": 7,
-            "action_params": dict(ACTION_PARAMS),
-            "target_address": target,
-        }],
     }
+
+
+def payload_cfg(port, owned, target, allow=True, replay=False):
+    cfg = _base_cfg(port, owned)
+    cfg["allow_state_change"] = allow
+    cfg["actions"] = [{
+        "label": "cross-account",
+        "expect": "reject",
+        "replay": replay,
+        "body": body_for(target),
+    }]
+    return cfg
+
+
+def ticko_cfg(port, owned, target, replay=False):
+    cfg = _base_cfg(port, owned)
+    cfg["signer"] = {"private_key_env": "AGENT_PRIVATE_KEY",
+                     "profile": "ticko", "chain": "testnet",
+                     "expires_minutes": 5}
+    cfg["actions"] = [{
+        "label": "ticko cross-account",
+        "expect": "reject",
+        "replay": replay,
+        "action_tag": 7,
+        "action_params": dict(ACTION_PARAMS),
+        "target_address": target,
+    }]
+    return cfg
+
+
+def generic_cfg(port, owned, target, replay=False):
+    cfg = _base_cfg(port, owned)
+    cfg["signer"] = {"private_key_env": "AGENT_PRIVATE_KEY",
+                     "profile": "typed_data", "expires_minutes": 5}
+    cfg["actions"] = [{
+        "label": "generic cross-account",
+        "expect": "reject",
+        "replay": replay,
+        "typed_data": GENERIC_TD,
+        "target_address": target,
+        "body_template": GENERIC_BODY,
+    }]
+    return cfg
 
 
 def run_case(name, port, cfg, want_findings, want_posts=None, want_sig=None):
@@ -249,7 +307,7 @@ def main():
     results = []
 
     # ── payload mode ──────────────────────────────────────────────
-    STATE.update(mode="vulnerable", verify_sig=False, authorized={})
+    STATE.update(mode="vulnerable", verify_kind=None, authorized={})
     results.append(run_case(
         "payload: vulnerable cross-account -> CRITICAL + replay HIGH",
         port, payload_cfg(port, [A, B], B, replay=True),
@@ -272,24 +330,46 @@ def main():
         port, payload_cfg(port, [A, B], B, allow=False),
         want_findings=0, want_posts=0))
 
-    # ── signer mode ───────────────────────────────────────────────
-    STATE.update(mode="vulnerable", verify_sig=True, authorized={},
+    # ── ticko profile ─────────────────────────────────────────────
+    STATE.update(mode="vulnerable", verify_kind="ticko", authorized={},
                  tag=7, params=dict(ACTION_PARAMS))
     results.append(run_case(
-        "signer: valid signature, vulnerable -> CRITICAL",
-        port, signer_cfg(port, [A, B], B),
+        "ticko: valid signature, vulnerable -> CRITICAL",
+        port, ticko_cfg(port, [A, B], B),
         want_findings=1, want_posts=1, want_sig=True))
 
     STATE.update(mode="fixed", authorized={B: {B}})
     results.append(run_case(
-        "signer: valid signature, fixed -> no findings",
-        port, signer_cfg(port, [A, B], B),
+        "ticko: valid signature, fixed -> no findings",
+        port, ticko_cfg(port, [A, B], B),
         want_findings=0, want_posts=1, want_sig=True))
 
     STATE.update(mode="vulnerable", params={"symbol_id": 99999})
     results.append(run_case(
-        "signer: digest mismatch rejected by server -> no findings",
-        port, signer_cfg(port, [A, B], B),
+        "ticko: digest mismatch rejected by server -> no findings",
+        port, ticko_cfg(port, [A, B], B),
+        want_findings=0, want_posts=1, want_sig=False))
+
+    # ── generic typed_data profile ────────────────────────────────
+    STATE.update(mode="vulnerable", verify_kind="generic",
+                 typed_data=GENERIC_TD, authorized={})
+    results.append(run_case(
+        "generic: valid signature, vulnerable -> CRITICAL",
+        port, generic_cfg(port, [A, B], B),
+        want_findings=1, want_posts=1, want_sig=True))
+
+    STATE.update(mode="fixed", authorized={B: {B}})
+    results.append(run_case(
+        "generic: valid signature, fixed -> no findings",
+        port, generic_cfg(port, [A, B], B),
+        want_findings=0, want_posts=1, want_sig=True))
+
+    tampered = json.loads(json.dumps(GENERIC_TD))
+    tampered["message"]["market"] = "ETH-USD"
+    STATE.update(mode="vulnerable", typed_data=tampered)
+    results.append(run_case(
+        "generic: digest mismatch rejected by server -> no findings",
+        port, generic_cfg(port, [A, B], B),
         want_findings=0, want_posts=1, want_sig=False))
 
     srv.shutdown()
