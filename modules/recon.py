@@ -175,6 +175,9 @@ def js_endpoint_harvest(live_hosts, outdir):
 
 
 def run(domain, outdir: Path):
+    # Intentionally no probe_reachable pre-check: recon exists to discover
+    # whether anything is live. A dead apex must not abort subdomain
+    # enumeration, which may still surface live hosts.
     outdir.mkdir(parents=True, exist_ok=True)
     check_tools()
 

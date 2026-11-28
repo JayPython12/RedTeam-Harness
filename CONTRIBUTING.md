@@ -32,6 +32,19 @@ A detector that fires on "suspicious response" must also fire on
 flag must be (1) added to `candidate_kwargs` and (2) declared in the
 module's `run()` signature. Only one of the two is a silent no-op.
 
+## Reachability exceptions
+
+Every module in `MODULES` should call `probe_reachable` before scanning,
+except two, by design:
+
+- `recon` — its job is to discover whether anything is live. A dead apex
+  must not abort subdomain enumeration, which may still find live hosts.
+- `defi_poc` — its "target" is the fork RPC, not the web target; it probes
+  `rpc_url` directly (non-HTTP transports are left to forge).
+
+`verify_reachability.py` asserts the dead-target `[SKIP]` contract for all
+generic modules.
+
 ## Verification anchors
 
 A verification step is only as reliable as the string it searches

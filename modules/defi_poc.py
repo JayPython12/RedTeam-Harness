@@ -55,6 +55,19 @@ def run(targets, auth_token=None, rpc_url=None,
     if not rpc_url:
         print("[!] defi_poc: no rpc_url — skipping")
         return FINDINGS
+
+    # The "target" here is the RPC endpoint, not the web target, so probe it
+    # directly. Non-HTTP transports (ipc/ws) are left to forge itself.
+    if rpc_url.startswith("http"):
+        import requests
+        try:
+            from modules._differential import probe_reachable, unreachable_report
+        except ImportError:
+            from _differential import probe_reachable, unreachable_report
+        ok, why = probe_reachable(requests.Session(), rpc_url)
+        if not ok:
+            return unreachable_report(__name__, rpc_url, why)
+
     for addr in targets:
         for attack in attack_types:
             try:
