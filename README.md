@@ -54,7 +54,7 @@ K8s/Docker/GraphQL · `websocket` · `fileupload` · `business_logic` · `inject
 `infra` · `race` · `deser` · `oauth` · `cache_poison` · `nextjs_rce` ·
 `defi` / `defi_adv` / `defi_poc` (Foundry, gated) · `agent_binding` · `authz` ·
 `race_engine` · `graphql_authz` · `flow_engine` · `ssrf_proof` · `jwt_audit` ·
-`discovery`.
+`discovery` · `oauth_flow` · `coverage_fuzz`.
 
 ### Seeded endpoints
 
@@ -124,6 +124,12 @@ python3 harness.py -t https://api.example --modules race_engine \
 `expect_successes: 1`; more than one success is CRITICAL. `allow_state_change`
 must be true or the module refuses outright.
 
+Add `"sync": "last-byte"` (config or per request) for raw-socket last-byte
+synchronization: open N connections, send all but the final byte, barrier, then
+send the final byte on each. Raw sockets bypass the requests guard, so the host
+is checked against the scope explicitly. This aligns arrival at the application,
+not just request start.
+
 ### GraphQL field-level authz
 
 ```bash
@@ -188,6 +194,32 @@ It does not discover a 0day on demand. Novel bugs come from unexpected state and
 type handling; this engine surfaces **candidates**. Every one needs manual
 confirmation before it is a vulnerability.
 
+### OAuth flows
+
+```bash
+python3 harness.py -t https://api.example --modules oauth_flow \
+  --oauth examples/oauth.json
+```
+
+Six `redirect_uri` variants (attacker host, suffix, userinfo, scheme-relative,
+traversal, query-next) detect code issuance off-origin; missing `state` is HIGH;
+PKCE S256 followed by a token exchange without `code_verifier` is CRITICAL. The
+token exchange is gated by `allow_state_change`.
+
+### Coverage-guided fuzzing
+
+```bash
+python3 harness.py -t https://api.example --modules coverage_fuzz \
+  --coverage examples/coverage.json
+```
+
+AFL-style feedback without instrumentation: a response signature (status +
+normalized body hash + content type) is the coverage proxy; new signatures join
+the corpus and get mutated further. A deterministic hot set runs first, then the
+random corpus loop. Flags mass-assignment echo, 5xx detail, accepted-where-
+rejected, and negative values. Coverage stats are printed, not reported as
+findings.
+
 ### Methodology and sources
 
 - Invariant-first criticals (threat model → invariants → entry points):
@@ -205,7 +237,7 @@ confirmation before it is a vulnerability.
 python3 verify_all.py
 ```
 
-29 behavioural suites: every module has a positive fixture and a negative
+31 behavioural suites: every module has a positive fixture and a negative
 control. Includes CLI → dispatch → finding → report end-to-end, scope
 enforcement, and independent EIP-712 signature recovery.
 
@@ -229,7 +261,7 @@ harness.py        dispatcher, report generation
 scope.py          scope guard + rate limiter
 modules/          one file per attack class
 profiles/         EIP-712 protocol profiles
-verify_*.py       behavioural suites (29)
+verify_*.py       behavioural suites (31)
 verify_all.py     the gate
 scope.example.yaml
 ```

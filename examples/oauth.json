@@ -1,0 +1,9 @@
+{
+  "confirm": true,
+  "client_id": "demo",
+  "redirect_uri": "https://app.example/callback",
+  "scope": "openid profile",
+  "attacker": "evil.example",
+  "allow_state_change": false,
+  "_note": "allow_state_change=true enables the PKCE token exchange, which creates server state."
+}

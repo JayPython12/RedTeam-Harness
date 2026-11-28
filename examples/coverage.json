@@ -1,0 +1,11 @@
+{
+  "_warning": "Mutation fuzzing sends state-changing requests. Use owned accounts and explicit authorization.",
+  "confirm": true,
+  "allow_state_change": true,
+  "endpoint": "/api/orders",
+  "method": "POST",
+  "seed": { "item": "x", "qty": 1 },
+  "iterations": 150,
+  "time_budget": 30,
+  "random_seed": 0
+}
