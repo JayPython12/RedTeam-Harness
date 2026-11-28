@@ -5,6 +5,7 @@ import sys
 
 SUITES = [
     ("verify_scope.py", 120),
+    ("verify_authz.py", 150),
     ("verify_differential.py", 120),
     ("verify_idor.py", 120),
     ("verify_injection.py", 120),

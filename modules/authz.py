@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""authz.py - multi-identity differential authorization testing.
+
+Finds the class that produces most critical bounties:
+  BOLA / IDOR      - tester can read the owner's object
+  BFLA / privesc   - low-privilege identity reaches admin-only functionality
+  auth bypass      - anonymous request returns authenticated-equivalent data
+
+Inputs (both JSON files):
+
+  --identities identities.json
+      {"identities": {
+         "owner":  {"headers": {"Authorization": "Bearer <alice>"}},
+         "tester": {"headers": {"Authorization": "Bearer <bob>"}},
+         "admin":  {"headers": {"Authorization": "Bearer <admin>"}}}}
+
+  --authz requests.json
+      {"allow_state_change": false,
+       "requests": [
+         {"method": "GET", "path": "/api/orders/1", "expect": "owner_only"},
+         {"method": "GET", "path": "/api/admin/users", "expect": "admin_only"},
+         {"method": "GET", "path": "/api/me", "expect": "authenticated"}]}
+
+A finding is only CRITICAL when the response is JSON and matches the baseline
+body. HTML shells that return 200 for everything are downgraded, not flagged
+as critical - the SPA false-positive problem.
+"""
+import json
+from typing import List
+
+import requests
+from requests.packages.urllib3.exceptions import InsecureRequestWarning
+
+try:
+    from modules._differential import probe_reachable, unreachable_report
+except ImportError:  # direct execution from modules/
+    from _differential import probe_reachable, unreachable_report
+
+requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
+
+FINDINGS = []
+
+
+def finding(severity, title, url, detail="", evidence=""):
+    f = {
+        "module": "authz",
+        "severity": severity,
+        "title": title,
+        "url": url,
+        "detail": detail,
+        "evidence": (evidence or "")[:500],
+    }
+    FINDINGS.append(f)
+    print(f"\033[1;31m[{severity}]\033[0m {title} :: {detail}", flush=True)
+
+
+def _load(path):
+    with open(path) as fh:
+        return json.load(fh)
+
+
+def _session(ident):
+    s = requests.Session()
+    s.headers.update({"User-Agent": "Mozilla/5.0 (Pentest; RedTeam/1.0)"})
+    if ident and ident.get("headers"):
+        s.headers.update(ident["headers"])
+    return s
+
+
+def _call(base, spec, ident):
+    method = spec.get("method", "GET").upper()
+    path = spec.get("path", "/")
+    url = path if path.startswith(("http://", "https://")) else _join(base, path)
+    kwargs = {"timeout": 15, "verify": False, "allow_redirects": False,
+              "headers": spec.get("headers") or {}}
+    if "body" in spec:
+        kwargs["json"] = spec["body"]
+    try:
+        return url, _session(ident).request(method, url, **kwargs)
+    except Exception:  # noqa: BLE001
+        return url, None
+
+
+def _join(base, path):
+    from urllib.parse import urljoin
+    return urljoin(base, path)
+
+
+def _ok(resp):
+    return resp is not None and 200 <= resp.status_code < 300
+
+
+def _json_eq(a, b):
+    try:
+        return a.json() == b.json()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _is_json(resp):
+    if "json" in resp.headers.get("Content-Type", "").lower():
+        return True
+    try:
+        resp.json()
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def run(targets: List[str], auth_token: str = None, identities: str = None,
+        authz: str = None):
+    if not identities or not authz:
+        print("[SKIP] authz: need --identities and --authz", flush=True)
+        return []
+
+    try:
+        idcfg = _load(identities)
+        cfg = _load(authz)
+    except Exception as e:  # noqa: BLE001
+        print(f"[ERROR] authz: cannot read config: {e}", flush=True)
+        return []
+
+    idents = idcfg.get("identities", idcfg) if isinstance(idcfg, dict) else {}
+    owner = idents.get("owner")
+    tester = idents.get("tester")
+    admin = idents.get("admin")
+    allow_state = cfg.get("allow_state_change") is True
+    specs = cfg.get("requests", [])
+
+    for base in targets:
+        ok, why = probe_reachable(requests.Session(), base)
+        if not ok:
+            unreachable_report(__name__, base, why)
+            continue
+
+        for spec in specs:
+            method = spec.get("method", "GET").upper()
+            path = spec.get("path", "/")
+            label = f"{method} {path}"
+
+            if method not in ("GET", "HEAD", "OPTIONS") and not allow_state:
+                print(f"[SKIP] authz: {label} needs allow_state_change", flush=True)
+                continue
+
+            expect = spec.get("expect", "owner_only")
+            baseline = {"owner_only": owner, "admin_only": admin,
+                        "authenticated": owner}.get(expect)
+            if not baseline:
+                print(f"[SKIP] authz: {label} has no baseline identity for "
+                      f"expect={expect}", flush=True)
+                continue
+
+            url, base_resp = _call(base, spec, baseline)
+            if not _ok(base_resp):
+                print(f"[skip] authz: {label}: baseline not 2xx "
+                      f"({getattr(base_resp, 'status_code', None)})", flush=True)
+                continue
+
+            # cross-identity access
+            _, t_resp = _call(base, spec, tester)
+            if _ok(t_resp):
+                if _is_json(base_resp) and _json_eq(base_resp, t_resp):
+                    title = ("Cross-account access (BOLA)" if expect == "owner_only"
+                             else "Privilege escalation (BFLA)")
+                    finding("CRITICAL", f"{title}: {label}", url,
+                            f"tester identity received 2xx with baseline-equivalent JSON",
+                            t_resp.text)
+                else:
+                    finding("MEDIUM",
+                            f"Cross-identity 2xx without body match: {label}", url,
+                            "verify manually; response differed from the baseline",
+                            t_resp.text)
+
+            # anonymous bypass
+            _, a_resp = _call(base, spec, None)
+            if _ok(a_resp) and _is_json(base_resp) and _json_eq(base_resp, a_resp):
+                finding("CRITICAL", f"Unauthenticated access: {label}", url,
+                        "anonymous request returned baseline-equivalent JSON",
+                        a_resp.text)
+
+    return FINDINGS
+
+
+if __name__ == "__main__":  # pragma: no cover
+    import sys
+    print(run(sys.argv[1:]))

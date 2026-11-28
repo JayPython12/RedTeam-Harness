@@ -49,6 +49,7 @@ import desync as desync_mod
 import cache_poison as cache_poison_mod
 import nextjs_rce as nextjs_rce_mod
 import agent_binding as agent_binding_mod
+import authz as authz_mod
 
 
 BANNER = """
@@ -90,6 +91,7 @@ MODULES = {
     "cache_poison": ("Cache poisoning canary, Host-header, cache deception",        cache_poison_mod),
     "nextjs_rce":   ("React2Shell CVE-2025-55182 Next.js Server Action probe",      nextjs_rce_mod),
     "agent_binding":("Agent/session signer↔target binding + replay (payload-driven, owned-only)", agent_binding_mod),
+    "authz":        ("Multi-identity BOLA/BFLA/auth-bypass differential (owner/tester/anonymous)", authz_mod),
 }
 
 
@@ -261,6 +263,8 @@ def run_module(name, mod, targets, args, all_findings):
             "agent_payload": getattr(args, "agent_payload", None),
             "agent_profile": getattr(args, "agent_profile", None),
             "endpoints": getattr(args, "endpoints_list", None),
+            "identities": getattr(args, "identities", None),
+            "authz": getattr(args, "authz", None),
         }
         sig = inspect.signature(mod.run)
         accepted = set(sig.parameters.keys())
@@ -409,6 +413,12 @@ def main():
     mod_grp.add_argument("--endpoints",
                          help="File of extra endpoint paths/URLs (one per line) "
                               "for modules that accept seeding (cors)")
+    mod_grp.add_argument("--identities",
+                         help="JSON identities for the authz module "
+                              "(owner/tester/admin headers)")
+    mod_grp.add_argument("--authz",
+                         help="JSON authz request specs "
+                              "(owner_only / admin_only / authenticated)")
 
     # Auth
     auth_grp = parser.add_argument_group("Auth")

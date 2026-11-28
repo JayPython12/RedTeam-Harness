@@ -52,7 +52,7 @@ Struts/Log4Shell · `protocol` gRPC/WebDAV/SMTP/JSONP/HTTP2 · `cloud` IMDS/ECS/
 K8s/Docker/GraphQL · `websocket` · `fileupload` · `business_logic` · `injection`
 (XSS/SQLi/XXE/SSTI/traversal/CRLF) · `ssrf` · `idor` · `auth` · `api_advanced` ·
 `infra` · `race` · `deser` · `oauth` · `cache_poison` · `nextjs_rce` ·
-`defi` / `defi_adv` / `defi_poc` (Foundry, gated) · `agent_binding`.
+`defi` / `defi_adv` / `defi_poc` (Foundry, gated) · `agent_binding` · `authz`.
 
 ### Seeded endpoints
 
@@ -77,6 +77,35 @@ python3 harness.py -t https://api.example \
 
 Profiles live in `profiles/` (`ticko`, `hyperliquid`, `_template`); capture new
 ones from the target's bundle and verify against `ecrecover` before use.
+
+### Authorization testing (where criticals live)
+
+Multi-identity differential testing for BOLA/IDOR, BFLA/privilege escalation,
+and unauthenticated access. You supply identities you control:
+
+```json
+{"identities": {
+  "owner":  {"headers": {"Authorization": "Bearer <account A>"}},
+  "tester": {"headers": {"Authorization": "Bearer <account B>"}},
+  "admin":  {"headers": {"Authorization": "Bearer <admin>"}}}}
+```
+
+```json
+{"allow_state_change": false,
+ "requests": [
+   {"method": "GET", "path": "/api/orders/1", "expect": "owner_only"},
+   {"method": "GET", "path": "/api/admin/users", "expect": "admin_only"}]}
+```
+
+```bash
+python3 harness.py -t https://api.example --modules authz \
+  --identities identities.json --authz requests.json
+```
+
+A CRITICAL requires the tester/anonymous response to be JSON-equivalent to the
+owner/admin baseline. HTML shells that return 200 for everything are downgraded
+to MEDIUM, not called critical. Mutating requests are skipped unless
+`allow_state_change` is true.
 
 ## Tests
 
