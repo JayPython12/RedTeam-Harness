@@ -181,6 +181,22 @@ def action_hash(tag, params):
     return keccak(bytes([int(tag)]) + serialized.encode("utf-8"))
 
 
+def hl_action_hash(action, vault_address, nonce, expires_after=None):
+    """Hyperliquid: keccak256(msgpack(action) || nonce(8B) || vault || expires)."""
+    import msgpack
+    from eth_utils import keccak
+    data = msgpack.packb(action)
+    data += int(nonce).to_bytes(8, "big")
+    if vault_address:
+        raw = str(vault_address)
+        data += b"\x01" + bytes.fromhex(raw[2:] if raw.startswith("0x") else raw)
+    else:
+        data += b"\x00"
+    if expires_after is not None:
+        data += b"\x00" + int(expires_after).to_bytes(8, "big")
+    return keccak(data)
+
+
 def _ticko_typed_data(cfg, act, account, nonce, expires):
     prof = _profile(cfg)
     sc = cfg.get("signer") or {}
@@ -249,10 +265,57 @@ def _default_body(act, account, nonce, expires, signature):
 
 
 def _has_signer_input(cfg, act):
-    if act.get("action_tag") is not None or "typed_data" in act:
+    if (act.get("action_tag") is not None or "typed_data" in act
+            or "action" in act):
         return True
     prof = _profile(cfg)
     return prof.get("kind") == "typed_data" and "typed_data" in prof
+
+
+def _sign_hyperliquid(cfg, act, account, pk):
+    from eth_account import Account
+    from eth_account.messages import encode_typed_data
+
+    sc = cfg.get("signer") or {}
+    prof = _profile(cfg)
+    now_ms = int(time.time() * 1000)
+    nonce = int(act.get("nonce", now_ms))
+    expires = act.get("expires_after")          # None means "no expiry field"
+    vault = act.get("vault_address")
+    action = act.get("action")
+    if action is None:
+        raise RuntimeError("hyperliquid action requires an 'action' object")
+
+    connection_id = hl_action_hash(action, vault, nonce, expires)
+    mainnet = (sc.get("chain") or "testnet") == "mainnet"
+    source = prof.get("mainnet_source", "a") if mainnet else prof.get("testnet_source", "b")
+    domain = prof.get("domain") or {
+        "name": "Exchange", "version": "1", "chainId": 1337,
+        "verifyingContract": ZERO_ADDRESS,
+    }
+    types = {"Agent": [
+        {"name": "source", "type": "string"},
+        {"name": "connectionId", "type": "bytes32"},
+    ]}
+    message = {"source": source, "connectionId": connection_id}
+
+    signable = encode_typed_data(
+        domain_data=domain, message_types=types, message_data=message)
+    signed = Account.sign_message(signable, private_key=pk)
+    signature = {
+        "r": "0x" + int(signed.r).to_bytes(32, "big").hex(),
+        "s": "0x" + int(signed.s).to_bytes(32, "big").hex(),
+        "v": int(signed.v),
+    }
+    body = {
+        "action": action,
+        "nonce": nonce,
+        "signature": signature,
+        "vaultAddress": vault,
+    }
+    if expires is not None:
+        body["expiresAfter"] = int(expires)
+    return body
 
 
 def _sign_action(cfg, act):
@@ -266,12 +329,16 @@ def _sign_action(cfg, act):
         raise RuntimeError(f"signer.private_key_env {env_name} is not set")
 
     account = Account.from_key(pk)
+
+    prof = _profile(cfg)
+    if prof.get("kind") == "hyperliquid":
+        return _sign_hyperliquid(cfg, act, account, pk)
+
     now_ms = int(time.time() * 1000)
     nonce = int(act.get("nonce", now_ms))
     expires = int(act.get("expires_after",
                            now_ms + int(sc.get("expires_minutes", 10)) * 60_000))
 
-    prof = _profile(cfg)
     if "typed_data" in act:
         body_tpl = act.get("body_template")
         domain, types, primary, message = _generic_typed_data(

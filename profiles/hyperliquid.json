@@ -1,0 +1,12 @@
+{
+  "_source": "Domain verified from the app.hyperliquid.xyz bundle; action_hash and the phantom-Agent wrapper verified against hyperliquid-python-sdk on 2026-11-28 (reference vector c0c1c2ff1fe10fee8b63939a80533ba8b9d7a11711c46f1fd950e1c0292c280e).",
+  "kind": "hyperliquid",
+  "domain": {
+    "name": "Exchange",
+    "version": "1",
+    "chainId": 1337,
+    "verifyingContract": "0x0000000000000000000000000000000000000000"
+  },
+  "mainnet_source": "a",
+  "testnet_source": "b"
+}

@@ -53,6 +53,24 @@ An action may override either block. Placeholders:
 `{{signer_address}} {{nonce}} {{expires_after}} {{target_address}}
 {{signature}} {{signature.r}} {{signature.s}} {{signature.v}}`.
 
+### `kind: "hyperliquid"` (msgpack action hash + phantom Agent)
+
+```json
+{
+  "kind": "hyperliquid",
+  "domain": { "name": "Exchange", "version": "1", "chainId": 1337,
+              "verifyingContract": "0x…" },
+  "mainnet_source": "a",
+  "testnet_source": "b"
+}
+```
+
+The action supplies `action` (the Hyperliquid action object), optional
+`vault_address` and `expires_after`. The module computes
+`keccak256(msgpack(action) || nonce(8B) || vault || expires)`, wraps it as
+`{source, connectionId}`, and signs the `Agent` struct with the `Exchange`
+domain. Body: `{action, nonce, signature, vaultAddress, expiresAfter?}`.
+
 ## Capture procedure
 
 Do not invent values. A wrong domain/type yields a signature the server rejects,
@@ -74,6 +92,7 @@ which is indistinguishable from "authorization enforced" — a false clean.
 | Protocol | kind | Status |
 |---|---|---|
 | Ticko | ticko | verified from bundle, 2026-11-28 |
+| Hyperliquid | hyperliquid | domain from bundle; hash + phantom Agent verified vs official SDK |
 | others | — | capture required per target |
 
 Notes on shape, not values:
@@ -81,8 +100,10 @@ Notes on shape, not values:
 - dYdX v4 is a Cosmos appchain; its order signing is not EIP-712 — a different
   signing module is needed.
 - GMX executes orders on-chain; there is no off-chain typed-data order to sign.
-- Hyperliquid, Vertex, Aevo and similar off-chain order books do use EIP-712;
-  capture their exact domain/types before use.
+- Hyperliquid is implemented as `kind: hyperliquid` (msgpack action hash ->
+  phantom `Agent`), not a static typed-data profile.
+- Vertex, Aevo and similar off-chain order books use EIP-712; capture their
+  exact domain/types before use.
 
 ## Safety
 

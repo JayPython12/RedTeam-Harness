@@ -177,6 +177,16 @@ ACTION_PARAMS = {
     "client_order_id": "verify-signed",
 }
 
+# Hyperliquid reference action + vector produced by hyperliquid-python-sdk.
+HL_ACTION = {
+    "type": "order",
+    "orders": [{"a": 0, "b": True, "p": "100.0", "s": "0.01", "r": False,
+                "t": {"limit": {"tif": "Gtc"}}}],
+    "grouping": "na",
+}
+HL_NONCE = 1700000000000
+HL_VECTOR = "c0c1c2ff1fe10fee8b63939a80533ba8b9d7a11711c46f1fd950e1c0292c280e"
+
 # A non-Ticko protocol: plain typed data, its own domain and struct.
 GENERIC_TD = {
     "domain": {"name": "MockPerp", "version": "1", "chainId": 1,
@@ -336,6 +346,42 @@ def run_case(name, port, cfg, want_findings, want_posts=None, want_sig=None,
     return ok
 
 
+def test_hyperliquid():
+    h = AB.hl_action_hash(HL_ACTION, None, HL_NONCE, None)
+    ok_hash = h.hex() == HL_VECTOR
+
+    cfg = {
+        "endpoint": "http://127.0.0.1:1/x",
+        "allow_state_change": True,
+        "owned_addresses": [A],
+        "signer": {"profile": "hyperliquid", "chain": "testnet",
+                   "private_key_env": "AGENT_PRIVATE_KEY"},
+        "actions": [{"label": "hl", "action": HL_ACTION, "nonce": HL_NONCE}],
+    }
+    ok_shape = ok_sig = False
+    try:
+        body = AB._sign_action(cfg, cfg["actions"][0])
+        ok_shape = set(body) >= {"action", "nonce", "signature", "vaultAddress"}
+        domain = {"name": "Exchange", "version": "1", "chainId": 1337,
+                  "verifyingContract": ZERO}
+        types = {"Agent": [
+            {"name": "source", "type": "string"},
+            {"name": "connectionId", "type": "bytes32"},
+        ]}
+        msg = {"source": "b", "connectionId": h}
+        signable = encode_typed_data(domain_data=domain, message_types=types,
+                                     message_data=msg)
+        rec = _recover(signable, body["signature"])
+        ok_sig = rec.lower() == Account.from_key(PK).address.lower()
+    except Exception as e:  # noqa: BLE001
+        print(f"  hyperliquid error: {e}")
+
+    ok = ok_hash and ok_shape and ok_sig
+    print(f"[{'PASS' if ok else 'FAIL'}] hyperliquid: vector={ok_hash} "
+          f"shape={ok_shape} sig={ok_sig}")
+    return ok
+
+
 def main():
     os.environ["AGENT_PRIVATE_KEY"] = PK
     srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -343,6 +389,9 @@ def main():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
     results = []
+
+    # ── hyperliquid (verified against official SDK vector) ───────
+    results.append(test_hyperliquid())
 
     # ── payload mode ──────────────────────────────────────────────
     STATE.update(mode="vulnerable", verify_kind=None, authorized={})
