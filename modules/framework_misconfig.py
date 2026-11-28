@@ -290,13 +290,14 @@ def test_wordpress(base_url: str, session):
     print(f"\033[1;35m[*] WordPress: {base_url}\033[0m")
     # Check if WP
     r = probe(session, base_url)
-    if not r or "wp-content" not in r.text and "wordpress" not in r.text.lower():
-        pass  # Still check paths
+    if not r or ("wp-content" not in r.text
+                 and "wordpress" not in r.text.lower()):
+        return  # not WordPress — do not flag generic redirects/404s as WP issues
 
     for path, (sev, desc) in WP_PATHS.items():
         url = urljoin(base_url, path)
         r = probe(session, url)
-        if not r or r.status_code not in [200, 301, 302]:
+        if not r or r.status_code != 200:
             continue
         body = r.text
 
@@ -405,8 +406,8 @@ LOG4SHELL_HEADERS = [
 def test_log4shell(base_url: str, session, oob_domain: str = None):
     print(f"\033[1;35m[*] Log4Shell (CVE-2021-44228): {base_url}\033[0m")
     if not oob_domain:
-        print("   [!] No OOB domain set — Log4Shell requires out-of-band detection")
-        oob_domain = "YOURDOMAIN.interactsh.com"
+        print("   [!] No OOB domain set — skipping Log4Shell (requires OOB)")
+        return
 
     # Try a few endpoints that might log headers
     test_paths = [

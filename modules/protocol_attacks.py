@@ -473,11 +473,8 @@ def test_http2_rapid_reset_surface(base_url: str, session):
             with ctx.wrap_socket(sock, server_hostname=host) as ssock:
                 proto = ssock.selected_alpn_protocol()
                 if proto == "h2":
-                    finding("MEDIUM",
-                            "HTTP/2 supported — rapid reset DoS surface (CVE-2023-44487)",
-                            base_url,
-                            "Verify patch level; HTTP/2 rapid reset can exhaust server resources",
-                            f"ALPN negotiated: h2")
+                    print("   [i] HTTP/2 negotiated (rapid-reset surface; "
+                          "verify CVE-2023-44487 patch level)")
     except Exception as e:
         pass
 
@@ -510,20 +507,9 @@ def test_dns_rebinding_surface(base_url: str, session):
                     "No Host header validation — DNS rebinding risk",
                     f"Host: {test_host} → HTTP 200")
 
-    # Check DNS TTL (via dig/nslookup substitute using socket)
-    try:
-        import dns.resolver
-        result = dns.resolver.resolve(host, "A")
-        for rdata in result:
-            ttl = result.rrset.ttl
-            if ttl < 60:
-                finding("MEDIUM",
-                        f"Very low DNS TTL ({ttl}s) — DNS rebinding risk",
-                        base_url,
-                        f"DNS TTL={ttl}s for {host}",
-                        "Low TTL allows rapid DNS record change for rebinding attack")
-    except Exception:
-        pass  # dnspython not available or query failed
+    # A low DNS TTL alone is not a rebinding vulnerability (CDNs commonly use
+    # 5-30s). Require actual Host-header acceptance (checked above) before
+    # treating rebinding as a risk. dnspython not available or query failed
 
 
 # ─────────────────────────────────────────────────────────
