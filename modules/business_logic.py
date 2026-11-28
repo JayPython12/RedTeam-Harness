@@ -563,8 +563,8 @@ def test_email_change_ato(base_url: str, session: requests.Session):
         try:
             # Try changing email without current password
             r = session.put(url, json={"email": attacker_email}, verify=False, timeout=8)
-            if r.status_code not in [404, 405, 410]:
-                if r.status_code in [200, 201, 202]:
+            if r.status_code not in [404, 405, 410, 500, 501, 502, 503]:
+                if r.status_code in [200, 201, 202, 204]:
                     finding("HIGH",
                             f"Email change without current password confirmation: {path}",
                             url,
