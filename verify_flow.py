@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Behavioural tests for modules/flow_engine.py (stateful bypass)."""
+import contextlib
+import importlib
+import io
+import json
+import sys
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, ".")
+sys.path.insert(0, "modules")
+import modules.flow_engine as F  # noqa: E402
+importlib.reload(F)
+
+captured = []
+F.finding = lambda sev, title, url, detail="", evidence="": \
+    captured.append((sev, title, url))
+
+MODE = "fixed"
+STATE = {"paid": False, "posts": 0}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _send(self, status, obj):
+        data = json.dumps(obj).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Connection", "close")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
+    def do_GET(self):
+        self._send(200, {"ok": True})
+
+    do_HEAD = do_GET
+
+    def do_POST(self):
+        STATE["posts"] += 1
+        n = int(self.headers.get("Content-Length", "0"))
+        try:
+            body = json.loads(self.rfile.read(n) or b"{}")
+        except Exception:
+            body = {}
+        path = self.path.split("?")[0]
+
+        if path == "/cart":
+            self._send(200, {"id": "c1"})
+        elif path.endswith("/pay"):
+            amount = body.get("amount", 0)
+            if MODE == "fixed" and not (isinstance(amount, (int, float)) and amount > 0):
+                self._send(400, {"error": "invalid amount"})
+            else:
+                STATE["paid"] = True
+                self._send(200, {"status": "paid"})
+        elif path.endswith("/fulfill"):
+            if MODE == "fixed" and not STATE["paid"]:
+                self._send(403, {"error": "payment required"})
+            else:
+                self._send(200, {"status": "fulfilled"})
+        else:
+            self._send(404, {"error": "not found"})
+
+
+CART = {"id": "cart", "method": "POST", "path": "/cart",
+        "body": {"item": "x"}, "extract": {"cart": "id"}}
+PAY = {"id": "pay", "method": "POST", "path": "/cart/{cart}/pay",
+       "body": {"amount": 100}}
+FULFILL = {"id": "fulfill", "method": "POST", "path": "/cart/{cart}/fulfill",
+           "body": {}}
+
+SKIP_CFG = {"allow_state_change": True, "flows": [{
+    "name": "skip-payment", "steps": [CART, PAY, FULFILL],
+    "skip": ["pay"], "expect": "reject_final"}]}
+
+MUT_CFG = {"allow_state_change": True, "flows": [{
+    "name": "negative-amount", "steps": [CART, PAY, FULFILL],
+    "mutations": [{"label": "negative", "step": "pay",
+                   "field": "amount", "value": -5}],
+    "expect": "reject_final"}]}
+
+GATED = {"allow_state_change": False, "flows": [{
+    "name": "skip-payment", "steps": [CART, PAY, FULFILL],
+    "skip": ["pay"], "expect": "reject_final"}]}
+
+
+def run_case(name, mode, cfg, check, want_posts=None):
+    global MODE
+    MODE = mode
+    STATE["paid"] = False
+    STATE["posts"] = 0
+    captured.clear()
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
+        json.dump(cfg, fh)
+        path = fh.name
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            F.run([f"http://127.0.0.1:{srv.server_address[1]}"], flow=path)
+    except Exception as e:  # noqa: BLE001
+        print(f"  exception: {e}")
+    finally:
+        srv.shutdown()
+    ok = check(captured)
+    if want_posts is not None:
+        ok = ok and STATE["posts"] == want_posts
+    print(f"[{'PASS' if ok else 'FAIL'}] {name}: {len(captured)} findings, "
+          f"{STATE['posts']} POSTs")
+    return ok
+
+
+def main():
+    results = [
+        run_case("fixed: skipped payment rejected -> 0", "fixed", SKIP_CFG,
+                 lambda c: len(c) == 0),
+        run_case("vuln: skipped payment fulfilled -> CRITICAL", "vulnerable",
+                 SKIP_CFG, lambda c: any(s == "CRITICAL" and "bypass" in t
+                                          for s, t, _ in c)),
+        run_case("fixed: negative amount rejected -> 0", "fixed", MUT_CFG,
+                 lambda c: len(c) == 0),
+        run_case("vuln: negative amount fulfilled -> CRITICAL", "vulnerable",
+                 MUT_CFG, lambda c: any(s == "CRITICAL" and "bypass" in t
+                                         for s, t, _ in c)),
+        run_case("gate: allow_state_change=false -> zero POSTs", "fixed", GATED,
+                 lambda c: len(c) == 0, want_posts=0),
+    ]
+    print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")
+    return 0 if all(results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

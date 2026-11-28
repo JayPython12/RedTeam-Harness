@@ -52,6 +52,7 @@ import agent_binding as agent_binding_mod
 import authz as authz_mod
 import race_engine as race_engine_mod
 import graphql_authz as graphql_authz_mod
+import flow_engine as flow_engine_mod
 
 
 BANNER = """
@@ -96,6 +97,7 @@ MODULES = {
     "authz":        ("Multi-identity BOLA/BFLA/auth-bypass differential (owner/tester/anonymous)", authz_mod),
     "race_engine":  ("Concurrency TOCTOU/double-spend (barrier burst, success invariant)", race_engine_mod),
     "graphql_authz":("GraphQL introspection + field-level BOLA/BFLA differential", graphql_authz_mod),
+    "flow_engine":  ("Stateful business-logic flows: skip/mutate/replay invariants", flow_engine_mod),
 }
 
 
@@ -271,6 +273,7 @@ def run_module(name, mod, targets, args, all_findings):
             "authz": getattr(args, "authz", None),
             "race": getattr(args, "race", None),
             "graphql": getattr(args, "graphql", None),
+            "flow": getattr(args, "flow", None),
         }
         sig = inspect.signature(mod.run)
         accepted = set(sig.parameters.keys())
@@ -429,6 +432,8 @@ def main():
                          help="JSON race config (allow_state_change, concurrency, requests)")
     mod_grp.add_argument("--graphql",
                          help="JSON GraphQL authz config (endpoint, queries)")
+    mod_grp.add_argument("--flow",
+                         help="JSON stateful flow config (steps, skip, mutations)")
 
     # Auth
     auth_grp = parser.add_argument_group("Auth")

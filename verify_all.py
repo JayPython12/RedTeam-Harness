@@ -8,6 +8,7 @@ SUITES = [
     ("verify_authz.py", 150),
     ("verify_race.py", 150),
     ("verify_graphql.py", 150),
+    ("verify_flow.py", 150),
     ("verify_differential.py", 120),
     ("verify_idor.py", 120),
     ("verify_injection.py", 120),
