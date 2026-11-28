@@ -152,7 +152,7 @@ type count as an INFO finding.
 python3 verify_all.py
 ```
 
-22 behavioural suites: every module has a positive fixture and a negative
+25 behavioural suites: every module has a positive fixture and a negative
 control. Includes CLI → dispatch → finding → report end-to-end, scope
 enforcement, and independent EIP-712 signature recovery.
 
@@ -176,7 +176,7 @@ harness.py        dispatcher, report generation
 scope.py          scope guard + rate limiter
 modules/          one file per attack class
 profiles/         EIP-712 protocol profiles
-verify_*.py       behavioural suites (22)
+verify_*.py       behavioural suites (25)
 verify_all.py     the gate
 scope.example.yaml
 ```
