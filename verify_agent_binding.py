@@ -5,14 +5,22 @@ Mock server with two policies:
   vulnerable - accepts every action (no signer<->target binding)
   fixed      - accepts only if signer_address is authorized for target_address
 
-Asserts:
-  1. vulnerable + cross-account action  -> CRITICAL finding
-  2. vulnerable + replay                 -> HIGH finding
-  3. fixed + unauthorized signer         -> no findings
-  4. foreign target (not owned)          -> refused, zero POSTs
-  5. allow_state_change != true          -> refused, zero POSTs
+When STATE["verify_sig"] is set the server independently recomputes the
+EIP-712 digest and recovers the signer; a mismatch is rejected with 400.
+This keeps the signer-mode tests from passing vacuously.
+
+Cases:
+  1. payload: vulnerable + cross-account      -> CRITICAL
+  2. payload: vulnerable + replay             -> HIGH
+  3. payload: fixed + unauthorized signer     -> no findings
+  4. payload: foreign target                  -> refused, zero POSTs
+  5. payload: allow_state_change != true      -> refused, zero POSTs
+  6. signer:  valid signature, vulnerable     -> CRITICAL, sig_ok
+  7. signer:  valid signature, fixed          -> no findings, sig_ok
+  8. signer:  digest mismatch (tamper)        -> no findings, sig NOT ok
 """
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -21,7 +29,68 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, ".")
 import modules.agent_binding as AB  # noqa: E402
 
-STATE = {"mode": "vulnerable", "posts": 0, "heads": 0, "authorized": {}}
+from eth_account import Account  # noqa: E402
+from eth_account.messages import encode_typed_data  # noqa: E402
+
+STATE = {
+    "mode": "vulnerable",
+    "posts": 0,
+    "heads": 0,
+    "authorized": {},
+    "verify_sig": False,
+    "tag": None,
+    "params": None,
+    "last_sig_ok": None,
+}
+
+DOMAIN = {
+    "name": "Ticko", "version": "1", "chainId": 84257,
+    "verifyingContract": "0x0000000000000000000000000000000000000000",
+}
+
+
+def _verify_signature(body):
+    ah = AB.action_hash(STATE["tag"], STATE["params"])
+    target = body.get("target_address")
+    if target:
+        types = {"Agent": [
+            {"name": "signerAddress", "type": "address"},
+            {"name": "targetAddress", "type": "address"},
+            {"name": "actionHash", "type": "bytes32"},
+            {"name": "nonce", "type": "uint64"},
+            {"name": "expiresAfter", "type": "uint64"},
+        ]}
+        msg = {
+            "signerAddress": body["signer_address"],
+            "targetAddress": target,
+            "actionHash": ah,
+            "nonce": body["nonce"],
+            "expiresAfter": body["expires_after"],
+        }
+    else:
+        types = {"Agent": [
+            {"name": "signerAddress", "type": "address"},
+            {"name": "actionHash", "type": "bytes32"},
+            {"name": "nonce", "type": "uint64"},
+            {"name": "expiresAfter", "type": "uint64"},
+        ]}
+        msg = {
+            "signerAddress": body["signer_address"],
+            "actionHash": ah,
+            "nonce": body["nonce"],
+            "expiresAfter": body["expires_after"],
+        }
+    try:
+        signable = encode_typed_data(
+            domain_data=DOMAIN, message_types=types, message_data=msg)
+        sig = body["signature"]
+        sig_bytes = (bytes.fromhex(sig["r"][2:])
+                     + bytes.fromhex(sig["s"][2:])
+                     + bytes([int(sig["v"])]))
+        rec = Account.recover_message(signable, signature=sig_bytes)
+        return rec.lower() == body["signer_address"].lower(), rec
+    except Exception as e:  # noqa: BLE001
+        return False, f"error: {e}"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -40,16 +109,33 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(n) or b"{}")
         except Exception:
             body = {}
+
+        if STATE["verify_sig"]:
+            ok_sig, _detail = _verify_signature(body)
+            STATE["last_sig_ok"] = ok_sig
+            if not ok_sig:
+                self._send(400, {"code": "10006", "msg": "bad signature",
+                                 "data": None})
+                return
+        else:
+            STATE["last_sig_ok"] = None
+
         if STATE["mode"] == "vulnerable":
             ok = True
         else:
             tgt = str(body.get("target_address", "")).lower()
             sig = str(body.get("signer_address", "")).lower()
             ok = sig in STATE["authorized"].get(tgt, set())
-        resp = ({"code": "0", "msg": "", "data": {}} if ok
-                else {"code": "10016", "msg": "not authorized", "data": None})
-        data = json.dumps(resp).encode()
-        self.send_response(200 if ok else 403)
+
+        if ok:
+            self._send(200, {"code": "0", "msg": "", "data": {}})
+        else:
+            self._send(403, {"code": "10016", "msg": "not authorized",
+                             "data": None})
+
+    def _send(self, status, obj):
+        data = json.dumps(obj).encode()
+        self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
@@ -60,6 +146,18 @@ A = "0x" + "a" * 40
 B = "0x" + "b" * 40
 AGENT = "0x" + "1" * 40
 FOREIGN = "0x" + "c" * 40
+
+# Hardhat account #1
+PK = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"
+
+ACTION_PARAMS = {
+    "symbol_id": 20001,
+    "is_buy": True,
+    "order_type": "limit",
+    "quantity": "0.001",
+    "price": "1",
+    "client_order_id": "verify-signed",
+}
 
 
 def body_for(target):
@@ -78,7 +176,7 @@ def body_for(target):
     }
 
 
-def make_cfg(port, owned, target, allow=True, replay=False):
+def payload_cfg(port, owned, target, allow=True, replay=False):
     return {
         "endpoint": f"http://127.0.0.1:{port}/v1/trade/orders",
         "method": "POST",
@@ -95,10 +193,35 @@ def make_cfg(port, owned, target, allow=True, replay=False):
     }
 
 
-def run_case(name, port, cfg, want_findings, want_posts=None):
+def signer_cfg(port, owned, target, replay=False):
+    return {
+        "endpoint": f"http://127.0.0.1:{port}/v1/trade/orders",
+        "method": "POST",
+        "allow_state_change": True,
+        "owned_addresses": owned,
+        "success_http": [200, 201, 202],
+        "success_codes": ["0"],
+        "signer": {
+            "private_key_env": "AGENT_PRIVATE_KEY",
+            "chain": "testnet",
+            "expires_minutes": 5,
+        },
+        "actions": [{
+            "label": "signed cross-account",
+            "expect": "reject",
+            "replay": replay,
+            "action_tag": 7,
+            "action_params": dict(ACTION_PARAMS),
+            "target_address": target,
+        }],
+    }
+
+
+def run_case(name, port, cfg, want_findings, want_posts=None, want_sig=None):
     AB.FINDINGS.clear()
     STATE["posts"] = 0
     STATE["heads"] = 0
+    STATE["last_sig_ok"] = None
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
         json.dump(cfg, fh)
         path = fh.name
@@ -107,40 +230,67 @@ def run_case(name, port, cfg, want_findings, want_posts=None):
     ok = n == want_findings
     if want_posts is not None:
         ok = ok and STATE["posts"] == want_posts
+    if want_sig is not None:
+        ok = ok and STATE["last_sig_ok"] is want_sig
     print(f"[{'PASS' if ok else 'FAIL'}] {name}: findings={n} "
           f"(want {want_findings}) posts={STATE['posts']} "
-          f"(want {want_posts if want_posts is not None else 'any'})")
+          f"(want {want_posts if want_posts is not None else 'any'}) "
+          f"sig_ok={STATE['last_sig_ok']} "
+          f"(want {want_sig if want_sig is not None else 'any'})")
     return ok
 
 
 def main():
+    os.environ["AGENT_PRIVATE_KEY"] = PK
     srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
     results = []
 
-    STATE["mode"] = "vulnerable"
+    # ── payload mode ──────────────────────────────────────────────
+    STATE.update(mode="vulnerable", verify_sig=False, authorized={})
     results.append(run_case(
-        "vulnerable: cross-account accepted -> CRITICAL + replay HIGH",
-        port, make_cfg(port, [A, B], B, replay=True), want_findings=2,
-        want_posts=2))
+        "payload: vulnerable cross-account -> CRITICAL + replay HIGH",
+        port, payload_cfg(port, [A, B], B, replay=True),
+        want_findings=2, want_posts=2))
 
-    STATE["mode"] = "fixed"
-    STATE["authorized"] = {B: {B}}  # AGENT not authorized for B
+    STATE.update(mode="fixed", authorized={B: {B}})
     results.append(run_case(
-        "fixed: unauthorized signer rejected -> no findings",
-        port, make_cfg(port, [A, B], B), want_findings=0, want_posts=1))
+        "payload: fixed unauthorized signer -> no findings",
+        port, payload_cfg(port, [A, B], B),
+        want_findings=0, want_posts=1))
 
-    STATE["mode"] = "vulnerable"
+    STATE.update(mode="vulnerable")
     results.append(run_case(
-        "guard: foreign target refused, zero POSTs",
-        port, make_cfg(port, [A, B], FOREIGN), want_findings=0, want_posts=0))
+        "payload: foreign target refused, zero POSTs",
+        port, payload_cfg(port, [A, B], FOREIGN),
+        want_findings=0, want_posts=0))
 
     results.append(run_case(
-        "guard: allow_state_change=false refused, zero POSTs",
-        port, make_cfg(port, [A, B], B, allow=False), want_findings=0,
-        want_posts=0))
+        "payload: allow_state_change=false refused, zero POSTs",
+        port, payload_cfg(port, [A, B], B, allow=False),
+        want_findings=0, want_posts=0))
+
+    # ── signer mode ───────────────────────────────────────────────
+    STATE.update(mode="vulnerable", verify_sig=True, authorized={},
+                 tag=7, params=dict(ACTION_PARAMS))
+    results.append(run_case(
+        "signer: valid signature, vulnerable -> CRITICAL",
+        port, signer_cfg(port, [A, B], B),
+        want_findings=1, want_posts=1, want_sig=True))
+
+    STATE.update(mode="fixed", authorized={B: {B}})
+    results.append(run_case(
+        "signer: valid signature, fixed -> no findings",
+        port, signer_cfg(port, [A, B], B),
+        want_findings=0, want_posts=1, want_sig=True))
+
+    STATE.update(mode="vulnerable", params={"symbol_id": 99999})
+    results.append(run_case(
+        "signer: digest mismatch rejected by server -> no findings",
+        port, signer_cfg(port, [A, B], B),
+        want_findings=0, want_posts=1, want_sig=False))
 
     srv.shutdown()
     print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")
