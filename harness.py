@@ -54,6 +54,7 @@ import race_engine as race_engine_mod
 import graphql_authz as graphql_authz_mod
 import flow_engine as flow_engine_mod
 import ssrf_proof as ssrf_proof_mod
+import jwt_audit as jwt_audit_mod
 
 
 BANNER = """
@@ -100,6 +101,7 @@ MODULES = {
     "graphql_authz":("GraphQL introspection + field-level BOLA/BFLA differential", graphql_authz_mod),
     "flow_engine":  ("Stateful business-logic flows: skip/mutate/replay invariants", flow_engine_mod),
     "ssrf_proof":   ("SSRF proof: cloud metadata credential extraction (AWS/GCP/Azure)", ssrf_proof_mod),
+    "jwt_audit":    ("JWT acceptance: alg=none, strip, expiry/claim tamper, kid/jku", jwt_audit_mod),
 }
 
 
@@ -277,6 +279,7 @@ def run_module(name, mod, targets, args, all_findings):
             "graphql": getattr(args, "graphql", None),
             "flow": getattr(args, "flow", None),
             "ssrf": getattr(args, "ssrf", None),
+            "jwt_audit": getattr(args, "jwt_audit", None),
         }
         sig = inspect.signature(mod.run)
         accepted = set(sig.parameters.keys())
@@ -439,6 +442,8 @@ def main():
                          help="JSON stateful flow config (steps, skip, mutations)")
     mod_grp.add_argument("--ssrf",
                          help="JSON SSRF proof config (requests, param, metadata_base)")
+    mod_grp.add_argument("--jwt-audit",
+                         help="JSON JWT audit config (endpoint, token)")
 
     # Auth
     auth_grp = parser.add_argument_group("Auth")

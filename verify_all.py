@@ -10,6 +10,7 @@ SUITES = [
     ("verify_graphql.py", 150),
     ("verify_flow.py", 150),
     ("verify_ssrf_proof.py", 150),
+    ("verify_jwt.py", 150),
     ("verify_differential.py", 120),
     ("verify_idor.py", 120),
     ("verify_injection.py", 120),
