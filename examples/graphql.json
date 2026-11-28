@@ -1,0 +1,18 @@
+{
+  "endpoint": "/graphql",
+  "allow_state_change": false,
+  "introspect": true,
+  "queries": [
+    {
+      "name": "user",
+      "query": "query($id:ID!){user(id:$id){id email role}}",
+      "variables": { "id": "1" },
+      "expect": "owner_only"
+    },
+    {
+      "name": "adminUsers",
+      "query": "{adminUsers{id email}}",
+      "expect": "admin_only"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "allow_state_change": false,
+  "requests": [
+    { "method": "GET", "path": "/api/orders/1", "expect": "owner_only" },
+    { "method": "GET", "path": "/api/admin/users", "expect": "admin_only" },
+    { "method": "GET", "path": "/api/me", "expect": "authenticated" }
+  ]
+}

@@ -11,6 +11,7 @@ hidden.
 import json
 import threading
 import time
+import contextlib
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
@@ -157,3 +158,18 @@ def uninstall_guard():
         _PATCHED = False
     _STATE["scope"] = None
     _STATE["limiter"] = None
+
+
+@contextlib.contextmanager
+def burst_mode():
+    """Temporarily disable the rate limiter (scope stays enforced).
+
+    Used only for bounded concurrency bursts (race testing), where serializing
+    requests would destroy the very timing the test depends on.
+    """
+    limiter = _STATE.get("limiter")
+    _STATE["limiter"] = None
+    try:
+        yield
+    finally:
+        _STATE["limiter"] = limiter

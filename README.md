@@ -52,7 +52,8 @@ Struts/Log4Shell · `protocol` gRPC/WebDAV/SMTP/JSONP/HTTP2 · `cloud` IMDS/ECS/
 K8s/Docker/GraphQL · `websocket` · `fileupload` · `business_logic` · `injection`
 (XSS/SQLi/XXE/SSTI/traversal/CRLF) · `ssrf` · `idor` · `auth` · `api_advanced` ·
 `infra` · `race` · `deser` · `oauth` · `cache_poison` · `nextjs_rce` ·
-`defi` / `defi_adv` / `defi_poc` (Foundry, gated) · `agent_binding` · `authz`.
+`defi` / `defi_adv` / `defi_poc` (Foundry, gated) · `agent_binding` · `authz` ·
+`race_engine` · `graphql_authz`.
 
 ### Seeded endpoints
 
@@ -106,6 +107,44 @@ A CRITICAL requires the tester/anonymous response to be JSON-equivalent to the
 owner/admin baseline. HTML shells that return 200 for everything are downgraded
 to MEDIUM, not called critical. Mutating requests are skipped unless
 `allow_state_change` is true.
+
+### Race / TOCTOU (double-spend, limit bypass)
+
+Barrier-synchronized burst against a stated invariant ("at most one redemption
+succeeds"). The scope guard stays on; only the rate limiter is disabled for the
+burst, because serialization would destroy the race.
+
+```bash
+python3 harness.py -t https://api.example --modules race_engine \
+  --race examples/race.json
+```
+
+`examples/race.json` sends 8 concurrent `POST /api/redeem` with
+`expect_successes: 1`; more than one success is CRITICAL. `allow_state_change`
+must be true or the module refuses outright.
+
+### GraphQL field-level authz
+
+```bash
+python3 harness.py -t https://api.example --modules graphql_authz \
+  --identities examples/identities.json --graphql examples/graphql.json
+```
+
+Runs owner/tester/anonymous against each query, compares the returned `data`
+object, and flags tester-equal or anonymous-equal data as CRITICAL. Mutations
+are skipped without `allow_state_change`. `"introspect": true` adds the schema
+type count as an INFO finding.
+
+### Methodology and sources
+
+- Invariant-first criticals (threat model → invariants → entry points):
+  `pashov/ai-web3-security` → `pashov/skills` (x-ray).
+- Evidence-first operation, explicit authorization and approval boundaries:
+  `zgsfsec/Full-Chain-Sentinel-System` (`docs/security.md`).
+- Race timing: barrier synchronization here; last-byte/single-packet sync is a
+  proxy-level technique and is left to the operator.
+- Payload/query templates: `examples/` (placeholder tokens only; no live
+  credentials).
 
 ## Tests
 

@@ -106,6 +106,14 @@ def load():
             and b.permits_host("x.example.test") and a.engagement == "t")
 
 
+def burst():
+    S.install_guard(S.Scope(in_scope=["example.test"]), S.RateLimiter(2))
+    with S.burst_mode():
+        inside = S._STATE["limiter"] is None
+    after = isinstance(S._STATE["limiter"], S.RateLimiter)
+    return inside and after
+
+
 def report_header():
     import harness
     from pathlib import Path
@@ -132,6 +140,7 @@ def main():
             case("rate limiter spaces 5 calls at 20 rps", rate_limit),
             case("guard blocks out-of-scope with zero packets", lambda: guard(srv)),
             case("load from YAML and JSON", load),
+            case("burst_mode disables only the limiter", burst),
             case("report header carries engagement + scope", report_header),
         ]
     finally:

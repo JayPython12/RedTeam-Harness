@@ -1,0 +1,7 @@
+{
+  "identities": {
+    "owner":  { "headers": { "Authorization": "Bearer OWNER_TOKEN" } },
+    "tester": { "headers": { "Authorization": "Bearer TESTER_TOKEN" } },
+    "admin":  { "headers": { "Authorization": "Bearer ADMIN_TOKEN" } }
+  }
+}

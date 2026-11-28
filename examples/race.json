@@ -1,0 +1,13 @@
+{
+  "_warning": "allow_state_change=true sends real concurrent state-changing requests. Use only against accounts/environments you own and are authorized to mutate.",
+  "allow_state_change": true,
+  "concurrency": 8,
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/api/redeem",
+      "body": { "code": "GIFT" },
+      "expect_successes": 1
+    }
+  ]
+}

@@ -50,6 +50,8 @@ import cache_poison as cache_poison_mod
 import nextjs_rce as nextjs_rce_mod
 import agent_binding as agent_binding_mod
 import authz as authz_mod
+import race_engine as race_engine_mod
+import graphql_authz as graphql_authz_mod
 
 
 BANNER = """
@@ -92,6 +94,8 @@ MODULES = {
     "nextjs_rce":   ("React2Shell CVE-2025-55182 Next.js Server Action probe",      nextjs_rce_mod),
     "agent_binding":("Agent/session signer↔target binding + replay (payload-driven, owned-only)", agent_binding_mod),
     "authz":        ("Multi-identity BOLA/BFLA/auth-bypass differential (owner/tester/anonymous)", authz_mod),
+    "race_engine":  ("Concurrency TOCTOU/double-spend (barrier burst, success invariant)", race_engine_mod),
+    "graphql_authz":("GraphQL introspection + field-level BOLA/BFLA differential", graphql_authz_mod),
 }
 
 
@@ -265,6 +269,8 @@ def run_module(name, mod, targets, args, all_findings):
             "endpoints": getattr(args, "endpoints_list", None),
             "identities": getattr(args, "identities", None),
             "authz": getattr(args, "authz", None),
+            "race": getattr(args, "race", None),
+            "graphql": getattr(args, "graphql", None),
         }
         sig = inspect.signature(mod.run)
         accepted = set(sig.parameters.keys())
@@ -419,6 +425,10 @@ def main():
     mod_grp.add_argument("--authz",
                          help="JSON authz request specs "
                               "(owner_only / admin_only / authenticated)")
+    mod_grp.add_argument("--race",
+                         help="JSON race config (allow_state_change, concurrency, requests)")
+    mod_grp.add_argument("--graphql",
+                         help="JSON GraphQL authz config (endpoint, queries)")
 
     # Auth
     auth_grp = parser.add_argument_group("Auth")
