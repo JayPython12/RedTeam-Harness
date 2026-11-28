@@ -31,11 +31,23 @@ INTROSPECTION = ("{__schema{queryType{name} mutationType{name} "
                  "types{name kind fields{name}}}}")
 
 
+JUNK_PREFIX = ("/_next/", "/_error", "/_app", "/404", "/SENTRY")
+JUNK_EXACT = {"/_next", "/_head", "/_index", "/_not-found", "/_tree",
+              "/_app", "/_error", "/_document", "/_b"}
+
+
 def _add(out, value, base_host):
     value = (value or "").strip()
     if not value or value.startswith(("mailto:", "javascript:", "data:", "#")):
         return
-    if value.startswith(("http://", "https://")):
+    if value.startswith("//"):
+        p = urlparse("https:" + value)
+        if (p.hostname or "") != base_host:
+            return
+        path = p.path or "/"
+        if p.query:
+            path += "?" + p.query
+    elif value.startswith(("http://", "https://")):
         p = urlparse(value)
         if (p.hostname or "") != base_host:
             return
@@ -45,6 +57,10 @@ def _add(out, value, base_host):
     elif value.startswith("/"):
         path = value.split("#")[0]
     else:
+        return
+    if ".." in path or path in ("/", "/&", "/.") or path.startswith("//"):
+        return
+    if path in JUNK_EXACT or path.startswith(JUNK_PREFIX):
         return
     if path.lower().endswith(STATIC):
         return
@@ -68,6 +84,8 @@ def discover(base):
 
     try:
         r = session.get(base, timeout=15, verify=False)
+        base = r.url
+        host = urlparse(base).hostname or host
         _harvest_text(endpoints, r.text, host)
         scripts = re.findall(r'<script[^>]+src=["\']([^"\']+)["\']', r.text, re.I)
     except Exception:  # noqa: BLE001
@@ -99,8 +117,12 @@ def discover(base):
             r = session.get(urljoin(base, path), timeout=10, verify=False)
         except Exception:  # noqa: BLE001
             continue
-        for m in re.finditer(r'(/[a-zA-Z0-9_\-./]+)', r.text or ""):
-            _add(endpoints, m.group(1), host)
+        if path.endswith(".xml"):
+            for m in re.finditer(r'<loc>([^<]+)</loc>', r.text or "", re.I):
+                _add(endpoints, m.group(1), host)
+        else:
+            for m in re.finditer(r'(/[a-zA-Z0-9_\-./]+)', r.text or ""):
+                _add(endpoints, m.group(1), host)
 
     for path in GRAPHQL:
         try:

@@ -9,6 +9,8 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+PAGE = b""
+SITEMAP = b""
 
 HTML = (b"<html><body>"
         b"<a href='/home'>home</a>"
@@ -16,9 +18,12 @@ HTML = (b"<html><body>"
         b"<script src='/app.js'></script>"
         b"<a href='https://external.example/x'>ext</a>"
         b"</body></html>")
-JS = b'fetch("/api/orders"); axios.get("/api/users/1"); const x="/static/logo.svg";'
+JS = (b'fetch("/api/orders"); axios.get("/api/users/1");'
+      b'const a="/static/logo.svg";'
+      b'const b="/_next/static/chunk.js";'
+      b'const c="/../etc/passwd"; const d="/_head";')
 SPEC = {"paths": {"/api/v1/items": {}, "/api/v1/items/{id}": {}}}
-SITEMAP = b"<urlset><url><loc>https://host/sitemap-page</loc></url></urlset>"
+
 SCHEMA = {"data": {"__schema": {
     "queryType": {"name": "Query"},
     "mutationType": {"name": "Mutation"},
@@ -46,7 +51,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         p = self.path.split("?")[0]
         if p == "/":
-            self._send(HTML, "text/html")
+            self._send(PAGE, "text/html")
         elif p == "/app.js":
             self._send(JS, "application/javascript")
         elif p == "/openapi.json":
@@ -68,33 +73,43 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    global PAGE, SITEMAP
     srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    port = srv.server_address[1]
+    PAGE = HTML + (f"<a href='//127.0.0.1:{port}/proto'>p</a>"
+                   f"<a href='//external.example/y'>e</a>").encode()
+    SITEMAP = (f"<urlset><loc>http://127.0.0.1:{port}/sitemap-page</loc>"
+               f"<loc>https://www.sitemaps.org/schemas/sitemap/0.9</loc>"
+               f"</urlset>").encode()
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    base = f"http://127.0.0.1:{port}"
 
     with tempfile.TemporaryDirectory() as d:
         p = subprocess.run([sys.executable, os.path.join(HERE, "discover_http.py"),
                             "-t", base, "-o", d],
                            capture_output=True, text=True, timeout=90)
-        endpoints = open(os.path.join(d, "endpoints.txt")).read().split()
+        endpoints = set(open(os.path.join(d, "endpoints.txt")).read().split())
         authz = json.load(open(os.path.join(d, "authz.json")))
-        gql = json.load(open(os.path.join(d, "graphql_fields.json"))) \
-            if os.path.exists(os.path.join(d, "graphql_fields.json")) else {}
+        gql_path = os.path.join(d, "graphql_fields.json")
+        gql = json.load(open(gql_path)) if os.path.exists(gql_path) else {}
 
-        want = {"/home", "/submit", "/api/orders", "/api/users/1",
-                "/api/v1/items", "/api/v1/items/{id}", "/graphql", "/private"}
-        missing = sorted(want - set(endpoints))
-        excluded = ("/app.js" not in endpoints
-                    and not any("external.example" in e for e in endpoints))
+        want = {"/home", "/submit", "/proto", "/api/orders", "/api/users/1",
+                "/api/v1/items", "/api/v1/items/{id}", "/graphql", "/private",
+                "/sitemap-page"}
+        missing = sorted(want - endpoints)
+        bad = [e for e in endpoints
+               if e.startswith(("/_next", "/../")) or e in ("/_head",)
+               or "external.example" in e or "sitemaps.org" in e
+               or e.endswith((".js", ".svg"))]
         authz_ok = (isinstance(authz.get("requests"), list)
                     and all("path" in r and "expect" in r
                             for r in authz["requests"]))
         gql_ok = ("user" in (gql.get("queries") or [])
                   and "deleteUser" in (gql.get("mutations") or []))
-        ok = (p.returncode == 0 and not missing and excluded
+        ok = (p.returncode == 0 and not missing and not bad
               and authz_ok and gql_ok)
         print(f"[{'PASS' if ok else 'FAIL'}] discovery: missing={missing} "
-              f"static_excluded={excluded} authz={authz_ok} graphql={gql_ok}")
+              f"junk={bad[:4]} authz={authz_ok} graphql={gql_ok}")
     srv.shutdown()
     print("\nRESULT:", "ALL PASS" if ok else "FAILURES")
     return 0 if ok else 1
