@@ -55,6 +55,7 @@ import graphql_authz as graphql_authz_mod
 import flow_engine as flow_engine_mod
 import ssrf_proof as ssrf_proof_mod
 import jwt_audit as jwt_audit_mod
+import discovery as discovery_mod
 
 
 BANNER = """
@@ -102,6 +103,7 @@ MODULES = {
     "flow_engine":  ("Stateful business-logic flows: skip/mutate/replay invariants", flow_engine_mod),
     "ssrf_proof":   ("SSRF proof: cloud metadata credential extraction (AWS/GCP/Azure)", ssrf_proof_mod),
     "jwt_audit":    ("JWT acceptance: alg=none, strip, expiry/claim tamper, kid/jku", jwt_audit_mod),
+    "discovery":    ("Mutation fuzzing + differential anomaly (novel candidate finder)", discovery_mod),
 }
 
 
@@ -280,6 +282,7 @@ def run_module(name, mod, targets, args, all_findings):
             "flow": getattr(args, "flow", None),
             "ssrf": getattr(args, "ssrf", None),
             "jwt_audit": getattr(args, "jwt_audit", None),
+            "discovery": getattr(args, "discovery", None),
         }
         sig = inspect.signature(mod.run)
         accepted = set(sig.parameters.keys())
@@ -444,6 +447,8 @@ def main():
                          help="JSON SSRF proof config (requests, param, metadata_base)")
     mod_grp.add_argument("--jwt-audit",
                          help="JSON JWT audit config (endpoint, token)")
+    mod_grp.add_argument("--discovery",
+                         help="JSON mutation-fuzz config (requests, max_mutations)")
 
     # Auth
     auth_grp = parser.add_argument_group("Auth")
