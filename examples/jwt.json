@@ -1,0 +1,7 @@
+{
+  "confirm": true,
+  "endpoint": "/api/me",
+  "method": "GET",
+  "token": "<paste a valid JWT issued to your own account>",
+  "allow_state_change": false
+}

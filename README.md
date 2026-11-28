@@ -53,7 +53,8 @@ K8s/Docker/GraphQL · `websocket` · `fileupload` · `business_logic` · `inject
 (XSS/SQLi/XXE/SSTI/traversal/CRLF) · `ssrf` · `idor` · `auth` · `api_advanced` ·
 `infra` · `race` · `deser` · `oauth` · `cache_poison` · `nextjs_rce` ·
 `defi` / `defi_adv` / `defi_poc` (Foundry, gated) · `agent_binding` · `authz` ·
-`race_engine` · `graphql_authz`.
+`race_engine` · `graphql_authz` · `flow_engine` · `ssrf_proof` · `jwt_audit` ·
+`discovery`.
 
 ### Seeded endpoints
 
@@ -135,6 +136,58 @@ object, and flags tester-equal or anonymous-equal data as CRITICAL. Mutations
 are skipped without `allow_state_change`. `"introspect": true` adds the schema
 type count as an INFO finding.
 
+### Stateful business logic
+
+```bash
+python3 harness.py -t https://api.example --modules flow_engine \
+  --flow examples/flow.json
+```
+
+Executes a multi-step flow with variable extraction, then violates it: skip a
+required step (payment), mutate a numeric field (negative amount), or replay.
+A final step that still succeeds is CRITICAL. Baseline runs are controls when
+mutations are the tests, so a normal success is not a false positive.
+
+### SSRF proof
+
+```bash
+python3 harness.py -t https://api.example --modules ssrf_proof \
+  --ssrf examples/ssrf.json
+```
+
+Proves SSRF by extracting a cloud credential/token (AWS IMDSv1/v2, GCP, Azure)
+and redacting it in the report. A metadata marker without credentials is HIGH.
+Blind SSRF is not claimed without an OOB listener; `--oob` reports that a probe
+was sent.
+
+### JWT audit
+
+```bash
+python3 harness.py -t https://api.example --modules jwt_audit \
+  --jwt-audit examples/jwt.json
+```
+
+A valid token is the baseline; an anonymous request proves auth is required; then
+alg=none, stripped signature, expired exp, role/is_admin tamper, kid traversal,
+and jku injection are replayed. An accepted forged token returning the baseline
+JSON is CRITICAL.
+
+### Novel-finding engine (the honest "0day" path)
+
+```bash
+python3 harness.py -t https://api.example --modules discovery \
+  --discovery examples/discovery.json
+```
+
+Mutation fuzzing with differential anomaly detection: numeric boundaries, type
+swaps, field deletion, and privileged-field additions. Flags mass-assignment
+echo (CRITICAL), 5xx with stack/SQL detail (HIGH), accepted-where-baseline-
+rejected (HIGH), and negative/zero on an original field (HIGH).
+
+It does not discover a 0day on demand. Novel bugs come from unexpected state and
+type handling; this engine surfaces **candidates**. Every one needs manual
+confirmation before it is a vulnerability.
+
 ### Methodology and sources
 
 - Invariant-first criticals (threat model → invariants → entry points):
@@ -152,7 +205,7 @@ type count as an INFO finding.
 python3 verify_all.py
 ```
 
-25 behavioural suites: every module has a positive fixture and a negative
+29 behavioural suites: every module has a positive fixture and a negative
 control. Includes CLI → dispatch → finding → report end-to-end, scope
 enforcement, and independent EIP-712 signature recovery.
 
@@ -176,7 +229,7 @@ harness.py        dispatcher, report generation
 scope.py          scope guard + rate limiter
 modules/          one file per attack class
 profiles/         EIP-712 protocol profiles
-verify_*.py       behavioural suites (25)
+verify_*.py       behavioural suites (29)
 verify_all.py     the gate
 scope.example.yaml
 ```

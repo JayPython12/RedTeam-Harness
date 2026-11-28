@@ -1,0 +1,9 @@
+{
+  "confirm": true,
+  "clouds": ["aws"],
+  "metadata_base": "http://169.254.169.254",
+  "requests": [
+    { "method": "GET", "path": "/api/fetch", "param": "url" },
+    { "method": "POST", "path": "/api/proxy", "param": "url" }
+  ]
+}

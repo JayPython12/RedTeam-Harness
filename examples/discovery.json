@@ -1,0 +1,13 @@
+{
+  "_warning": "Mutation fuzzing sends state-changing requests. Use owned accounts and explicit authorization.",
+  "confirm": true,
+  "allow_state_change": true,
+  "max_mutations": 40,
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/api/orders",
+      "body": { "item": "x", "qty": 1 }
+    }
+  ]
+}

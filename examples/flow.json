@@ -1,0 +1,60 @@
+{
+  "_warning": "allow_state_change=true runs real state-changing steps. Use only with owned accounts and explicit authorization.",
+  "allow_state_change": true,
+  "flows": [
+    {
+      "name": "skip-payment",
+      "steps": [
+        {
+          "id": "cart",
+          "method": "POST",
+          "path": "/cart",
+          "body": { "item": "x" },
+          "extract": { "cart": "id" }
+        },
+        {
+          "id": "pay",
+          "method": "POST",
+          "path": "/cart/{cart}/pay",
+          "body": { "amount": 100 }
+        },
+        {
+          "id": "fulfill",
+          "method": "POST",
+          "path": "/cart/{cart}/fulfill",
+          "body": {}
+        }
+      ],
+      "skip": ["pay"],
+      "expect": "reject_final"
+    },
+    {
+      "name": "negative-amount",
+      "steps": [
+        {
+          "id": "cart",
+          "method": "POST",
+          "path": "/cart",
+          "body": { "item": "x" },
+          "extract": { "cart": "id" }
+        },
+        {
+          "id": "pay",
+          "method": "POST",
+          "path": "/cart/{cart}/pay",
+          "body": { "amount": 100 }
+        },
+        {
+          "id": "fulfill",
+          "method": "POST",
+          "path": "/cart/{cart}/fulfill",
+          "body": {}
+        }
+      ],
+      "mutations": [
+        { "label": "negative", "step": "pay", "field": "amount", "value": -5 }
+      ],
+      "expect": "reject_final"
+    }
+  ]
+}
