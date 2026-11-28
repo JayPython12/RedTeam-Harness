@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """cache_poison.py - Canary + Host-header + cache-deception probes"""
 import uuid, requests
+
+try:
+    from modules._differential import probe_reachable, unreachable_report
+except ImportError:  # direct execution from modules/
+    from _differential import probe_reachable, unreachable_report
 requests.packages.urllib3.disable_warnings()
 FINDINGS = []
 
@@ -78,6 +83,11 @@ def run(targets, auth_token=None, **_):
     if auth_token:
         session.headers["Authorization"] = f"Bearer {auth_token}"
     for url in targets:
+        ok, reason = probe_reachable(session, url)
+        if not ok:
+            unreachable_report(__name__, url, reason)
+            continue
+
         print(f"\033[1;35m[*] Cache poison → {url}\033[0m")
         canary_sweep(url, session)
         host_header_poisoning(url, session)

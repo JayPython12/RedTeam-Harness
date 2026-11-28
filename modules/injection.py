@@ -23,6 +23,11 @@ from urllib.parse import urljoin, urlencode, quote, urlparse, parse_qs
 from typing import List, Dict, Optional
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+try:
+    from modules._differential import probe_reachable, unreachable_report
+except ImportError:  # direct execution from modules/
+    from _differential import probe_reachable, unreachable_report
+
 requests.packages.urllib3.disable_warnings()
 
 FINDINGS = []
@@ -569,6 +574,11 @@ def run(targets: List[str], auth_token: str = None, oob_domain: str = None,
         session.headers["Authorization"] = f"Bearer {auth_token}"
 
     for target in targets:
+        ok, reason = probe_reachable(session, target)
+        if not ok:
+            unreachable_report(__name__, target, reason)
+            continue
+
         print(f"\n\033[1;35m[*] Injection → {target}\033[0m")
         params = discover_params(target, session)
         print(f"   Discovered {len(params)} parameters")

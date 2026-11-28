@@ -3,6 +3,11 @@
 import socket, ssl, time, re
 from urllib.parse import urlparse
 
+try:
+    from modules._differential import probe_reachable, unreachable_report
+except ImportError:  # direct execution from modules/
+    from _differential import probe_reachable, unreachable_report
+
 FINDINGS = []
 
 def finding(severity, title, url, detail="", evidence=""):
@@ -195,7 +200,13 @@ def test_tete(url, baseline):
 def run(targets, auth_token=None, **_):
     import requests
     requests.packages.urllib3.disable_warnings()
+    session = requests.Session()
     for url in targets:
+        ok, reason = probe_reachable(session, url)
+        if not ok:
+            unreachable_report(__name__, url, reason)
+            continue
+
         try:
             r = requests.get(url, timeout=8, verify=False)
             baseline = r.elapsed.total_seconds()

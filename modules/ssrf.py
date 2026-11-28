@@ -18,6 +18,11 @@ import json
 from urllib.parse import urljoin, urlparse, quote
 from typing import List, Dict
 
+try:
+    from modules._differential import probe_reachable, unreachable_report
+except ImportError:  # direct execution from modules/
+    from _differential import probe_reachable, unreachable_report
+
 requests.packages.urllib3.disable_warnings()
 
 FINDINGS = []
@@ -325,6 +330,11 @@ def run(targets: List[str], oob_domain: str = None):
     session.headers.update({"User-Agent": "Mozilla/5.0 (Pentest; RedTeam/1.0)"})
 
     for target in targets:
+        ok, reason = probe_reachable(session, target)
+        if not ok:
+            unreachable_report(__name__, target, reason)
+            continue
+
         print(f"\n\033[1;35m[*] SSRF → {target}\033[0m")
         params = discover_ssrf_params(target, session)
         probe_metadata_endpoints(target, params, session)

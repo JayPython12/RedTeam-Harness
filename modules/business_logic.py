@@ -30,6 +30,11 @@ from urllib.parse import urljoin, urlparse
 from typing import List, Dict, Optional, Tuple
 from concurrent.futures import ThreadPoolExecutor
 
+try:
+    from modules._differential import probe_reachable, unreachable_report
+except ImportError:  # direct execution from modules/
+    from _differential import probe_reachable, unreachable_report
+
 requests.packages.urllib3.disable_warnings()
 
 FINDINGS = []
@@ -604,6 +609,11 @@ def run(targets: List[str], auth_token: str = None, known_email: str = "admin@ex
         session.headers["Authorization"] = f"Bearer {auth_token}"
 
     for target in targets:
+        ok, reason = probe_reachable(session, target)
+        if not ok:
+            unreachable_report(__name__, target, reason)
+            continue
+
         print(f"\n\033[1;35m[*] Business Logic → {target}\033[0m")
 
         test_negative_amounts(target, session)

@@ -20,6 +20,11 @@ import re
 from urllib.parse import urlparse, urljoin
 from typing import List, Dict
 
+try:
+    from modules._differential import probe_reachable, unreachable_report
+except ImportError:  # direct execution from modules/
+    from _differential import probe_reachable, unreachable_report
+
 requests.packages.urllib3.disable_warnings()
 
 FINDINGS = []
@@ -248,6 +253,11 @@ def run(targets: List[str], auth_token: str = None, deep: bool = False):
         session.headers["Authorization"] = f"Bearer {auth_token}"
 
     for target in targets:
+        ok, reason = probe_reachable(session, target)
+        if not ok:
+            unreachable_report(__name__, target, reason)
+            continue
+
         print(f"\n\033[1;35m[*] CORS → {target}\033[0m")
         check_cors_policy(target, session)
         test_cors_on_endpoint(target, session)

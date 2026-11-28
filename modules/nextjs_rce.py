@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """nextjs_rce.py - React2Shell (CVE-2025-55182 / CVE-2025-66478) version + canary probe"""
 import re, uuid, requests
+
+try:
+    from modules._differential import probe_reachable, unreachable_report
+except ImportError:  # direct execution from modules/
+    from _differential import probe_reachable, unreachable_report
 requests.packages.urllib3.disable_warnings()
 FINDINGS = []
 
@@ -74,6 +79,11 @@ def run(targets, auth_token=None, **_):
     if auth_token:
         session.headers["Authorization"] = f"Bearer {auth_token}"
     for base_url in targets:
+        ok, reason = probe_reachable(session, base_url)
+        if not ok:
+            unreachable_report(__name__, base_url, reason)
+            continue
+
         print(f"\033[1;35m[*] React2Shell → {base_url}\033[0m")
         info = detect_nextjs(base_url, session)
         if not info["is_next"]:

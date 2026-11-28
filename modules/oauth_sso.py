@@ -27,6 +27,11 @@ import urllib.parse
 from urllib.parse import urljoin, urlparse, parse_qs, urlencode, urlunparse
 from typing import List, Optional, Dict
 
+try:
+    from modules._differential import probe_reachable, unreachable_report
+except ImportError:  # direct execution from modules/
+    from _differential import probe_reachable, unreachable_report
+
 requests.packages.urllib3.disable_warnings()
 
 FINDINGS = []
@@ -619,6 +624,11 @@ def run(targets: List[str], auth_token: str = None,
         session.headers["Authorization"] = f"Bearer {auth_token}"
 
     for base_url in targets:
+        ok, reason = probe_reachable(session, base_url)
+        if not ok:
+            unreachable_report(__name__, base_url, reason)
+            continue
+
         print(f"\n\033[1;35m[*] OAuth/SSO → {base_url}\033[0m")
 
         # Discover endpoints

@@ -22,6 +22,11 @@ import sys
 from urllib.parse import urljoin, urlparse
 from typing import List, Dict, Optional
 
+try:
+    from modules._differential import probe_reachable, unreachable_report
+except ImportError:  # direct execution from modules/
+    from _differential import probe_reachable, unreachable_report
+
 requests.packages.urllib3.disable_warnings()
 
 FINDINGS = []
@@ -248,6 +253,11 @@ def run(targets: List[str], jwt_token: str = None, wordlist_path: str = None):
             pass
 
     for target in targets:
+        ok, reason = probe_reachable(session, target)
+        if not ok:
+            unreachable_report(__name__, target, reason)
+            continue
+
         print(f"\n\033[1;35m[*] API Auth Bypass → {target}\033[0m")
 
         crawl_js_for_keys(target, session)

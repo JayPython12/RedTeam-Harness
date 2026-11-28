@@ -26,6 +26,11 @@ import time
 from urllib.parse import urljoin
 from typing import List, Optional, Dict
 
+try:
+    from modules._differential import probe_reachable, unreachable_report
+except ImportError:  # direct execution from modules/
+    from _differential import probe_reachable, unreachable_report
+
 requests.packages.urllib3.disable_warnings()
 
 FINDINGS = []
@@ -678,6 +683,11 @@ def run(targets: List[str], auth_token: str = None, ssrf_param: str = "url"):
         session.headers["Authorization"] = f"Bearer {auth_token}"
 
     for base_url in targets:
+        ok, reason = probe_reachable(session, base_url)
+        if not ok:
+            unreachable_report(__name__, base_url, reason)
+            continue
+
         print(f"\n\033[1;35m[*] Cloud/Container → {base_url}\033[0m")
 
         # Cloud metadata SSRF
