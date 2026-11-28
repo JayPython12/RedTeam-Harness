@@ -1,0 +1,32 @@
+{
+  "_notes": "Copy to <protocol>.json and fill every value from the target's own signing code. Never guess: a wrong domain, chainId, field name or type produces a signature the server rejects, which looks identical to a clean authorization result.",
+  "kind": "typed_data",
+  "typed_data": {
+    "domain": {
+      "name": "<protocol>",
+      "version": "<version>",
+      "chainId": 0,
+      "verifyingContract": "0x0000000000000000000000000000000000000000"
+    },
+    "types": {
+      "Order": [
+        { "name": "trader", "type": "address" },
+        { "name": "nonce", "type": "uint64" },
+        { "name": "expiresAfter", "type": "uint64" }
+      ]
+    },
+    "primaryType": "Order",
+    "message": {
+      "trader": "{{signer_address}}",
+      "nonce": "{{nonce}}",
+      "expiresAfter": "{{expires_after}}"
+    }
+  },
+  "body_template": {
+    "signer_address": "{{signer_address}}",
+    "target_address": "{{target_address}}",
+    "nonce": "{{nonce}}",
+    "expires_after": "{{expires_after}}",
+    "signature": "{{signature}}"
+  }
+}

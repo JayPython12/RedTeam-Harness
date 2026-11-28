@@ -1,0 +1,27 @@
+{
+  "_source": "Captured from the testnet.ticko.xyz bundle on 2026-11-28 (useWalletSign, EnableTradingGuard).",
+  "kind": "ticko",
+  "domain": {
+    "name": "Ticko",
+    "version": "1",
+    "verifyingContract": "0x0000000000000000000000000000000000000000"
+  },
+  "chain_ids": {
+    "mainnet": 84256,
+    "testnet": 84257
+  },
+  "action_tags": {
+    "Deposit": 2,
+    "PlaceOrder": 7,
+    "CancelOrder": 8,
+    "CancelAll": 9,
+    "SetPositionMode": 10,
+    "SetLeverage": 11,
+    "ModifyOrder": 12,
+    "ChaseOrder": 13,
+    "UpdateMargin": 15,
+    "BatchCancel": 16,
+    "BatchOrder": 17,
+    "BatchModify": 18
+  }
+}

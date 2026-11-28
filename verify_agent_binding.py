@@ -204,6 +204,15 @@ GENERIC_BODY = {
     "signature": "{{signature}}",
 }
 
+# Temp profiles/ dir for name-resolution tests.
+PROFILE_DIR = tempfile.mkdtemp()
+with open(os.path.join(PROFILE_DIR, "mockperp.json"), "w") as _fh:
+    json.dump({
+        "kind": "typed_data",
+        "typed_data": GENERIC_TD,
+        "body_template": GENERIC_BODY,
+    }, _fh)
+
 
 def body_for(target):
     return {
@@ -271,6 +280,20 @@ def generic_cfg(port, owned, target, replay=False):
         "typed_data": GENERIC_TD,
         "target_address": target,
         "body_template": GENERIC_BODY,
+    }]
+    return cfg
+
+
+def profile_cfg(port, owned, target, replay=False):
+    """No inline typed_data: everything comes from profiles/mockperp.json."""
+    cfg = _base_cfg(port, owned)
+    cfg["signer"] = {"private_key_env": "AGENT_PRIVATE_KEY",
+                     "profile": "mockperp", "expires_minutes": 5}
+    cfg["actions"] = [{
+        "label": "profile cross-account",
+        "expect": "reject",
+        "replay": replay,
+        "target_address": target,
     }]
     return cfg
 
@@ -371,6 +394,15 @@ def main():
         "generic: digest mismatch rejected by server -> no findings",
         port, generic_cfg(port, [A, B], B),
         want_findings=0, want_posts=1, want_sig=False))
+
+    # ── profile file (name resolution + defaults) ─────────────────
+    AB.PROFILE_DIR = PROFILE_DIR
+    STATE.update(mode="vulnerable", verify_kind="generic",
+                 typed_data=GENERIC_TD, authorized={})
+    results.append(run_case(
+        "profile file: name resolution + typed_data defaults -> CRITICAL",
+        port, profile_cfg(port, [A, B], B),
+        want_findings=1, want_posts=1, want_sig=True))
 
     srv.shutdown()
     print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")

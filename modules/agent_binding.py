@@ -79,6 +79,10 @@ PROFILES = {
     "typed_data": {"kind": "typed_data"},
 }
 
+# profiles/<name>.json is resolved relative to the repo root.
+PROFILE_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "profiles")
+
 
 def finding(severity, title, url, detail, evidence=""):
     f = {
@@ -142,14 +146,22 @@ def substitute(value, ctx):
 
 # ── profiles / typed data ───────────────────────────────────────────────────
 
+def _load_profile_file(path):
+    with open(path) as fh:
+        prof = json.load(fh)
+    prof.setdefault("kind", "ticko")
+    return prof
+
+
 def _profile(cfg):
+    """Resolution order: explicit path, profiles/<name>.json, built-in, ticko."""
     sc = cfg.get("signer") or {}
     name = sc.get("profile") or "ticko"
     if os.path.exists(name):
-        with open(name) as fh:
-            prof = json.load(fh)
-        prof.setdefault("kind", "ticko")
-        return prof
+        return _load_profile_file(name)
+    candidate = os.path.join(PROFILE_DIR, f"{name}.json")
+    if os.path.exists(candidate):
+        return _load_profile_file(candidate)
     return PROFILES.get(name, PROFILES["ticko"])
 
 
@@ -209,8 +221,7 @@ def _ticko_typed_data(cfg, act, account, nonce, expires):
     return domain, types, "Agent", message
 
 
-def _generic_typed_data(act, account, nonce, expires):
-    td = act["typed_data"]
+def _generic_typed_data(td, act, account, nonce, expires):
     ctx = {
         "signer_address": account.address,
         "nonce": nonce,
@@ -237,6 +248,13 @@ def _default_body(act, account, nonce, expires, signature):
     return body
 
 
+def _has_signer_input(cfg, act):
+    if act.get("action_tag") is not None or "typed_data" in act:
+        return True
+    prof = _profile(cfg)
+    return prof.get("kind") == "typed_data" and "typed_data" in prof
+
+
 def _sign_action(cfg, act):
     from eth_account import Account
     from eth_account.messages import encode_typed_data
@@ -253,10 +271,17 @@ def _sign_action(cfg, act):
     expires = int(act.get("expires_after",
                            now_ms + int(sc.get("expires_minutes", 10)) * 60_000))
 
+    prof = _profile(cfg)
     if "typed_data" in act:
+        body_tpl = act.get("body_template")
         domain, types, primary, message = _generic_typed_data(
-            act, account, nonce, expires)
+            act["typed_data"], act, account, nonce, expires)
+    elif prof.get("kind") == "typed_data" and "typed_data" in prof:
+        body_tpl = act.get("body_template", prof.get("body_template"))
+        domain, types, primary, message = _generic_typed_data(
+            prof["typed_data"], act, account, nonce, expires)
     else:
+        body_tpl = None
         domain, types, primary, message = _ticko_typed_data(
             cfg, act, account, nonce, expires)
 
@@ -270,7 +295,7 @@ def _sign_action(cfg, act):
         "v": int(signed.v),
     }
 
-    if act.get("body_template") is not None:
+    if body_tpl is not None:
         ctx = {
             "signer_address": account.address,
             "nonce": nonce,
@@ -281,7 +306,7 @@ def _sign_action(cfg, act):
             "signature.s": signature["s"],
             "signature.v": signature["v"],
         }
-        return substitute(act["body_template"], ctx)
+        return substitute(body_tpl, ctx)
 
     return _default_body(act, account, nonce, expires, signature)
 
@@ -349,11 +374,10 @@ def run(targets: List[str], auth_token: str = None, agent_payload: str = None):
 
         body = act.get("body")
         if body is None:
-            if "signer" not in cfg or not (
-                    act.get("action_tag") is not None
-                    or "typed_data" in act):
+            if "signer" not in cfg or not _has_signer_input(cfg, act):
                 print(f"[REFUSE] agent_binding: {label}: no pre-signed body "
-                      f"and no signer input (action_tag/typed_data)", flush=True)
+                      f"and no signer input (action_tag/typed_data/profile)",
+                      flush=True)
                 continue
             try:
                 body = _sign_action(cfg, act)
