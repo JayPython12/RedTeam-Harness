@@ -54,3 +54,39 @@ def differential_probe(session, injected_url, control_url,
     if delta < min_body_delta:
         return None
     return (inj.text, ctl.text, delta)
+
+def probe_reachable(session, target_url, timeout=10):
+    """Return (ok, reason) — True if target responds, False with a reason otherwise.
+
+    Every module's run() should call this first. Without it, an unreachable
+    target produces 0 findings across every module (all requests hit
+    ConnectionRefusedError inside try/except and get silently swallowed),
+    which is indistinguishable from "scanned and clean".
+
+    Uses HEAD first (cheap); falls back to GET if the server rejects HEAD.
+    """
+    import requests
+    # Normalize: strip trailing slash for the probe, keep original for modules
+    probe_url = target_url.rstrip("/")
+    try:
+        r = session.head(probe_url, timeout=timeout,
+                         allow_redirects=True, verify=False)
+        return True, f"HEAD {r.status_code}"
+    except requests.exceptions.RequestException as e:
+        # HEAD may be rejected; try GET
+        try:
+            r = session.get(probe_url, timeout=timeout,
+                            allow_redirects=True, verify=False,
+                            stream=True)
+            r.close()
+            return True, f"GET {r.status_code}"
+        except requests.exceptions.RequestException as e2:
+            return False, f"{type(e2).__name__}: {e2}"
+
+
+def unreachable_report(module_name, target_url, reason):
+    """Standard output when a module skips due to unreachable target.
+    Returns [] so the module's `return` call produces no findings."""
+    print(f"\033[1;31m[SKIP]\033[0m {module_name}: target unreachable "
+          f"({target_url}) — {reason}", flush=True)
+    return []
