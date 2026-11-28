@@ -313,7 +313,8 @@ def _sign_action(cfg, act):
 
 # ── runner ──────────────────────────────────────────────────────────────────
 
-def run(targets: List[str], auth_token: str = None, agent_payload: str = None):
+def run(targets: List[str], auth_token: str = None, agent_payload: str = None,
+        agent_profile: str = None):
     if not agent_payload:
         print("[SKIP] agent_binding: no --agent-payload supplied", flush=True)
         return []
@@ -324,6 +325,9 @@ def run(targets: List[str], auth_token: str = None, agent_payload: str = None):
     except Exception as e:  # noqa: BLE001
         print(f"[ERROR] agent_binding: cannot read payload: {e}", flush=True)
         return []
+
+    if agent_profile:
+        cfg.setdefault("signer", {})["profile"] = agent_profile
 
     if cfg.get("allow_state_change") is not True:
         print("[REFUSE] agent_binding: allow_state_change is not true — "

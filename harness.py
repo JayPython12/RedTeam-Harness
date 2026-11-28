@@ -246,6 +246,7 @@ def run_module(name, mod, targets, args, all_findings):
             "contract_addresses": [],
             "etherscan_api_key":  __import__("os").environ.get("ETHERSCAN_API_KEY"),
             "agent_payload": getattr(args, "agent_payload", None),
+            "agent_profile": getattr(args, "agent_profile", None),
         }
         sig = inspect.signature(mod.run)
         accepted = set(sig.parameters.keys())
@@ -376,6 +377,9 @@ def main():
     mod_grp.add_argument("--agent-payload",
                          help="JSON file of pre-signed agent actions for the "
                               "agent_binding module (owned addresses only)")
+    mod_grp.add_argument("--agent-profile",
+                         help="Protocol profile name (profiles/<name>.json) or "
+                              "path; overrides signer.profile in --agent-payload")
 
     # Auth
     auth_grp = parser.add_argument_group("Auth")

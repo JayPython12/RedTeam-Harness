@@ -298,7 +298,21 @@ def profile_cfg(port, owned, target, replay=False):
     return cfg
 
 
-def run_case(name, port, cfg, want_findings, want_posts=None, want_sig=None):
+def profile_cli_cfg(port, owned, target):
+    """No signer.profile at all — supplied via the agent_profile argument."""
+    cfg = _base_cfg(port, owned)
+    cfg["signer"] = {"private_key_env": "AGENT_PRIVATE_KEY",
+                     "expires_minutes": 5}
+    cfg["actions"] = [{
+        "label": "cli profile cross-account",
+        "expect": "reject",
+        "target_address": target,
+    }]
+    return cfg
+
+
+def run_case(name, port, cfg, want_findings, want_posts=None, want_sig=None,
+             agent_profile=None):
     AB.FINDINGS.clear()
     STATE["posts"] = 0
     STATE["heads"] = 0
@@ -306,7 +320,8 @@ def run_case(name, port, cfg, want_findings, want_posts=None, want_sig=None):
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
         json.dump(cfg, fh)
         path = fh.name
-    AB.run([f"http://127.0.0.1:{port}"], agent_payload=path)
+    AB.run([f"http://127.0.0.1:{port}"], agent_payload=path,
+           agent_profile=agent_profile)
     n = len(AB.FINDINGS)
     ok = n == want_findings
     if want_posts is not None:
@@ -403,6 +418,14 @@ def main():
         "profile file: name resolution + typed_data defaults -> CRITICAL",
         port, profile_cfg(port, [A, B], B),
         want_findings=1, want_posts=1, want_sig=True))
+
+    STATE.update(mode="vulnerable", verify_kind="generic",
+                 typed_data=GENERIC_TD, authorized={})
+    results.append(run_case(
+        "agent_profile argument overrides signer.profile -> CRITICAL",
+        port, profile_cli_cfg(port, [A, B], B),
+        want_findings=1, want_posts=1, want_sig=True,
+        agent_profile="mockperp"))
 
     srv.shutdown()
     print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")
