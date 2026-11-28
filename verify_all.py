@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Run every verify_*.py behavioural suite with a per-suite timeout."""
+import subprocess
+import sys
+
+SUITES = [
+    ("verify_differential.py", 120),
+    ("verify_idor.py", 120),
+    ("verify_injection.py", 120),
+    ("verify_ssrf.py", 120),
+    ("verify_auth.py", 120),
+    ("verify_desync.py", 120),
+    ("verify_creds_timing.py", 150),
+    ("verify_agent_binding.py", 150),
+    ("verify_reachability.py", 300),
+]
+
+
+def main():
+    results = []
+    for script, timeout in SUITES:
+        try:
+            p = subprocess.run([sys.executable, script],
+                               capture_output=True, text=True, timeout=timeout)
+            ok = p.returncode == 0
+            lines = (p.stdout or p.stderr).strip().splitlines()
+            detail = lines[-1][:120] if lines else ""
+        except subprocess.TimeoutExpired:
+            ok = False
+            detail = f"TIMEOUT after {timeout}s"
+        results.append(ok)
+        print(f"[{'PASS' if ok else 'FAIL'}] {script:28} {detail}")
+
+    passed = sum(results)
+    print(f"\n{passed}/{len(results)} suites passed")
+    return 0 if all(results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

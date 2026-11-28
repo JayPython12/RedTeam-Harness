@@ -23,6 +23,7 @@ class Server:
             try:
                 c.settimeout(1.0); c.recv(65535)
                 c.sendall((f"HTTP/1.1 {self.status}\r\nContent-Type: {self.ctype}\r\n"
+                           f"Connection: close\r\n"
                            f"Content-Length: {len(self.body)}\r\n\r\n").encode() + self.body)
             except OSError: pass
             finally: c.close()
@@ -31,11 +32,13 @@ class Server:
         try: self.sock.close()
         except OSError: pass
 
-def run_case(name, body, expect_finding, target=None):
+def run_case(name, body, expect_finding, target=None, query=None):
     captured.clear()
     s = Server(body=body)
     try:
         url = target or f"http://127.0.0.1:{s.port}/"
+        if query:
+            url += f"?{query}"
         try: I.run([url], auth_token=None, oob_domain=None, test_xxe_upload=False)
         except TypeError: I.run([url])
     finally:
@@ -58,11 +61,11 @@ p1 = run_case("SPA shell (no reflected payload)", spa, False)
 
 # 3. Real XSS reflection — must fire
 xss = b'<html><body>You searched for: <script>alert(1)</script></body></html>'
-p3 = run_case("real XSS reflection in body", xss, True)
+p3 = run_case("real XSS reflection in body", xss, True, query="q=test")
 
 # 4. Real SSTI ({{7*7}} -> 49 in body) — must fire
 ssti = b'<html><body>Result: 49</body></html>'
-p4 = run_case("real SSTI result in body", ssti, True)
+p4 = run_case("real SSTI result in body", ssti, True, query="q=test")
 
 # 5. File with root:/bin content — must fire (path traversal / LFI)
 lfi = b'root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:/usr/sbin:/usr/sbin/nologin'

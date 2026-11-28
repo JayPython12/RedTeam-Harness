@@ -20,10 +20,13 @@ class Server:
     def _serve(self):
         while not self._stop:
             try: c, _ = self.sock.accept()
-            except OSError: return
+            except OSError:
+                if self._stop: return
+                continue
             try:
                 c.settimeout(1.0); c.recv(65535)
                 c.sendall((f"HTTP/1.1 {self.status}\r\nContent-Type: {self.ctype}\r\n"
+                           f"Connection: close\r\n"
                            f"Content-Length: {len(self.body)}\r\n\r\n").encode() + self.body)
             except OSError: pass
             finally: c.close()
@@ -45,21 +48,29 @@ class RoutingServer:
     def _serve(self):
         while not self._stop:
             try: c, _ = self.sock.accept()
-            except OSError: return
+            except OSError:
+                if self._stop: return
+                continue
             try:
                 c.settimeout(1.0)
                 req = c.recv(65535).decode("latin-1", "replace")
                 # match first route prefix
-                path = "/" + req.split(" ")[1].lstrip("/")
+                parts = req.split(" ")
+                if len(parts) < 2:
+                    continue
+                path = "/" + parts[1].lstrip("/")
                 body = None; status = "404 Not Found"
                 for prefix, (b, s) in self.routes.items():
                     if path.startswith(prefix):
                         body, status = b, s; break
                 if body is None: body = b"not found"
                 c.sendall((f"HTTP/1.1 {status}\r\nContent-Type: application/json\r\n"
+                           f"Connection: close\r\n"
                            f"Content-Length: {len(body)}\r\n\r\n").encode() + body)
-            except OSError: pass
-            finally: c.close()
+            except Exception: pass
+            finally:
+                try: c.close()
+                except OSError: pass
     def close(self):
         self._stop = True
         try: self.sock.close()

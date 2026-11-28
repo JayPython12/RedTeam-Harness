@@ -17,6 +17,7 @@ class Server:
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.bind(("127.0.0.1", 0)); self.sock.listen(32)
         self.port = self.sock.getsockname()[1]
+        self._stop = False
         threading.Thread(target=self._serve, daemon=True).start()
 
     def _serve(self):
@@ -24,22 +25,31 @@ class Server:
             try:
                 c, _ = self.sock.accept()
             except OSError:
-                return
+                if self._stop:
+                    return
+                continue
             try:
                 c.settimeout(1.0)
                 req = c.recv(65535).decode("latin-1", "replace")
-                path = "/" + req.split(" ")[1].lstrip("/")
+                parts = req.split(" ")
+                if len(parts) < 2:
+                    continue
+                path = "/" + parts[1].lstrip("/")
                 body, status, ctype = self.body, self.status, self.ctype
                 for prefix, (b, s, ct) in self.routes.items():
                     if path.startswith(prefix):
                         body, status, ctype = b, s, ct
                         break
                 c.sendall((f"HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\n"
+                           f"Connection: close\r\n"
                            f"Content-Length: {len(body)}\r\n\r\n").encode() + body)
-            except OSError:
+            except Exception:
                 pass
             finally:
-                c.close()
+                try:
+                    c.close()
+                except OSError:
+                    pass
 
 
 SPA_SHELL       = (b"<!doctype html><html><head>"

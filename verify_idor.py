@@ -23,6 +23,7 @@ class Server:
             try:
                 c.settimeout(1.0); c.recv(65535)
                 c.sendall((f"HTTP/1.1 {self.status}\r\nContent-Type: {self.ctype}\r\n"
+                           f"Connection: close\r\n"
                            f"Content-Length: {len(self.body)}\r\n\r\n").encode() + self.body)
             except OSError: pass
             finally: c.close()
@@ -52,6 +53,7 @@ class RoutingServer:
                 path = line.split(" ")[1] if " " in line else "/"
                 body, status = self.routes.get(path, (b'{"error":"not found"}', "404 Not Found"))
                 c.sendall((f"HTTP/1.1 {status}\r\nContent-Type: application/json\r\n"
+                           f"Connection: close\r\n"
                            f"Content-Length: {len(body)}\r\n\r\n").encode() + body)
             except OSError: pass
             finally: c.close()
