@@ -246,7 +246,8 @@ def test_cors_csrf_chain(url: str, session: requests.Session):
 # Main runner
 # ─────────────────────────────────────────────────────────
 
-def run(targets: List[str], auth_token: str = None, deep: bool = False):
+def run(targets: List[str], auth_token: str = None, deep: bool = False,
+        endpoints=None):
     session = requests.Session()
     session.headers.update({"User-Agent": "Mozilla/5.0 (Pentest; RedTeam/1.0)"})
     if auth_token:
@@ -261,12 +262,25 @@ def run(targets: List[str], auth_token: str = None, deep: bool = False):
         print(f"\n\033[1;35m[*] CORS → {target}\033[0m")
         check_cors_policy(target, session)
         test_cors_on_endpoint(target, session)
-        test_cors_csrf_chain(target, session)
-        test_defi_cors(target, session)
+
+        # Operator-supplied endpoints first. When present, skip the broad
+        # defi/CSRF sweep so the module stays inside its budget.
+        for ep in (endpoints or []):
+            ep = str(ep).strip()
+            if not ep:
+                continue
+            ep_url = (ep if ep.startswith(("http://", "https://"))
+                      else urljoin(target, ep))
+            print(f"\033[1;35m[*] CORS (seeded) → {ep_url}\033[0m")
+            test_cors_on_endpoint(ep_url, session)
+
+        if not endpoints:
+            test_cors_csrf_chain(target, session)
+            test_defi_cors(target, session)
 
         if deep:
-            endpoints = discover_api_endpoints(target, session)
-            for ep in endpoints:
+            discovered = discover_api_endpoints(target, session)
+            for ep in discovered:
                 if ep != target:
                     test_cors_on_endpoint(ep, session)
 

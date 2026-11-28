@@ -21,6 +21,7 @@ import re
 import json
 import base64
 import os
+import time
 from urllib.parse import urljoin
 from typing import List
 
@@ -78,7 +79,7 @@ GIT_OBJECT_TEMPLATE = "/.git/objects/{}/{}"
 
 def test_git_exposure(base_url: str, session):
     print(f"\033[1;35m[*] Git exposure: {base_url}\033[0m")
-    _git_paths = GIT_PATHS[:8] if QUICK_MODE else GIT_PATHS
+    _git_paths = GIT_PATHS[:4] if QUICK_MODE else GIT_PATHS
     exposed_paths = []
 
     for path in _git_paths:
@@ -212,10 +213,11 @@ BACKUP_BASE_FILES = [  # reduced in QUICK_MODE
 
 
 def test_backup_files(base_url: str, session):
-    base_files = BACKUP_BASE_FILES[:3] if QUICK_MODE else BACKUP_BASE_FILES
+    base_files = BACKUP_BASE_FILES[:1] if QUICK_MODE else BACKUP_BASE_FILES
+    exts = BACKUP_EXTENSIONS[:4] if QUICK_MODE else BACKUP_EXTENSIONS
     print(f"\033[1;35m[*] Backup file scan: {base_url}\033[0m")
     for base_file in base_files:
-        for ext in BACKUP_EXTENSIONS:
+        for ext in exts:
             paths_to_try = [
                 f"/{base_file}{ext}",
                 f"/{base_file}.{ext.lstrip('.')}",
@@ -306,7 +308,7 @@ ADMIN_LOGIN_ENDPOINTS = [
 def test_admin_default_creds(base_url: str, session):
     print(f"\033[1;35m[*] Admin panels + default creds: {base_url}\033[0m")
 
-    admin_panels = ADMIN_PANELS[:5] if QUICK_MODE else ADMIN_PANELS
+    admin_panels = ADMIN_PANELS[:2] if QUICK_MODE else ADMIN_PANELS
     for path, label in admin_panels:
         url = urljoin(base_url, path)
         r = probe(session, url)
@@ -364,7 +366,7 @@ def test_source_maps(base_url: str, session):
     js_files = re.findall(r'src=["\']([^"\']+\.js(?:\?[^"\']*)?)["\']', r.text)
     js_files += re.findall(r'"(/[^"]+\.js)"', r.text)
 
-    for js_path in js_files[:20]:
+    for js_path in (js_files[:4] if QUICK_MODE else js_files[:20]):
         # Clean query string
         clean = js_path.split("?")[0]
         map_url = urljoin(base_url, clean + ".map")
@@ -428,7 +430,7 @@ SENSITIVE_API_PATTERNS = [
 def test_swagger_exposure(base_url: str, session):
     print(f"\033[1;35m[*] Swagger/OpenAPI: {base_url}\033[0m")
 
-    for path in SWAGGER_PATHS:
+    for path in (SWAGGER_PATHS[:4] if QUICK_MODE else SWAGGER_PATHS):
         url = urljoin(base_url, path)
         r = probe(session, url)
         if not r or r.status_code != 200:
@@ -475,7 +477,7 @@ METRICS_SENSITIVE = [
 def test_metrics_exposure(base_url: str, session):
     print(f"\033[1;35m[*] Prometheus metrics: {base_url}\033[0m")
 
-    for path in METRICS_PATHS:
+    for path in (METRICS_PATHS[:3] if QUICK_MODE else METRICS_PATHS):
         url = urljoin(base_url, path)
         r = probe(session, url)
         if not r or r.status_code != 200:
@@ -511,7 +513,7 @@ HEAP_PATHS = [
 
 def test_heap_dumps(base_url: str, session):
     print(f"\033[1;35m[*] Heap/debug dumps: {base_url}\033[0m")
-    for path in HEAP_PATHS:
+    for path in (HEAP_PATHS[:2] if QUICK_MODE else HEAP_PATHS):
         url = urljoin(base_url, path)
         r = probe(session, url)
         if not r or r.status_code != 200:
@@ -537,13 +539,37 @@ def test_heap_dumps(base_url: str, session):
 
 QUICK_MODE = False
 
-def run(targets: List[str], auth_token: str = None, quick: bool = False):
+class BudgetExceeded(requests.exceptions.Timeout):
+    """Raised when the module's wall-clock budget is spent."""
+
+
+class _BudgetSession(requests.Session):
+    def __init__(self, deadline):
+        super().__init__()
+        self._deadline = deadline
+
+    def request(self, *args, **kwargs):
+        if time.monotonic() >= self._deadline:
+            raise BudgetExceeded("credential_exposure budget exhausted")
+        return super().request(*args, **kwargs)
+
+
+def run(targets: List[str], auth_token: str = None, quick: bool = False,
+        budget_seconds: float = None):
     global QUICK_MODE
     QUICK_MODE = quick
-    session = requests.Session()
+    budget = (budget_seconds if budget_seconds is not None
+              else (45.0 if quick else 120.0))
+    session = _BudgetSession(time.monotonic() + budget)
     session.headers.update({"User-Agent": "Mozilla/5.0 (Pentest; RedTeam/1.0)"})
     if auth_token:
         session.headers["Authorization"] = f"Bearer {auth_token}"
+
+    tests = (
+        test_git_exposure, test_env_files, test_backup_files,
+        test_admin_default_creds, test_source_maps, test_swagger_exposure,
+        test_metrics_exposure, test_heap_dumps,
+    )
 
     for base_url in targets:
         ok, reason = probe_reachable(session, base_url)
@@ -552,14 +578,15 @@ def run(targets: List[str], auth_token: str = None, quick: bool = False):
             continue
 
         print(f"\n\033[1;35m[*] Credential Exposure → {base_url}\033[0m")
-        test_git_exposure(base_url, session)
-        test_env_files(base_url, session)
-        test_backup_files(base_url, session)
-        test_admin_default_creds(base_url, session)
-        test_source_maps(base_url, session)
-        test_swagger_exposure(base_url, session)
-        test_metrics_exposure(base_url, session)
-        test_heap_dumps(base_url, session)
+        for fn in tests:
+            try:
+                fn(base_url, session)
+            except BudgetExceeded:
+                print(f"   [!] {budget:.0f}s budget exhausted — partial results",
+                      flush=True)
+                return FINDINGS
+            except Exception:
+                pass
 
     return FINDINGS
 

@@ -176,6 +176,17 @@ def parse_targets(args) -> list:
     return list(set(targets))
 
 
+def load_endpoints(path):
+    """Read one endpoint path/URL per line; '#' comments and blanks skipped."""
+    out = []
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith("#"):
+                out.append(line)
+    return out
+
+
 def normalize_domain(target: str) -> str:
     from urllib.parse import urlparse
     p = urlparse(target)
@@ -249,6 +260,7 @@ def run_module(name, mod, targets, args, all_findings):
             "etherscan_api_key":  __import__("os").environ.get("ETHERSCAN_API_KEY"),
             "agent_payload": getattr(args, "agent_payload", None),
             "agent_profile": getattr(args, "agent_profile", None),
+            "endpoints": getattr(args, "endpoints_list", None),
         }
         sig = inspect.signature(mod.run)
         accepted = set(sig.parameters.keys())
@@ -394,6 +406,9 @@ def main():
     mod_grp.add_argument("--agent-profile",
                          help="Protocol profile name (profiles/<name>.json) or "
                               "path; overrides signer.profile in --agent-payload")
+    mod_grp.add_argument("--endpoints",
+                         help="File of extra endpoint paths/URLs (one per line) "
+                              "for modules that accept seeding (cors)")
 
     # Auth
     auth_grp = parser.add_argument_group("Auth")
@@ -435,6 +450,10 @@ def main():
     if not targets:
         print("[!] No valid targets found")
         sys.exit(1)
+
+    args.endpoints_list = load_endpoints(args.endpoints) if args.endpoints else []
+    if args.endpoints_list:
+        print(f"[*] Seeded endpoints: {len(args.endpoints_list)}")
 
     # ── Engagement scope + rate limit ────────────────────────────
     sc = None

@@ -46,7 +46,9 @@ class Server:
             try:
                 c.settimeout(1.0)
                 req = c.recv(65535).decode("latin-1", "replace")
-                method = req.split(" ")[0] if req else ""
+                parts = req.split(" ")
+                method = parts[0] if parts else ""
+                path = parts[1].split("?")[0] if len(parts) > 1 else "/"
                 origin = None
                 for line in req.split("\r\n"):
                     if line.lower().startswith("origin:"):
@@ -54,7 +56,9 @@ class Server:
                         break
                 hdrs = ["HTTP/1.1 200 OK", "Content-Type: application/json",
                         "Connection: close"]
-                if self.mode == "reflect" and origin:
+                reflect = (self.mode == "reflect") or (
+                    self.mode == "seeded" and path.startswith("/api/reflect"))
+                if reflect and origin:
                     hdrs += [f"Access-Control-Allow-Origin: {origin}",
                              "Access-Control-Allow-Credentials: true"]
                 elif self.mode == "wildcard":
@@ -82,12 +86,13 @@ class Server:
             pass
 
 
-def run_case(name, mode, check):
+def run_case(name, mode, check, endpoints=None):
     captured.clear()
     s = Server(mode)
     try:
         with contextlib.redirect_stdout(io.StringIO()):
-            C.run([f"http://127.0.0.1:{s.port}/"], auth_token=None, deep=False)
+            C.run([f"http://127.0.0.1:{s.port}/"], auth_token=None, deep=False,
+                  endpoints=endpoints)
     except Exception as e:  # noqa: BLE001
         print(f"  exception: {e}")
     finally:
@@ -108,6 +113,10 @@ def main():
                  lambda s, c: "CRITICAL" in s),
         run_case("reflected origin, no credentials", "nocreds",
                  lambda s, c: "MEDIUM" in s),
+        run_case("seeded: endpoint not supplied -> silent", "seeded",
+                 lambda s, c: len(s) == 0),
+        run_case("seeded: /api/reflect supplied -> CRITICAL", "seeded",
+                 lambda s, c: "CRITICAL" in s, endpoints=["/api/reflect"]),
     ]
     print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")
     return 0 if all(results) else 1

@@ -13,6 +13,15 @@ Limits: raw-socket modules (`desync`, `websocket` handshakes) bypass the
 request guard. Their top-level targets are still checked before dispatch, but
 derived raw hosts are not. That is documented, not hidden.
 
+## Seeded endpoints
+
+    python3 harness.py -t https://api.example.test \
+      --endpoints endpoints.txt --modules cors
+
+One path or URL per line, `#` comments allowed. CORS tests seeded endpoints
+first and skips its broad defi/CSRF sweep when seeds are supplied, so an
+engagement can name the endpoints that matter instead of crawling.
+
 ## Running the suite
 
     python3 verify_all.py
