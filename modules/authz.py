@@ -31,6 +31,8 @@ from typing import List
 import requests
 from requests.packages.urllib3.exceptions import InsecureRequestWarning
 
+import identity
+
 try:
     from modules._differential import probe_reachable, unreachable_report
 except ImportError:  # direct execution from modules/
@@ -62,19 +64,23 @@ def _load(path):
 def _session(ident):
     s = requests.Session()
     s.headers.update({"User-Agent": "Mozilla/5.0 (Pentest; RedTeam/1.0)"})
-    if ident and ident.get("headers"):
-        s.headers.update(ident["headers"])
+    s.headers.update(identity.headers(ident))
     return s
 
 
 def _call(base, spec, ident):
     method = spec.get("method", "GET").upper()
-    path = spec.get("path", "/")
+    path = identity.path(spec.get("path", "/"), ident)
     url = path if path.startswith(("http://", "https://")) else _join(base, path)
+    if identity.unresolved(path):
+        return url, None
     kwargs = {"timeout": 15, "verify": False, "allow_redirects": False,
               "headers": spec.get("headers") or {}}
     if "body" in spec:
-        kwargs["json"] = spec["body"]
+        kwargs["json"] = identity.body(spec["body"], ident)
+    params = identity.query(spec.get("query"), ident)
+    if params:
+        kwargs["params"] = params
     try:
         return url, _session(ident).request(method, url, **kwargs)
     except Exception:  # noqa: BLE001
@@ -114,13 +120,11 @@ def run(targets: List[str], auth_token: str = None, identities: str = None,
         return []
 
     try:
-        idcfg = _load(identities)
+        idents = identity.identities(identities)
         cfg = _load(authz)
     except Exception as e:  # noqa: BLE001
         print(f"[ERROR] authz: cannot read config: {e}", flush=True)
         return []
-
-    idents = idcfg.get("identities", idcfg) if isinstance(idcfg, dict) else {}
     owner = idents.get("owner")
     tester = idents.get("tester")
     admin = idents.get("admin")

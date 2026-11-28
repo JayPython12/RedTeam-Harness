@@ -5,6 +5,7 @@ import sys
 
 SUITES = [
     ("verify_scope.py", 120),
+    ("verify_identity.py", 120),
     ("verify_auth_bootstrap.py", 120),
     ("verify_discover_http.py", 150),
     ("verify_triage.py", 120),
@@ -17,6 +18,7 @@ SUITES = [
     ("verify_discovery.py", 150),
     ("verify_oauth.py", 150),
     ("verify_coverage.py", 180),
+    ("verify_openapi.py", 150),
     ("verify_differential.py", 120),
     ("verify_idor.py", 120),
     ("verify_injection.py", 120),

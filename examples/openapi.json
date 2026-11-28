@@ -1,0 +1,8 @@
+{
+  "confirm": true,
+  "spec": "https://api.example/openapi.json",
+  "base_url": "https://api.example",
+  "allow_state_change": false,
+  "path_params": { "id": "1" },
+  "max_operations": 50
+}

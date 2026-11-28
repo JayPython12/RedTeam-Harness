@@ -58,6 +58,7 @@ import jwt_audit as jwt_audit_mod
 import discovery as discovery_mod
 import oauth_flow as oauth_flow_mod
 import coverage_fuzz as coverage_fuzz_mod
+import openapi_drive as openapi_drive_mod
 
 
 BANNER = """
@@ -108,6 +109,7 @@ MODULES = {
     "discovery":    ("Mutation fuzzing + differential anomaly (novel candidate finder)", discovery_mod),
     "oauth_flow":   ("OAuth redirect_uri/state/PKCE downgrade checks", oauth_flow_mod),
     "coverage_fuzz":("Coverage-guided mutation fuzzing (signature corpus)", coverage_fuzz_mod),
+    "openapi_drive":("Schema-driven OpenAPI authz (path/query/body from spec)", openapi_drive_mod),
 }
 
 
@@ -289,6 +291,7 @@ def run_module(name, mod, targets, args, all_findings):
             "discovery": getattr(args, "discovery", None),
             "oauth": getattr(args, "oauth", None),
             "coverage": getattr(args, "coverage", None),
+            "openapi": getattr(args, "openapi", None),
         }
         sig = inspect.signature(mod.run)
         accepted = set(sig.parameters.keys())
@@ -459,6 +462,8 @@ def main():
                          help="JSON OAuth flow config (client_id, redirect_uri)")
     mod_grp.add_argument("--coverage",
                          help="JSON coverage-fuzz config (seed, iterations)")
+    mod_grp.add_argument("--openapi",
+                         help="JSON OpenAPI-drive config (spec, path_params)")
 
     # Auth
     auth_grp = parser.add_argument_group("Auth")

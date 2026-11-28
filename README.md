@@ -59,6 +59,42 @@ harvests HTML/JS/OpenAPI/GraphQL/sitemap into `endpoints.txt`, `authz.json`, and
 `graphql_fields.json`. `triage.py` deduplicates and writes one candidate report
 per finding plus a summary; every report is stamped for manual verification.
 
+## Identity model
+
+Every authenticated module (`authz`, `graphql_authz`, `openapi_drive`) shares
+one contract:
+
+```json
+{"identities": {
+  "owner": {
+    "headers": {"Authorization": "Bearer <token>"},
+    "cookies": {"session": "..."},
+    "path_vars": {"key": "..."},
+    "query": {"tenant": "..."},
+    "body_vars": {"project": "..."}
+  },
+  "tester": { "...": "..." }
+}}
+```
+
+Paths substitute `{key}`, query merges, JSON bodies substitute exact
+`"{project}"` values. Any value may be `{"env": "NAME"}` so secrets stay out of
+files.
+
+## Schema-driven OpenAPI testing
+
+```bash
+python3 harness.py -t https://api.example --modules openapi_drive \
+  --openapi examples/openapi.json \
+  --identities identities.json
+```
+
+Parses the spec, builds a valid request per operation from path/query/body
+schemas, and drives protected operations with owner/tester/anonymous. Tester or
+anonymous JSON-equivalent to the owner baseline is CRITICAL. Public operations
+(no security requirement) are skipped; mutating methods need
+`allow_state_change`.
+
 ## Safety rails
 
 - `--scope FILE` — YAML/JSON with `in_scope`, `exclude` (wildcards allowed) and
@@ -80,7 +116,7 @@ K8s/Docker/GraphQL · `websocket` · `fileupload` · `business_logic` · `inject
 `infra` · `race` · `deser` · `oauth` · `cache_poison` · `nextjs_rce` ·
 `defi` / `defi_adv` / `defi_poc` (Foundry, gated) · `agent_binding` · `authz` ·
 `race_engine` · `graphql_authz` · `flow_engine` · `ssrf_proof` · `jwt_audit` ·
-`discovery` · `oauth_flow` · `coverage_fuzz`.
+`discovery` · `oauth_flow` · `coverage_fuzz` · `openapi_drive`.
 
 ### Seeded endpoints
 
@@ -263,7 +299,7 @@ findings.
 python3 verify_all.py
 ```
 
-34 behavioural suites: every module has a positive fixture and a negative
+36 behavioural suites: every module has a positive fixture and a negative
 control. Includes CLI → dispatch → finding → report end-to-end, scope
 enforcement, and independent EIP-712 signature recovery.
 
@@ -287,10 +323,11 @@ harness.py        dispatcher, report generation
 auth_bootstrap.py log in, emit identities.json
 discover_http.py  endpoints/OpenAPI/GraphQL -> seed configs
 triage.py         dedupe findings -> candidate reports
+identity.py       shared identity contract (headers/cookies/path/query)
 scope.py          scope guard + rate limiter
 modules/          one file per attack class
 profiles/         EIP-712 protocol profiles
-verify_*.py       behavioural suites (34)
+verify_*.py       behavioural suites (36)
 verify_all.py     the gate
 scope.example.yaml
 ```

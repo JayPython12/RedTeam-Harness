@@ -29,6 +29,8 @@ from urllib.parse import urljoin
 import requests
 from requests.packages.urllib3.exceptions import InsecureRequestWarning
 
+import identity
+
 try:
     from modules._differential import probe_reachable, unreachable_report
 except ImportError:  # direct execution from modules/
@@ -53,8 +55,7 @@ def _session(ident):
     s = requests.Session()
     s.headers.update({"User-Agent": "Mozilla/5.0 (Pentest; RedTeam/1.0)",
                       "Content-Type": "application/json"})
-    if ident and ident.get("headers"):
-        s.headers.update(ident["headers"])
+    s.headers.update(identity.headers(ident))
     return s
 
 
@@ -85,15 +86,12 @@ def run(targets: List[str], auth_token: str = None, identities: str = None,
         return []
 
     try:
-        with open(identities) as fh:
-            idcfg = json.load(fh)
+        idents = identity.identities(identities)
         with open(graphql) as fh:
             cfg = json.load(fh)
     except Exception as e:  # noqa: BLE001
         print(f"[ERROR] graphql_authz: cannot read config: {e}", flush=True)
         return []
-
-    idents = idcfg.get("identities", idcfg) if isinstance(idcfg, dict) else {}
     owner, tester, admin = idents.get("owner"), idents.get("tester"), idents.get("admin")
     allow_state = cfg.get("allow_state_change") is True
     endpoint = cfg.get("endpoint", "/graphql")
