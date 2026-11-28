@@ -31,6 +31,29 @@ requests.packages.urllib3.disable_warnings()
 
 FINDINGS = []
 
+# ─────────────────────────────────────────────────────────
+# API key / secret patterns
+# ─────────────────────────────────────────────────────────
+
+API_KEY_PATTERNS = [
+    # Generic API key / secret assignments
+    r'(?i)(api[_-]?key|apikey|api[_-]?secret|token)\s*[:=]\s*["\']?([A-Za-z0-9\-_]{20,})',
+    # Bearer tokens
+    r'(?i)(Authorization:\s*Bearer\s+)([A-Za-z0-9\-_\.]+)',
+    # AWS credentials
+    r'(?i)(aws_access_key_id|aws_secret_access_key)\s*[:=]\s*([A-Za-z0-9/+]{20,})',
+    # Private / secret keys
+    r'(?i)(private[_-]?key|secret[_-]?key)\s*[:=]\s*["\']?([A-Za-z0-9\-_]{20,})',
+    # Ethereum private keys (filtered upstream by defi.py's validator)
+    r'0x[a-fA-F0-9]{64}',
+    # JWT tokens — header.payload.signature (base64url)
+    r'\b(eyJ[A-Za-z0-9_\-]+\.eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+)\b',
+    # JWT in access_token / id_token / jwt / bearer fields
+    r'(?i)(?:access[_-]?token|id[_-]?token|jwt|bearer)["\']?\s*[:=]\s*["\']?(eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+)',
+]
+
+
+
 def finding(severity, title, url, detail, evidence=""):
     f = {
         "module": "api_auth_bypass",
@@ -132,27 +155,47 @@ OVERRIDE_HEADERS = [
 ]
 
 def test_method_override(url: str, session: requests.Session):
+    """Test HTTP method override with differential evidence.
+
+    Firing on any non-404/405 is too loose: SPAs return 200 for every
+    method. Fire only when the response is JSON AND contains explicit
+    evidence the override was honored (method name echoed, a
+    delete/remove success flag, or a status only a DELETE would produce).
+    """
     for h in OVERRIDE_HEADERS:
         try:
             r = session.post(url, headers={h: "DELETE"}, verify=False, timeout=10)
-            if r.status_code not in [404, 405]:
-                finding("MEDIUM", f"HTTP method override via {h}",
-                        url, f"POST with {h}:DELETE → {r.status_code}", r.text[:200])
         except Exception:
-            pass
+            continue
+        if r.status_code in (404, 405, 501):
+            continue
+        ct = r.headers.get("Content-Type", "").lower()
+        if "json" not in ct:
+            continue
+        try:
+            data = r.json()
+        except Exception:
+            continue
+        if not isinstance(data, (dict, list)):
+            continue
 
-
-# ─────────────────────────────────────────────────────────
-# API Key Exposure
-# ─────────────────────────────────────────────────────────
-
-API_KEY_PATTERNS = [
-    r'(?i)(api[_-]?key|apikey|api[_-]?secret|token)\s*[:=]\s*["\']?([A-Za-z0-9\-_]{20,})',
-    r'(?i)(Authorization:\s*Bearer\s+)([A-Za-z0-9\-_\.]+)',
-    r'(?i)(aws_access_key_id|aws_secret_access_key)\s*[:=]\s*([A-Za-z0-9/+]{20,})',
-    r'(?i)(private[_-]?key|secret[_-]?key)\s*[:=]\s*["\']?([A-Za-z0-9\-_]{20,})',
-    r'0x[a-fA-F0-9]{64}',  # Ethereum private key pattern
-]
+        # Look for explicit method-acknowledgement in the response
+        blob = (repr(data) + " " + r.text).lower()
+        ack_tokens = [
+            "deleted", "removed", "destroyed",
+            '"method":"delete"', "'method': 'delete'",
+            '"deleted":true', '"success":true',
+            "delete_success",
+        ]
+        if any(tok in blob for tok in ack_tokens):
+            finding("MEDIUM", f"HTTP method override via {h}",
+                    url, f"POST with {h}:DELETE -> {r.status_code}",
+                    r.text[:300])
+        # Also: 204 No Content with no body is a valid method-override signature
+        elif r.status_code == 204:
+            finding("MEDIUM", f"HTTP method override via {h} (204 No Content)",
+                    url, f"POST with {h}:DELETE -> 204",
+                    "Server honored override (204 No Content on POST)")
 
 def scan_response_for_keys(url: str, text: str):
     for pattern in API_KEY_PATTERNS:
@@ -190,24 +233,38 @@ PRIV_PARAMS = ["isAdmin", "is_admin", "admin", "role", "privilege", "superuser",
                "user_type", "accountType", "permissions", "verified", "active"]
 
 def test_mass_assignment(url: str, session: requests.Session, existing_body: dict = None):
-    """Inject privilege escalation params into POST/PUT requests."""
+    """Inject privilege escalation params. Fire only when the server echoes
+    the EXACT field:value pair in a JSON response (not a substring match)."""
     base_body = existing_body or {"username": "testuser", "email": "test@test.com"}
+
+    def _check(obj, field, value):
+        if isinstance(obj, dict):
+            if field in obj and obj[field] == value:
+                return True
+            return any(_check(v, field, value) for v in obj.values())
+        if isinstance(obj, list):
+            return any(_check(v, field, value) for v in obj)
+        return False
+
     for param in PRIV_PARAMS:
         payload = {**base_body, param: True}
         try:
             r = session.post(url, json=payload, verify=False, timeout=10)
-            if r.status_code in [200, 201]:
-                resp_text = r.text.lower()
-                if any(p.lower() in resp_text for p in PRIV_PARAMS):
-                    finding("HIGH", f"Potential mass assignment: {param}",
-                            url, f"Server accepted {param}=True in body", r.text[:200])
         except Exception:
-            pass
-
-
-# ─────────────────────────────────────────────────────────
-# OAuth / Token Endpoint Abuse
-# ─────────────────────────────────────────────────────────
+            continue
+        if r.status_code not in (200, 201):
+            continue
+        ct = r.headers.get("Content-Type", "").lower()
+        if "json" not in ct:
+            continue
+        try:
+            data = r.json()
+        except Exception:
+            continue
+        if _check(data, param, True):
+            finding("HIGH", f"Mass assignment: {param}=True echoed in response",
+                    url, f"POST {{{param}: true}} -> response contains {param}=true",
+                    r.text[:300])
 
 def test_oauth_redirect(base_url: str, session: requests.Session):
     """Test open redirect in OAuth callback."""
