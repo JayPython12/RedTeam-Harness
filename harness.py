@@ -19,6 +19,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import scope as scope_mod
+
 # Ensure modules dir is in path
 sys.path.insert(0, str(Path(__file__).parent / "modules"))
 
@@ -269,7 +271,7 @@ def run_module(name, mod, targets, args, all_findings):
         traceback.print_exc()
 
 
-def generate_report(findings, output_dir, targets):
+def generate_report(findings, output_dir, targets, scope=None):
     """Generate markdown + JSON report."""
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     report_dir = Path(output_dir) / "reports"
@@ -295,7 +297,19 @@ def generate_report(findings, output_dir, targets):
         f"**Targets:** {', '.join(targets)}",
         f"**Total Findings:** {len(findings)}",
         f"",
-        f"## Summary",
+    ]
+    if scope is not None:
+        lines += [
+            "## Engagement",
+            "",
+            f"**Engagement:** {scope.engagement or '(unnamed)'}",
+            f"**In scope:** {', '.join(scope.in_scope)}",
+            f"**Excluded:** {', '.join(scope.exclude) or '(none)'}",
+            f"**Window:** {scope.window or '(unbounded)'}",
+            "",
+        ]
+    lines += [
+        "## Summary",
         f"",
         f"| Severity | Count |",
         f"|----------|-------|",
@@ -402,6 +416,15 @@ def main():
     out_grp.add_argument("-o", "--output", default="./output",
                          help="Output directory (default: ./output)")
 
+    # Safety
+    safety_grp = parser.add_argument_group("Safety")
+    safety_grp.add_argument("--scope",
+                            help="Engagement scope file (YAML/JSON); every "
+                                 "request host must match in_scope and not exclude")
+    safety_grp.add_argument("--max-rps", type=float, default=0,
+                            help="Global request rate cap in requests/sec "
+                                 "(0 = unlimited)")
+
     args = parser.parse_args()
 
     if not args.target and not args.file:
@@ -412,6 +435,28 @@ def main():
     if not targets:
         print("[!] No valid targets found")
         sys.exit(1)
+
+    # ── Engagement scope + rate limit ────────────────────────────
+    sc = None
+    if args.scope:
+        try:
+            sc = scope_mod.Scope.load(args.scope)
+        except Exception as e:  # noqa: BLE001
+            print(f"[SCOPE] cannot load {args.scope}: {e}")
+            sys.exit(2)
+        bad = [t for t in targets if not sc.permits_url(t)]
+        if bad:
+            print(f"[SCOPE] refusing out-of-scope targets: {bad}")
+            sys.exit(2)
+        if not sc.in_window():
+            print(f"[SCOPE] outside engagement window: {sc.window}")
+            sys.exit(2)
+        limiter = scope_mod.RateLimiter(args.max_rps) if args.max_rps else None
+        scope_mod.install_guard(sc, limiter)
+        print(f"[SCOPE] {sc.summary()}")
+    elif args.max_rps:
+        scope_mod.install_guard(None, scope_mod.RateLimiter(args.max_rps))
+        print(f"[RATE] global cap {args.max_rps} rps")
 
     # Determine which modules to run
     if args.full:
@@ -461,8 +506,12 @@ def main():
 
     print(f"\n  Total: {len(all_findings)} findings across {len(targets)} target(s)")
 
+    if scope_mod.BLOCKED:
+        print(f"\n\033[1;33m[SCOPE]\033[0m blocked "
+              f"{len(scope_mod.BLOCKED)} out-of-scope request(s)")
+
     if all_findings:
-        generate_report(all_findings, args.output, targets)
+        generate_report(all_findings, args.output, targets, scope=sc)
 
 
 if __name__ == "__main__":

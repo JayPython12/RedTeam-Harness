@@ -1,0 +1,8 @@
+engagement: example-engagement
+in_scope:
+  - "*.example.test"
+  - "api.example.test"
+exclude:
+  - "*.third-party.example.test"
+window: "2026-01-01T00:00:00Z/2026-01-31T23:59:59Z"
+contacts: security@example.test

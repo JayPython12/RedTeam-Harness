@@ -1,5 +1,18 @@
 # Harness conventions
 
+## Scope enforcement
+
+    python3 harness.py -t <url> --scope scope.yaml --max-rps 10
+
+Every HTTP request goes through a `requests.Session.request` guard and is
+checked against `in_scope` / `exclude` before it is sent. Explicit targets
+outside scope exit 2; a closed or not-yet-open window exits 2. `--max-rps`
+spaces all requests globally.
+
+Limits: raw-socket modules (`desync`, `websocket` handshakes) bypass the
+request guard. Their top-level targets are still checked before dispatch, but
+derived raw hosts are not. That is documented, not hidden.
+
 ## Running the suite
 
     python3 verify_all.py
