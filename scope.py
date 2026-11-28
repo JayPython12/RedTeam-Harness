@@ -160,6 +160,12 @@ def uninstall_guard():
     _STATE["limiter"] = None
 
 
+def permits_host(host):
+    """True if the installed scope permits this host (True when no scope)."""
+    scope = _STATE.get("scope")
+    return True if scope is None else scope.permits_host(host)
+
+
 @contextlib.contextmanager
 def burst_mode():
     """Temporarily disable the rate limiter (scope stays enforced).

@@ -87,6 +87,9 @@ def run_case(name, mode, spec, check, want_posts=None):
 
 CFG = {"allow_state_change": True, "concurrency": 8, "requests": [
     {"method": "POST", "path": "/redeem", "expect_successes": 1}]}
+RAW_CFG = {"allow_state_change": True, "concurrency": 8, "sync": "last-byte",
+           "requests": [{"method": "POST", "path": "/redeem",
+                         "expect_successes": 1}]}
 GATED = {"allow_state_change": False, "concurrency": 8, "requests": [
     {"method": "POST", "path": "/redeem", "expect_successes": 1}]}
 
@@ -100,6 +103,11 @@ def main():
                                for s, t, _ in c)),
         run_case("gate: allow_state_change=false -> zero requests", "fixed",
                  GATED, lambda c: len(c) == 0, want_posts=0),
+        run_case("fixed: last-byte sync -> one success", "fixed", RAW_CFG,
+                 lambda c: len(c) == 0),
+        run_case("vulnerable: last-byte sync -> CRITICAL", "vuln", RAW_CFG,
+                 lambda c: any(s == "CRITICAL" and "Race condition" in t
+                               for s, t, _ in c)),
     ]
     print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")
     return 0 if all(results) else 1

@@ -27,9 +27,11 @@ Config (--race race.json):
 """
 import contextlib
 import json
+import socket
+import ssl
 import threading
 from typing import List
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 import requests
 from requests.packages.urllib3.exceptions import InsecureRequestWarning
@@ -73,6 +75,72 @@ def _fire(method, url, body, headers, barrier, results):
         results.append((r.status_code, r.text))
     except Exception as e:  # noqa: BLE001
         results.append((None, f"{type(e).__name__}: {e}"))
+
+
+def _target_parts(url):
+    p = urlparse(url)
+    return (p.hostname, p.port or (443 if p.scheme == "https" else 80),
+            p.scheme == "https")
+
+
+def _build_raw(method, url, body, headers):
+    p = urlparse(url)
+    path = p.path or "/"
+    if p.query:
+        path += "?" + p.query
+    payload = json.dumps(body).encode() if body is not None else b""
+    hdrs = {"Host": p.netloc,
+            "User-Agent": "Mozilla/5.0 (Pentest; RedTeam/1.0)",
+            "Content-Type": "application/json",
+            "Content-Length": str(len(payload)), "Connection": "close"}
+    hdrs.update(headers or {})
+    head = (f"{method} {path} HTTP/1.1\r\n"
+            + "".join(f"{k}: {v}\r\n" for k, v in hdrs.items()) + "\r\n")
+    return head.encode() + payload
+
+
+def _fire_raw(target, request, barrier, results):
+    host, port, use_ssl = target
+    if scope_mod is not None and not scope_mod.permits_host(host):
+        results.append((None, f"out of scope: {host}"))
+        return
+    sock = None
+    try:
+        sock = socket.create_connection((host, port), timeout=10)
+        if use_ssl:
+            sock = ssl._create_unverified_context().wrap_socket(
+                sock, server_hostname=host)
+        sock.sendall(request[:-1])
+        try:
+            barrier.wait(timeout=15)
+        except threading.BrokenBarrierError:
+            pass
+        sock.sendall(request[-1:])
+        sock.settimeout(10)
+        chunks = []
+        while True:
+            try:
+                chunk = sock.recv(65535)
+            except socket.timeout:
+                break
+            if not chunk:
+                break
+            chunks.append(chunk)
+        data = b"".join(chunks).decode("latin-1", "replace")
+        status = None
+        first = data.split("\r\n", 1)[0].split(" ")
+        if len(first) > 1 and first[1].isdigit():
+            status = int(first[1])
+        body_text = data.split("\r\n\r\n", 1)[1] if "\r\n\r\n" in data else data
+        results.append((status, body_text))
+    except Exception as e:  # noqa: BLE001
+        results.append((None, f"{type(e).__name__}: {e}"))
+    finally:
+        if sock is not None:
+            try:
+                sock.close()
+            except OSError:
+                pass
 
 
 def _success(status, text, spec):
@@ -123,13 +191,23 @@ def run(targets: List[str], auth_token: str = None, race: str = None):
             if auth_token:
                 headers.setdefault("Authorization", f"Bearer {auth_token}")
 
+            sync = spec.get("sync") or cfg.get("sync") or "barrier"
             results = []
             barrier = threading.Barrier(concurrency)
-            threads = [
-                threading.Thread(target=_fire, args=(
-                    method, url, spec.get("body"), headers, barrier, results))
-                for _ in range(concurrency)
-            ]
+            if sync == "last-byte":
+                raw = _build_raw(method, url, spec.get("body"), headers)
+                target = _target_parts(url)
+                threads = [
+                    threading.Thread(target=_fire_raw,
+                                     args=(target, raw, barrier, results))
+                    for _ in range(concurrency)
+                ]
+            else:
+                threads = [
+                    threading.Thread(target=_fire, args=(
+                        method, url, spec.get("body"), headers, barrier, results))
+                    for _ in range(concurrency)
+                ]
 
             burst = scope_mod.burst_mode() if scope_mod else contextlib.nullcontext()
             with burst:
