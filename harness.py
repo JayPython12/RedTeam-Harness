@@ -56,6 +56,7 @@ import flow_engine as flow_engine_mod
 import ssrf_proof as ssrf_proof_mod
 import jwt_audit as jwt_audit_mod
 import discovery as discovery_mod
+import oauth_flow as oauth_flow_mod
 
 
 BANNER = """
@@ -104,6 +105,7 @@ MODULES = {
     "ssrf_proof":   ("SSRF proof: cloud metadata credential extraction (AWS/GCP/Azure)", ssrf_proof_mod),
     "jwt_audit":    ("JWT acceptance: alg=none, strip, expiry/claim tamper, kid/jku", jwt_audit_mod),
     "discovery":    ("Mutation fuzzing + differential anomaly (novel candidate finder)", discovery_mod),
+    "oauth_flow":   ("OAuth redirect_uri/state/PKCE downgrade checks", oauth_flow_mod),
 }
 
 
@@ -283,6 +285,7 @@ def run_module(name, mod, targets, args, all_findings):
             "ssrf": getattr(args, "ssrf", None),
             "jwt_audit": getattr(args, "jwt_audit", None),
             "discovery": getattr(args, "discovery", None),
+            "oauth": getattr(args, "oauth", None),
         }
         sig = inspect.signature(mod.run)
         accepted = set(sig.parameters.keys())
@@ -449,6 +452,8 @@ def main():
                          help="JSON JWT audit config (endpoint, token)")
     mod_grp.add_argument("--discovery",
                          help="JSON mutation-fuzz config (requests, max_mutations)")
+    mod_grp.add_argument("--oauth",
+                         help="JSON OAuth flow config (client_id, redirect_uri)")
 
     # Auth
     auth_grp = parser.add_argument_group("Auth")
