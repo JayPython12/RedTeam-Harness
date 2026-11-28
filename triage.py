@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""triage.py - turn harness findings into submission-ready candidate reports.
+
+  python3 triage.py output/reports/findings_*.json -o triage/ --program acme
+
+Deduplicates by (title, url, module), writes one Markdown per unique finding plus
+a SUMMARY.md, and maps severity to a suggested CVSS band and remediation hint.
+
+It does NOT verify. Every report is stamped as a candidate; reproduction and
+impact confirmation are the operator's job.
+"""
+import argparse
+import json
+import os
+import sys
+from collections import Counter
+
+SEV_ORDER = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]
+SEV_CVSS = {"CRITICAL": "9.0-10.0", "HIGH": "7.0-8.9", "MEDIUM": "4.0-6.9",
+            "LOW": "0.1-3.9", "INFO": "0.0"}
+
+REMEDIATION = {
+    "authz": "Enforce object-level authorization on every request; bind the "
+             "object owner to the authenticated subject server-side.",
+    "graphql_authz": "Authorize at the resolver/field level, not only at the "
+                     "GraphQL endpoint; enforce ownership per object.",
+    "jwt_audit": "Verify signatures with a fixed algorithm allowlist; reject "
+                 "alg=none; enforce exp/aud/iss; never trust header-derived keys.",
+    "oauth_flow": "Exact-match redirect_uri against registered values; require "
+                  "state; enforce PKCE code_verifier on exchange.",
+    "race_engine": "Make check-and-act atomic (row lock, unique constraint, or "
+                   "idempotency key); re-check invariants inside the transaction.",
+    "flow_engine": "Enforce the workflow server-side; never trust client-supplied "
+                   "amounts, totals, or step order.",
+    "ssrf_proof": "Allowlist egress destinations; block link-local metadata; "
+                  "require IMDSv2 and least-privilege instance roles.",
+    "discovery": "Validate type, range and authorization server-side; do not "
+                 "echo privileged fields.",
+    "coverage_fuzz": "Validate type, range and authorization server-side; do not "
+                     "echo privileged fields.",
+}
+DEFAULT_REMEDIATION = ("Validate input server-side and enforce authorization on "
+                       "the affected object/action.")
+
+
+def load(path):
+    with open(path) as fh:
+        data = json.load(fh)
+    return data if isinstance(data, list) else data.get("findings", [])
+
+
+def dedupe(findings):
+    seen = set()
+    out = []
+    for f in findings:
+        key = (str(f.get("title", "")), str(f.get("url", "")),
+               str(f.get("module", "")))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(f)
+    return out
+
+
+def render(f, idx):
+    sev = str(f.get("severity", "INFO")).upper()
+    module = f.get("module", "")
+    return f"""# {idx}. {f.get('title', 'Untitled')}
+
+> **Candidate finding - verify manually before submission.**
+
+| Field | Value |
+|---|---|
+| Severity | **{sev}** (suggested CVSS band {SEV_CVSS.get(sev, 'n/a')}) |
+| Module | `{module}` |
+| URL | `{f.get('url', '')}` |
+
+## Summary
+
+{f.get('detail', '') or '(no detail recorded)'}
+
+## Evidence
+
+```
+{f.get('evidence', '') or '(no evidence captured)'}
+```
+
+## Reproduction
+
+1. Authenticate with the affected account (see the identities used for the run).
+2. Replay the request/step that produced the evidence above.
+3. Observe: {f.get('detail', 'the behaviour described')}.
+4. Confirm the asset is in scope and the impact is reachable by an attacker.
+
+## Remediation
+
+{REMEDIATION.get(module, DEFAULT_REMEDIATION)}
+
+## Submission checklist
+
+- [ ] Reproduced from a clean session
+- [ ] Asset is in the program's scope
+- [ ] No third-party data accessed or retained
+- [ ] PoC included (not raw scanner output)
+- [ ] Severity matches the program's tier language
+"""
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Dedupe findings into candidate reports")
+    ap.add_argument("findings")
+    ap.add_argument("-o", "--output", required=True)
+    ap.add_argument("--program", default="")
+    args = ap.parse_args()
+
+    findings = dedupe(load(args.findings))
+    os.makedirs(args.output, exist_ok=True)
+
+    counts = Counter(str(f.get("severity", "INFO")).upper() for f in findings)
+    ordered = sorted(findings, key=lambda f: SEV_ORDER.index(
+        str(f.get("severity", "INFO")).upper())
+        if str(f.get("severity", "INFO")).upper() in SEV_ORDER else 99)
+
+    for i, f in enumerate(ordered, 1):
+        with open(os.path.join(args.output, f"finding_{i:02d}.md"), "w") as fh:
+            fh.write(render(f, i))
+
+    lines = [f"# Triage summary" + (f" - {args.program}" if args.program else ""),
+             "", "| Severity | Count |", "|---|---|"]
+    for sev in SEV_ORDER:
+        if counts.get(sev):
+            lines.append(f"| {sev} | {counts[sev]} |")
+    lines += ["", "| # | Severity | Module | Title |", "|---|---|---|---|"]
+    for i, f in enumerate(ordered, 1):
+        lines.append(f"| {i} | {f.get('severity')} | `{f.get('module')}` | "
+                     f"{f.get('title', '').replace('|', '/')} |")
+    lines += ["", "All entries are **candidates**. Verify each before submission."]
+    with open(os.path.join(args.output, "SUMMARY.md"), "w") as fh:
+        fh.write("\n".join(lines) + "\n")
+
+    print(f"[ok] {len(findings)} unique findings -> {args.output} "
+          f"({sum(counts.values())} raw)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

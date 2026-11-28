@@ -5,6 +5,9 @@ import sys
 
 SUITES = [
     ("verify_scope.py", 120),
+    ("verify_auth_bootstrap.py", 120),
+    ("verify_discover_http.py", 150),
+    ("verify_triage.py", 120),
     ("verify_authz.py", 150),
     ("verify_race.py", 150),
     ("verify_graphql.py", 150),

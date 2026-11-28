@@ -10,3 +10,8 @@ output/testnet.ticko.xyz/
 
 # Keep sweep diagnostics for planning
 !output/sweep_diagnostic_*.log
+
+# Real identity/token files (never commit)
+identities*.json
+!examples/identities.json
+tokens*.json

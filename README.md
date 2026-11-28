@@ -33,6 +33,32 @@ python3 harness.py \
 Reports land in `output/reports/` as `findings_*.json` and `report_*.md`; the
 Markdown header records the engagement, in-scope, exclude and window.
 
+## Bounty workflow (phase 1)
+
+```bash
+# 1. discover endpoints + generate authz seeds
+python3 discover_http.py -t https://api.example -o discovery/
+
+# 2. log in as owner/tester and emit identities.json (passwords from env)
+python3 auth_bootstrap.py -c auth.json -o identities.json
+
+# 3. run the critical-class modules
+python3 harness.py -t https://api.example --scope scope.yaml \
+  --identities identities.json \
+  --endpoints discovery/endpoints.txt \
+  --modules authz,graphql_authz,flow_engine,race_engine,cors,creds \
+  --max-rps 10 -o output/
+
+# 4. dedupe + candidate reports
+python3 triage.py output/reports/findings_*.json -o triage/ --program acme
+```
+
+`auth_bootstrap.py` reads passwords from env (`{"env": "OWNER_PASS"}`), writes
+`identities.json` at mode 0600, and never writes the password. `discover_http.py`
+harvests HTML/JS/OpenAPI/GraphQL/sitemap into `endpoints.txt`, `authz.json`, and
+`graphql_fields.json`. `triage.py` deduplicates and writes one candidate report
+per finding plus a summary; every report is stamped for manual verification.
+
 ## Safety rails
 
 - `--scope FILE` — YAML/JSON with `in_scope`, `exclude` (wildcards allowed) and
@@ -237,7 +263,7 @@ findings.
 python3 verify_all.py
 ```
 
-31 behavioural suites: every module has a positive fixture and a negative
+34 behavioural suites: every module has a positive fixture and a negative
 control. Includes CLI → dispatch → finding → report end-to-end, scope
 enforcement, and independent EIP-712 signature recovery.
 
@@ -258,10 +284,13 @@ This is a **triage and coverage accelerator**, not an autonomous bug-finder.
 
 ```
 harness.py        dispatcher, report generation
+auth_bootstrap.py log in, emit identities.json
+discover_http.py  endpoints/OpenAPI/GraphQL -> seed configs
+triage.py         dedupe findings -> candidate reports
 scope.py          scope guard + rate limiter
 modules/          one file per attack class
 profiles/         EIP-712 protocol profiles
-verify_*.py       behavioural suites (31)
+verify_*.py       behavioural suites (34)
 verify_all.py     the gate
 scope.example.yaml
 ```
