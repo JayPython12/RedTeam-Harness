@@ -13,6 +13,7 @@ SUITES = [
     ("verify_jwt.py", 150),
     ("verify_discovery.py", 150),
     ("verify_oauth.py", 150),
+    ("verify_coverage.py", 180),
     ("verify_differential.py", 120),
     ("verify_idor.py", 120),
     ("verify_injection.py", 120),

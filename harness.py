@@ -57,6 +57,7 @@ import ssrf_proof as ssrf_proof_mod
 import jwt_audit as jwt_audit_mod
 import discovery as discovery_mod
 import oauth_flow as oauth_flow_mod
+import coverage_fuzz as coverage_fuzz_mod
 
 
 BANNER = """
@@ -106,6 +107,7 @@ MODULES = {
     "jwt_audit":    ("JWT acceptance: alg=none, strip, expiry/claim tamper, kid/jku", jwt_audit_mod),
     "discovery":    ("Mutation fuzzing + differential anomaly (novel candidate finder)", discovery_mod),
     "oauth_flow":   ("OAuth redirect_uri/state/PKCE downgrade checks", oauth_flow_mod),
+    "coverage_fuzz":("Coverage-guided mutation fuzzing (signature corpus)", coverage_fuzz_mod),
 }
 
 
@@ -286,6 +288,7 @@ def run_module(name, mod, targets, args, all_findings):
             "jwt_audit": getattr(args, "jwt_audit", None),
             "discovery": getattr(args, "discovery", None),
             "oauth": getattr(args, "oauth", None),
+            "coverage": getattr(args, "coverage", None),
         }
         sig = inspect.signature(mod.run)
         accepted = set(sig.parameters.keys())
@@ -454,6 +457,8 @@ def main():
                          help="JSON mutation-fuzz config (requests, max_mutations)")
     mod_grp.add_argument("--oauth",
                          help="JSON OAuth flow config (client_id, redirect_uri)")
+    mod_grp.add_argument("--coverage",
+                         help="JSON coverage-fuzz config (seed, iterations)")
 
     # Auth
     auth_grp = parser.add_argument_group("Auth")
