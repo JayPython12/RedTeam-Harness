@@ -1,5 +1,13 @@
 # Harness conventions
 
+## Running the suite
+
+    python3 verify_all.py
+
+Runs every `verify_*.py` with a per-suite timeout and summarises. This is
+the gate: a change is not done until the suite is green. The end-to-end
+test (`verify_harness_e2e.py`) covers CLI -> dispatch -> finding -> report.
+
 ## Vetting a module
 
 A module is "vetted" only when BOTH hold:

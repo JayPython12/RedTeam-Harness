@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""End-to-end harness test: CLI dispatch -> module -> finding -> report.
+
+Starts a mock that accepts a cross-account action, runs harness.py through the
+real CLI, and asserts the report (JSON + Markdown) is produced and contains the
+finding.
+"""
+import json
+import subprocess
+import sys
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+A = "0x" + "a" * 40
+B = "0x" + "b" * 40
+AGENT = "0x" + "1" * 40
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_HEAD(self):
+        self.send_response(200)
+        self.end_headers()
+
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", "0"))
+        self.rfile.read(n)
+        body = json.dumps({"code": "0", "msg": "", "data": {}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def main():
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    cfg = {
+        "endpoint": f"http://127.0.0.1:{port}/v1/orders",
+        "method": "POST",
+        "allow_state_change": True,
+        "owned_addresses": [B],
+        "success_http": [200],
+        "success_codes": ["0"],
+        "actions": [{
+            "label": "e2e cross-account",
+            "expect": "reject",
+            "body": {"signer_address": AGENT, "target_address": B,
+                     "symbol_id": 1},
+        }],
+    }
+
+    with tempfile.TemporaryDirectory() as tmp:
+        cfg_path = Path(tmp) / "cfg.json"
+        cfg_path.write_text(json.dumps(cfg))
+
+        proc = subprocess.run(
+            [sys.executable, "harness.py",
+             "-t", f"http://127.0.0.1:{port}",
+             "--modules", "agent_binding",
+             "--agent-payload", str(cfg_path),
+             "--module-timeout", "15",
+             "-o", tmp],
+            capture_output=True, text=True, timeout=120, cwd=".")
+
+        out = (proc.stdout or "") + (proc.stderr or "")
+        reports = Path(tmp) / "reports"
+        md = list(reports.glob("report_*.md")) if reports.exists() else []
+        js = list(reports.glob("findings_*.json")) if reports.exists() else []
+
+        checks = {
+            "exit 0": proc.returncode == 0,
+            "SCAN COMPLETE": "SCAN COMPLETE" in out,
+            "CRITICAL reported": "CRITICAL" in out,
+            "markdown report": len(md) == 1,
+            "json report": len(js) == 1,
+        }
+        finding_ok = False
+        if js:
+            try:
+                data = json.loads(js[0].read_text())
+                finding_ok = any(f.get("module") == "agent_binding"
+                                 for f in data)
+            except Exception:
+                finding_ok = False
+        checks["json contains finding"] = finding_ok
+
+        ok = all(checks.values())
+        for name, val in checks.items():
+            print(f"  [{'ok' if val else 'FAIL'}] {name}")
+        print(f"[{'PASS' if ok else 'FAIL'}] harness e2e: "
+              f"cli -> dispatch -> finding -> report")
+
+    srv.shutdown()
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
