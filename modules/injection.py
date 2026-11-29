@@ -44,6 +44,26 @@ def finding(severity, title, url, payload, evidence=""):
         print(f"   Evidence: {evidence[:150]}")
 
 
+def _with_param(url: str, name: str, value: str) -> str:
+    """Return url with query parameter `name` set to `value`.
+
+    Replaces an existing parameter instead of appending a duplicate, which
+    keeps the server-side parser from choosing whichever copy it prefers.
+    """
+    from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
+    parts = urlsplit(url)
+    pairs = parse_qsl(parts.query, keep_blank_values=True)
+    out, found = [], False
+    for k, v in pairs:
+        if k == name:
+            out.append((k, value)); found = True
+        else:
+            out.append((k, v))
+    if not found:
+        out.append((name, value))
+    return urlunsplit(parts._replace(query=urlencode(out)))
+
+
 # ─────────────────────────────────────────────────────────
 # Parameter Discovery
 # ─────────────────────────────────────────────────────────
@@ -110,7 +130,7 @@ def test_xss(url: str, session: requests.Session, params: List[Dict]):
         for payload in XSS_PAYLOADS[:8]:  # limit to first 8 for speed
             try:
                 if param["type"] == "get":
-                    test_url = url + ("&" if "?" in url else "?") + f"{param['name']}={quote(payload)}"
+                    test_url = _with_param(url, param["name"], payload)
                     r = session.get(test_url, verify=False, timeout=8)
                     # Check if payload appears unescaped in response
                     raw_in_body = payload in r.text
@@ -194,42 +214,90 @@ SQLI_PAYLOADS = [
     ('{"$ne":null}', "nosql_ne"),
 ]
 
+def _probe_value(session, url, param, value, timeout=12):
+    """Send one value for a parameter and return the response."""
+    if param["type"] == "get":
+        return session.get(_with_param(url, param["name"], value),
+                           verify=False, timeout=timeout)
+    return session.post(url, data={param["name"]: value},
+                        verify=False, timeout=timeout)
+
+
+def test_sqli_boolean(url: str, session: requests.Session, param: Dict):
+    """Boolean-based blind detection: a true/false pair must diverge.
+
+    The nonce prefix guarantees the baseline row set is empty, so a size or
+    content difference can only come from the injected predicate.
+    """
+    nonce = "zx" + uuid.uuid4().hex[:8]
+    pairs = [
+        (f"{nonce}' OR 1=1 OR '", f"{nonce}' OR 1=2 OR '"),
+        (f"{nonce}' OR 'a'='a", f"{nonce}' OR 'a'='b"),
+    ]
+    for true_v, false_v in pairs:
+        try:
+            t = _probe_value(session, url, param, true_v)
+            f = _probe_value(session, url, param, false_v)
+        except Exception:
+            continue
+        if t.status_code >= 500 or f.status_code >= 500:
+            continue
+        # Require a substantial structural difference, not a timestamp/nonce echo.
+        lt, lf = len(t.text), len(f.text)
+        if lt < 200 or lf < 40:
+            continue
+        if lt > lf * 3 and (set(t.text) - set(f.text)):
+            finding("HIGH", f"SQL Injection (boolean-blind): {param['name']}",
+                    _with_param(url, param["name"], true_v), true_v,
+                    f"true={lt}B false={lf}B; pair={false_v!r}")
+            return True
+    return False
+
+
 def test_sqli(url: str, session: requests.Session, params: List[Dict]):
-    """Test for SQL injection via error detection and time-based."""
+    """Test for SQL injection via error detection, boolean and time-based."""
     for param in params:
-        baseline_time = None
+        errors = []          # payload labels that produced a DB error
+        first_evidence = ""
+        reported_time = False
 
         for payload, label in SQLI_PAYLOADS:
             try:
                 start = time.time()
-                if param["type"] == "get":
-                    test_url = url + ("&" if "?" in url else "?") + f"{param['name']}={quote(payload)}"
-                    r = session.get(test_url, verify=False, timeout=12)
-                else:
-                    r = session.post(url, data={param["name"]: payload},
-                                     verify=False, timeout=12)
+                r = _probe_value(session, url, param, payload)
                 elapsed = time.time() - start
 
-                # Error-based detection
+                # Error-based detection — collect, emit once per parameter.
                 for pattern in SQLI_ERROR_PATTERNS:
                     if re.search(pattern, r.text, re.IGNORECASE):
-                        finding("CRITICAL", f"SQL Injection (error-based): {param['name']}",
-                                url if param["type"] != "get" else test_url,
-                                payload, f"Pattern: {pattern} | {r.text[:300]}")
+                        errors.append(label)
+                        if not first_evidence:
+                            first_evidence = f"Pattern: {pattern} | {r.text[:300]}"
                         break
 
                 # Time-based detection (sleep payloads)
-                if "sleep" in label.lower() or "delay" in label.lower() or "pg_sleep" in label.lower():
-                    if elapsed > 4.5:
+                if ("sleep" in label.lower() or "delay" in label.lower()) and elapsed > 4.5:
+                    if not reported_time:
                         finding("HIGH", f"SQL Injection (time-based): {param['name']}",
                                 url, payload, f"Response took {elapsed:.1f}s")
+                        reported_time = True
 
             except requests.Timeout:
                 if "sleep" in label.lower() or "delay" in label.lower():
-                    finding("HIGH", f"SQL Injection (time-based, timeout): {param['name']}",
-                            url, payload, "Request timed out — sleep may have fired")
+                    if not reported_time:
+                        finding("HIGH", f"SQL Injection (time-based, timeout): {param['name']}",
+                                url, payload, "Request timed out — sleep may have fired")
+                        reported_time = True
             except Exception:
                 pass
+
+        if errors:
+            finding("CRITICAL", f"SQL Injection (error-based): {param['name']}",
+                    _with_param(url, param["name"], "'"),
+                    "'", f"{len(errors)}/{len(SQLI_PAYLOADS)} payloads triggered DB errors: "
+                         f"{', '.join(errors[:8])} | {first_evidence}")
+        elif not reported_time:
+            test_sqli_boolean(url, session, param)
 
 
 # ─────────────────────────────────────────────────────────
@@ -357,7 +425,7 @@ def test_ssti(url: str, session: requests.Session, params: List[Dict]):
         for payload, expected, engine in SSTI_DETECTION:
             try:
                 if param["type"] == "get":
-                    test_url = url + ("&" if "?" in url else "?") + f"{param['name']}={quote(payload)}"
+                    test_url = _with_param(url, param["name"], payload)
                     r = session.get(test_url, verify=False, timeout=8)
                 else:
                     r = session.post(url, data={param["name"]: payload},
@@ -374,7 +442,7 @@ def test_ssti(url: str, session: requests.Session, params: List[Dict]):
                             for rce in rce_payloads:
                                 try:
                                     if param["type"] == "get":
-                                        rce_url = url + ("&" if "?" in url else "?") + f"{param['name']}={quote(rce)}"
+                                        rce_url = _with_param(url, param["name"], rce)
                                         rr = session.get(rce_url, verify=False, timeout=8)
                                     else:
                                         rr = session.post(url, data={param["name"]: rce}, verify=False, timeout=8)
@@ -435,7 +503,7 @@ def test_path_traversal(url: str, session: requests.Session, params: List[Dict])
     for param_name in all_params:
         for payload in PATH_TRAVERSAL_PAYLOADS[:12]:
             try:
-                test_url = url + ("&" if "?" in url else "?") + f"{param_name}={quote(payload)}"
+                test_url = _with_param(url, param_name, payload)
                 r = session.get(test_url, verify=False, timeout=8)
 
                 for indicator in LFI_INDICATORS:
@@ -471,7 +539,7 @@ def test_crlf(url: str, session: requests.Session):
     for param in CRLF_PARAMS:
         for payload in CRLF_PAYLOADS[:4]:
             try:
-                test_url = f"{url}?{param}={quote(payload)}"
+                test_url = _with_param(url, param, payload)
                 r = session.get(test_url, verify=False, timeout=8, allow_redirects=False)
                 # Only fire when an injected header actually appears
                 if "crlfinjected" in str(r.headers).lower() or "X-CRLF-Injected" in r.headers:
@@ -551,7 +619,7 @@ def test_open_redirect(url: str, session: requests.Session):
     for param in REDIRECT_PARAMS:
         for payload in REDIRECT_PAYLOADS[:8]:
             try:
-                test_url = f"{url}?{param}={quote(payload)}"
+                test_url = _with_param(url, param, payload)
                 r = session.get(test_url, verify=False, timeout=8, allow_redirects=False)
 
                 loc = r.headers.get("Location", "")

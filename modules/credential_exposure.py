@@ -21,6 +21,7 @@ import re
 import json
 import base64
 import os
+import uuid
 import time
 from urllib.parse import urljoin
 from typing import List
@@ -55,6 +56,54 @@ def probe(session, url, **kwargs):
         return None
 
 
+def _normalized_body(resp):
+    body = re.sub(r"\d+", "N", resp.text or "")
+    return body[:600]
+
+
+def soft_404_control(session, base_url):
+    """Fetch a random non-existent path once per base and cache the response.
+
+    SPAs and catch-all routers answer 200 with the same shell for every path,
+    which makes naive "status == 200" checks report dozens of fake findings.
+    """
+    cache = getattr(session, "_soft404_cache", None)
+    if cache is None:
+        cache = {}
+        setattr(session, "_soft404_cache", cache)
+    if base_url not in cache:
+        cache[base_url] = probe(session, urljoin(base_url, f"/{uuid.uuid4().hex}.txt"))
+    return cache[base_url]
+
+
+def looks_like_html(resp):
+    ct = (resp.headers.get("Content-Type") or "").lower()
+    head = (resp.text or "").lstrip()[:200].lower()
+    return ("text/html" in ct or head.startswith("<!doctype html")
+            or head.startswith("<html"))
+
+
+def is_soft_404(resp, control):
+    """True when `resp` looks like the catch-all response `control`."""
+    if resp is None or control is None:
+        return False
+    if resp.status_code != control.status_code:
+        return False
+
+    def ctype(x):
+        return (x.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+
+    if ctype(resp) != ctype(control):
+        return False
+    a, b = _normalized_body(resp), _normalized_body(control)
+    if not a and not b:
+        return True
+    if abs(len(resp.text or "") - len(control.text or "")) > max(
+            32, int(0.05 * max(1, len(control.text or "")))):
+        return False
+    return a[:600] == b[:600]
+
+
 # ─────────────────────────────────────────────────────────
 # Git Repository Exposure
 # ─────────────────────────────────────────────────────────
@@ -81,11 +130,14 @@ def test_git_exposure(base_url: str, session):
     print(f"\033[1;35m[*] Git exposure: {base_url}\033[0m")
     _git_paths = GIT_PATHS[:4] if QUICK_MODE else GIT_PATHS
     exposed_paths = []
+    control = soft_404_control(session, base_url)
 
     for path in _git_paths:
         url = urljoin(base_url, path)
         r = probe(session, url)
         if not r or r.status_code != 200:
+            continue
+        if is_soft_404(r, control) or looks_like_html(r):
             continue
 
         body = r.text
@@ -171,10 +223,13 @@ ENV_SECRET_PATTERNS = [
 
 def test_env_files(base_url: str, session):
     print(f"\033[1;35m[*] .env file scan: {base_url}\033[0m")
+    control = soft_404_control(session, base_url)
     for path in ENV_PATHS:
         url = urljoin(base_url, path)
         r = probe(session, url)
         if not r or r.status_code != 200:
+            continue
+        if is_soft_404(r, control) or looks_like_html(r):
             continue
         body = r.text
         if len(body) < 10:
@@ -216,6 +271,7 @@ def test_backup_files(base_url: str, session):
     base_files = BACKUP_BASE_FILES[:1] if QUICK_MODE else BACKUP_BASE_FILES
     exts = BACKUP_EXTENSIONS[:4] if QUICK_MODE else BACKUP_EXTENSIONS
     print(f"\033[1;35m[*] Backup file scan: {base_url}\033[0m")
+    control = soft_404_control(session, base_url)
     for base_file in base_files:
         for ext in exts:
             paths_to_try = [
@@ -226,6 +282,8 @@ def test_backup_files(base_url: str, session):
                 url = urljoin(base_url, path)
                 r = probe(session, url)
                 if not r or r.status_code != 200:
+                    continue
+                if is_soft_404(r, control) or looks_like_html(r):
                     continue
                 body = r.text
                 if len(body) < 20:
@@ -309,10 +367,13 @@ def test_admin_default_creds(base_url: str, session):
     print(f"\033[1;35m[*] Admin panels + default creds: {base_url}\033[0m")
 
     admin_panels = ADMIN_PANELS[:2] if QUICK_MODE else ADMIN_PANELS
+    control = soft_404_control(session, base_url)
     for path, label in admin_panels:
         url = urljoin(base_url, path)
         r = probe(session, url)
         if not r:
+            continue
+        if r.status_code == 200 and is_soft_404(r, control):
             continue
         if r.status_code in [200, 401, 403]:
             sev = "HIGH" if r.status_code == 200 else "MEDIUM"
@@ -363,6 +424,7 @@ def test_source_maps(base_url: str, session):
     if not r:
         return
 
+    control = soft_404_control(session, base_url)
     js_files = re.findall(r'src=["\']([^"\']+\.js(?:\?[^"\']*)?)["\']', r.text)
     js_files += re.findall(r'"(/[^"]+\.js)"', r.text)
 
@@ -371,7 +433,8 @@ def test_source_maps(base_url: str, session):
         clean = js_path.split("?")[0]
         map_url = urljoin(base_url, clean + ".map")
         r2 = probe(session, map_url)
-        if r2 and r2.status_code == 200:
+        if r2 and r2.status_code == 200 and not is_soft_404(r2, control) \
+                and not looks_like_html(r2):
             try:
                 data = r2.json()
                 if "sources" in data or "sourcesContent" in data:
@@ -392,7 +455,8 @@ def test_source_maps(base_url: str, session):
                      "/dist/app.js.map", "/build/static/js/main.js.map"]:
         map_url = urljoin(base_url, map_name)
         r = probe(session, map_url)
-        if r and r.status_code == 200:
+        if r and r.status_code == 200 and not is_soft_404(r, control) \
+                and not looks_like_html(r):
             try:
                 data = r.json()
                 if "sources" in data:
@@ -429,11 +493,12 @@ SENSITIVE_API_PATTERNS = [
 
 def test_swagger_exposure(base_url: str, session):
     print(f"\033[1;35m[*] Swagger/OpenAPI: {base_url}\033[0m")
+    control = soft_404_control(session, base_url)
 
     for path in (SWAGGER_PATHS[:4] if QUICK_MODE else SWAGGER_PATHS):
         url = urljoin(base_url, path)
         r = probe(session, url)
-        if not r or r.status_code != 200:
+        if not r or r.status_code != 200 or is_soft_404(r, control):
             continue
 
         body = r.text
@@ -476,11 +541,12 @@ METRICS_SENSITIVE = [
 
 def test_metrics_exposure(base_url: str, session):
     print(f"\033[1;35m[*] Prometheus metrics: {base_url}\033[0m")
+    control = soft_404_control(session, base_url)
 
     for path in (METRICS_PATHS[:3] if QUICK_MODE else METRICS_PATHS):
         url = urljoin(base_url, path)
         r = probe(session, url)
-        if not r or r.status_code != 200:
+        if not r or r.status_code != 200 or is_soft_404(r, control):
             continue
         body = r.text
 
@@ -513,15 +579,17 @@ HEAP_PATHS = [
 
 def test_heap_dumps(base_url: str, session):
     print(f"\033[1;35m[*] Heap/debug dumps: {base_url}\033[0m")
+    control = soft_404_control(session, base_url)
     for path in (HEAP_PATHS[:2] if QUICK_MODE else HEAP_PATHS):
         url = urljoin(base_url, path)
         r = probe(session, url)
-        if not r or r.status_code != 200:
+        if not r or r.status_code != 200 or is_soft_404(r, control):
             continue
         body_len = len(r.content)
         body = r.text
 
-        if "pprof" in path and body_len > 1000:
+        if "pprof" in path and body_len > 1000 and \
+                re.search(r"pprof|goroutine|heap profile", body, re.I):
             finding("HIGH", f"Go pprof debug endpoint: {path}",
                     url, f"Size: {body_len} bytes",
                     "Memory profile may contain sensitive runtime data")

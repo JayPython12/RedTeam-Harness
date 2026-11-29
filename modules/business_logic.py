@@ -149,18 +149,12 @@ def test_workflow_skip(base_url: str, session: requests.Session):
         try:
             r = session.post(final_url, json={"step": "complete"},
                              verify=False, timeout=8)
-            if r.status_code not in [404, 405, 410]:
-                # Got a non-404 without doing any prior steps
-                if r.status_code in [200, 201, 202]:
-                    finding("HIGH", f"Workflow skip: reached {final_step} without prerequisites",
-                            final_url,
-                            f"Skipped: {', '.join(skip_steps)}",
-                            r.text[:300])
-                elif r.status_code not in [401, 403]:
-                    finding("MEDIUM", f"Workflow endpoint reachable without prior steps: {final_step}",
-                            final_url,
-                            f"HTTP {r.status_code} without completing {skip_steps}",
-                            r.text[:200])
+            ctype = (r.headers.get("Content-Type") or "").lower()
+            if r.status_code in [200, 201, 202] and "text/html" not in ctype:
+                finding("HIGH", f"Workflow skip: reached {final_step} without prerequisites",
+                        final_url,
+                        f"Skipped: {', '.join(skip_steps)}",
+                        r.text[:300])
         except Exception:
             pass
 
@@ -282,11 +276,15 @@ def test_otp_bruteforce(base_url: str, session: requests.Session,
 
         # Try 20 codes without rotating IP — check for lockout
         blocked = False
+        meaningful = 0
         for i in range(20):
             test_code = str(i * 50000).zfill(6)[:6]
             try:
                 r = session.post(url, json={"code": test_code, "otp": test_code},
                                  headers=headers, verify=False, timeout=5)
+                if r.status_code >= 500 or r.status_code == 404:
+                    continue  # route does not exist; 5xx is not an auth answer
+                meaningful += 1
                 if r.status_code in [429, 423, 403]:
                     blocked = True
                     print(f"   Rate limit hit after {i} attempts (good)")
@@ -298,9 +296,9 @@ def test_otp_bruteforce(base_url: str, session: requests.Session,
             except Exception:
                 break
 
-        if not blocked:
+        if meaningful >= 5 and not blocked:
             finding("HIGH", f"No OTP rate limiting / lockout at {path}",
-                    url, "20 sequential OTP guesses without lockout", "")
+                    url, f"{meaningful} sequential OTP guesses without lockout", "")
 
 
 def test_otp_reuse(base_url: str, session: requests.Session,

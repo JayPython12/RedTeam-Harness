@@ -103,6 +103,19 @@ def main():
                  and any(s == "HIGH" and "Unhandled" in t for s, t, _ in c)
                  and any(s == "HIGH" and "Negative/zero" in t for s, t, _ in c)),
     ]
+
+    # Regression: nested privileged echo + unique create-field freshening.
+    import modules.coverage_fuzz as C
+    nested_ok = (C._contains_priv({"status": "ok", "data": {"role": "admin"}},
+                                  "role", "admin")
+                 and not C._contains_priv({"data": {"role": "customer"}},
+                                          "role", "admin"))
+    fresh = C._freshen({"email": "a@b.test", "name": "n"}, 7)
+    fresh_ok = fresh["email"].startswith("a+7@") and fresh["email"] != "a@b.test"
+    print(f"[{'PASS' if nested_ok else 'FAIL'}] nested privileged echo detection")
+    print(f"[{'PASS' if fresh_ok else 'FAIL'}] create-field freshening: {fresh['email']}")
+    results.extend([nested_ok, fresh_ok])
+
     print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")
     return 0 if all(results) else 1
 

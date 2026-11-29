@@ -41,6 +41,7 @@ except ImportError:  # direct execution from modules/
 requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
 FINDINGS = []
+_REPORTED = set()
 PRIVILEGED = {"is_admin": True, "role": "admin", "verified": True}
 NUMBERS = [-1, 0, 10 ** 9, 0.0001, "NaN", None, "1"]
 STRINGS = ["", "A" * 64, "'", '"', "{{7*7}}", "crash", "../" * 3, "1", "\x00"]
@@ -73,6 +74,39 @@ def _send(session, method, url, body):
         return None
 
 
+def _contains_priv(obj, field, value):
+    """Recursively look for a privileged field/value pair in a response."""
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k == field and v == value:
+                return True
+            if _contains_priv(v, field, value):
+                return True
+    elif isinstance(obj, list):
+        return any(_contains_priv(x, field, value) for x in obj)
+    return False
+
+
+_UNIQUE_COUNTER = [0]
+
+def _freshen(mutant, executed):
+    """Give create-style payloads a fresh numeric identity per request.
+
+    Reusing the baseline's email/username makes every mutation fail with a
+    duplicate-key error, hiding mass-assignment bugs behind a 400. The suffix
+    is numeric so response signatures still normalise to the same shape.
+    """
+    out = dict(mutant)
+    for key, val in list(out.items()):
+        if key.lower() in ("email", "username", "handle", "slug") and isinstance(val, str):
+            if "@" in val:
+                local, _, domain = val.partition("@")
+                out[key] = f"{local.split('+')[0]}+{executed}@{domain}"
+            else:
+                out[key] = f"{val}{executed}"
+    return out
+
+
 def _analyze(label, baseline, r, mutant, original, url):
     text = r.text or ""
     if r.status_code >= 500 and ERRORS.search(text):
@@ -89,12 +123,16 @@ def _analyze(label, baseline, r, mutant, original, url):
         data = r.json()
     except Exception:  # noqa: BLE001
         data = None
-    if isinstance(data, dict):
-        for field, value in PRIVILEGED.items():
-            if field in data and field in mutant and data[field] == mutant[field]:
-                finding("CRITICAL", f"Mass-assignment echo: {field} ({label})",
-                        url, f"injected {field}={value!r} echoed", text[:300])
-                return
+    for field, value in PRIVILEGED.items():
+        if not (field in mutant and _contains_priv(data, field, mutant[field])):
+            continue
+        key = (url, field)
+        if key in _REPORTED:
+            return
+        _REPORTED.add(key)
+        finding("CRITICAL", f"Mass-assignment echo: {field} ({label})",
+                url, f"injected {field}={value!r} echoed", text[:300])
+        return
     for key, val in mutant.items():
         if key not in original:
             continue
@@ -181,8 +219,9 @@ def run(targets: List[str], auth_token: str = None, coverage: str = None):
         executed = 0
 
         for label, mutant in _hot(seed):
-            r = _send(session, method, url, mutant)
             executed += 1
+            mutant = _freshen(mutant, executed)
+            r = _send(session, method, url, mutant)
             if r is None:
                 continue
             _analyze(label, baseline, r, mutant, seed, url)
@@ -196,8 +235,9 @@ def run(targets: List[str], auth_token: str = None, coverage: str = None):
                 break
             parent = rng.choice(corpus)
             mutant = _mutate(parent, rng)
-            r = _send(session, method, url, mutant)
             executed += 1
+            mutant = _freshen(mutant, executed)
+            r = _send(session, method, url, mutant)
             if r is None:
                 continue
             _analyze(f"fuzz-{i}", baseline, r, mutant, seed, url)

@@ -14,10 +14,13 @@ import argparse
 import concurrent.futures
 import json
 import os
+import re
 import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+
+import requests
 
 import scope as scope_mod
 
@@ -59,6 +62,7 @@ import discovery as discovery_mod
 import oauth_flow as oauth_flow_mod
 import coverage_fuzz as coverage_fuzz_mod
 import openapi_drive as openapi_drive_mod
+import soft404
 
 
 BANNER = """
@@ -314,6 +318,92 @@ def run_module(name, mod, targets, args, all_findings):
         traceback.print_exc()
 
 
+# Titles that assert "this thing exists". Those claims are the ones a catch-all
+# router can fake, so they get one verification request before being reported.
+CATCHALL_TITLE = re.compile(
+    r"(exposed|accessible|found|accepted at|uploaded|reachable without|"
+    r"actuator|config properties|beans|heapdump|mappings|sensitive file|"
+    r"backup file|git |env file|api spec|abi exposed|imds accessible|"
+    r"debug endpoint|phpinfo|admin panel|swagger|source map|metrics|"
+    r"param accepted|endpoint responds|serialized data)", re.I)
+
+
+# Modules whose findings are mostly "this path exists" claims. For these the
+# soft-404 check is authoritative even when the title wording is unfamiliar.
+EXISTENCE_MODULES = {
+    "framework_misconfig", "infra", "credential_exposure", "defi",
+    "business_logic", "protocol_attacks", "oauth_sso", "deserialization",
+    "cloud_container", "api_advanced",
+}
+
+
+def filter_catchall(findings, targets, identities_path=None):
+    """Drop existence claims that are just the site's catch-all page."""
+    if not findings:
+        return findings, 0
+
+    base_headers = {"User-Agent": "Mozilla/5.0 (Pentest; RedTeam/1.0)"}
+    if identities_path:
+        try:
+            ident = json.load(open(identities_path))["identities"]
+            owner = ident.get("owner") or ident.get("admin") or next(iter(ident.values()))
+            base_headers.update(owner.get("headers") or {})
+        except Exception:
+            pass
+
+    sessions = {}
+    for target in targets:
+        url = target if "://" in target else "https://" + target
+        origin = soft404.origin_of(url)
+        session = requests.Session()
+        session.headers.update(base_headers)
+        sessions[origin] = session
+
+    kept, dropped = [], 0
+    resp_cache = {}
+    deadline = time.time() + 120
+    for idx, f in enumerate(findings):
+        url = str(f.get("url") or "")
+        module = str(f.get("module") or "")
+        if not url.startswith("http") or not (
+                module in EXISTENCE_MODULES
+                or CATCHALL_TITLE.search(str(f.get("title") or ""))):
+            kept.append(f)
+            continue
+        if time.time() > deadline:
+            kept.extend(findings[idx:])
+            break
+        origin = soft404.origin_of(url)
+        session = sessions.get(origin)
+        if session is None:
+            session = requests.Session()
+            session.headers.update(base_headers)
+            sessions[origin] = session
+        ctrl = soft404.control(session, origin)
+        cache_key = (origin, url.split("?")[0])
+        if cache_key in resp_cache:
+            resp = resp_cache[cache_key]
+        else:
+            try:
+                resp = session.get(url, timeout=10, allow_redirects=True, verify=False)
+            except Exception:
+                resp = None
+            resp_cache[cache_key] = resp
+        if resp is not None and soft404.is_soft_404(resp, ctrl):
+            dropped += 1
+            continue
+        if module in EXISTENCE_MODULES and resp is not None and \
+                resp.status_code >= 500 and soft404.looks_like_html(resp):
+            dropped += 1
+            continue
+        kept.append(f)
+
+    if dropped:
+        print(f"\n\033[1;33m[FILTER]\033[0m suppressed {dropped} catch-all "
+              f"existence claim(s) (SPA/soft-404)")
+    return kept, dropped
+
+
 def generate_report(findings, output_dir, targets, scope=None):
     """Generate markdown + JSON report."""
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
@@ -559,6 +649,9 @@ def main():
     for mod_name in selected:
         _, mod = MODULES[mod_name]
         run_module(mod_name, mod, targets, args, all_findings)
+
+    all_findings, _ = filter_catchall(all_findings, targets,
+                                      getattr(args, "identities", None))
 
     elapsed = time.time() - start
 

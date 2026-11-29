@@ -284,7 +284,28 @@ def run(targets: List[str], auth_token: str = None, deep: bool = False,
                 if ep != target:
                     test_cors_on_endpoint(ep, session)
 
-    return FINDINGS
+    return _dedupe(FINDINGS)
+
+
+_SEV_RANK = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3, "INFO": 4}
+
+
+def _dedupe(items):
+    """One CORS finding per (issue, origin), keeping the worst severity.
+
+    A wildcard policy is a host-wide property; reporting it once per crawled
+    endpoint buries the signal under hundreds of duplicates.
+    """
+    best = {}
+    for f in items:
+        origin = urlparse(f.get("url", "")).netloc
+        title = re.sub(r"\s*\([^)]*\)\s*$", "", str(f.get("title", "")))
+        key = (title, origin)
+        prev = best.get(key)
+        if prev is None or _SEV_RANK.get(f.get("severity"), 9) < \
+                _SEV_RANK.get(prev.get("severity"), 9):
+            best[key] = f
+    return list(best.values())
 
 
 if __name__ == "__main__":

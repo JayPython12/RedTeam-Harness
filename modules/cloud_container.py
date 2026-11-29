@@ -87,11 +87,12 @@ def test_imdsv2_ssrf(base_url: str, session: requests.Session, ssrf_param: str =
                     r = session.get(url, params={param: imds_url},
                                     verify=False, timeout=8)
                     body = r.text
-                    if any(x in body for x in [
-                        "ami-id", "instance-id", "AccessKeyId",
-                        "SecretAccessKey", "Token", "region",
-                        "accountId", "architecture",
-                    ]):
+                    # Generic words like "Token"/"region" appear in most
+                    # pages. Require an IMDS-specific key or a credential pair.
+                    strong = ("ami-id", "instance-id", "AccessKeyId",
+                              "SecretAccessKey", "iam/security-credentials")
+                    if any(x in body for x in strong) or \
+                            ('"accountId"' in body and '"region"' in body):
                         finding("CRITICAL",
                                 f"AWS IMDS accessible via SSRF at {path}?{param}=",
                                 f"{url}?{param}={imds_url}",

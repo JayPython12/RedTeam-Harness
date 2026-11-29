@@ -92,6 +92,24 @@ ACTUATOR_SENSITIVE_PATTERNS = [
 ]
 
 
+ACTUATOR_MARKERS = {
+    "/actuator":             ('"_links"',),
+    "/actuator/env":         ("propertySources", "activeProfiles"),
+    "/actuator/configprops": ('"contexts"', "configurationProperties"),
+    "/actuator/mappings":    ('"contexts"', "dispatcherServlets"),
+    "/actuator/beans":       ('"contexts"', "beans"),
+    "/actuator/threaddump":  ("threadName", '"threads"'),
+    "/actuator/loggers":     ('"loggers"', '"levels"'),
+    "/actuator/metrics":     ('"names"', "measurements"),
+    "/actuator/health":      ('"status"',),
+    "/actuator/info":        ('"app"', '"build"', '"git"'),
+    "/actuator/httptrace":   ('"traces"',),
+    "/actuator/sessions":    ('"sessions"',),
+    "/actuator/flyway":      ("flyway", '"contexts"'),
+    "/actuator/liquibase":   ("liquibase", '"contexts"'),
+}
+
+
 def test_spring_actuator(base_url: str, session):
     print(f"\033[1;35m[*] Spring Boot Actuator: {base_url}\033[0m")
     for path, (sev, desc) in ACTUATOR_ENDPOINTS.items():
@@ -103,8 +121,15 @@ def test_spring_actuator(base_url: str, session):
         body = r.text
         ct = r.headers.get("Content-Type", "")
 
+        if "text/html" in ct.lower():
+            continue
+        markers = ACTUATOR_MARKERS.get(path)
+        if markers and not any(m.lower() in body.lower() for m in markers):
+            continue
+
         # Heapdump: binary, check magic
-        if "heapdump" in path and len(r.content) > 10000:
+        if "heapdump" in path and len(r.content) > 10000 and \
+                r.content[:2] in (b"\x1f\x8b", b"PK"):
             finding("CRITICAL", f"{desc}", url,
                     f"Heap dump size: {len(r.content)} bytes",
                     "Binary heap dump returned — extract credentials with Eclipse MAT")

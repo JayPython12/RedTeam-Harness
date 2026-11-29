@@ -71,6 +71,50 @@ p4 = run_case("real SSTI result in body", ssti, True, query="q=test")
 lfi = b'root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:/usr/sbin:/usr/sbin/nologin'
 p5 = run_case("real /etc/passwd content", lfi, True)
 
-all_ok = all([p1, p3, p4, p5])
+
+# 6. SQLi: duplicate payloads must collapse to one finding per parameter, and
+#    the injected value must replace the existing query value.
+class ErrorResp:
+    status_code = 500
+    text = "<title>Error: SQLITE_ERROR: near UNION: syntax error</title>"
+    headers = {"Content-Type": "text/html"}
+
+class ErrorSession:
+    def __init__(self):
+        self.urls = []
+    def get(self, url, **kw):
+        self.urls.append(url)
+        return ErrorResp()
+    def post(self, url, **kw):
+        self.urls.append(url)
+        return ErrorResp()
+
+captured.clear()
+es = ErrorSession()
+I.test_sqli("http://x/rest/products/search?q=test", es, [
+    {"type": "get", "name": "q", "original": "test"}])
+sqli_ok = (len(captured) == 1
+           and all(u.count("q=") == 1 for u in es.urls)
+           and "SQL Injection (error-based)" in captured[0][1])
+print(f"[{'PASS' if sqli_ok else 'FAIL'}] SQLi dedupe + param replacement: "
+      f"findings={len(captured)} unique_q={all(u.count('q=') == 1 for u in es.urls)}")
+
+# 7. Boolean-blind: a true/false pair with divergent sizes must fire.
+class BoolSession:
+    def get(self, url, **kw):
+        body = ("x" * 1200) if "1%3D1" in url else ("y" * 40)
+        return type("R", (), {"status_code": 200, "text": body,
+                              "headers": {"Content-Type": "text/plain"}})()
+    def post(self, url, **kw):
+        return self.get(url)
+
+captured.clear()
+I.test_sqli_boolean("http://x/search", BoolSession(),
+                    {"type": "get", "name": "q", "original": "x"})
+bool_ok = bool(captured) and "boolean-blind" in captured[0][1]
+print(f"[{'PASS' if bool_ok else 'FAIL'}] SQLi boolean-blind differential: "
+      f"findings={len(captured)}")
+
+all_ok = all([p1, p3, p4, p5, sqli_ok, bool_ok])
 print("\nRESULT:", "ALL PASS" if all_ok else "FAILURES")
 sys.exit(0 if all_ok else 1)

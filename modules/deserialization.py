@@ -76,7 +76,14 @@ def scan_response_for_serialized(url: str, response: requests.Response):
     headers = response.headers
 
     # Check raw body
+    is_html = "text/html" in (headers.get("Content-Type") or "").lower()
+    php_serialized = re.search(rb'(?:^|[;{}"])(?:s:\d+:["{]|a:\d+:[{]|O:\d+:"|i:\d+;)',
+                               body_bytes)
     for magic, (label, sev) in MAGIC_BYTES.items():
+        if magic in (b"a:", b"s:") and not php_serialized:
+            continue
+        if magic in (b"a:", b"s:") and is_html:
+            continue
         if magic in body_bytes:
             finding(sev, f"Serialized data in response body: {label}",
                     url, f"Magic: {magic.hex()}", body_text[:200])
