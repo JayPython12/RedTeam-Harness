@@ -22,6 +22,8 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 
+import identity
+
 STATIC = (".js", ".css", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico",
           ".woff", ".woff2", ".ttf", ".map", ".webp", ".mp4")
 OPENAPI = ["/openapi.json", "/swagger.json", "/api-docs", "/v3/api-docs",
@@ -74,11 +76,13 @@ def _harvest_text(out, text, base_host):
         _add(out, m.group(1), base_host)
 
 
-def discover(base):
+def discover(base, headers=None):
     parsed = urlparse(base)
     host = parsed.hostname or ""
     session = requests.Session()
     session.headers.update({"User-Agent": "Mozilla/5.0 (Pentest; RedTeam/1.0)"})
+    if headers:
+        session.headers.update(headers)
     endpoints = set()
     graphql_fields = {"queries": [], "mutations": [], "endpoint": None}
 
@@ -150,10 +154,15 @@ def main():
     ap = argparse.ArgumentParser(description="Harvest endpoints and emit seed configs")
     ap.add_argument("-t", "--target", required=True)
     ap.add_argument("-o", "--output", required=True)
+    ap.add_argument("--identities", help="identities.json; owner session used for discovery")
     args = ap.parse_args()
 
     base = args.target if args.target.startswith(("http://", "https://")) else f"https://{args.target}"
-    endpoints, gql = discover(base)
+    headers = {}
+    if args.identities:
+        idents = identity.identities(args.identities)
+        headers = identity.headers(idents.get("owner"))
+    endpoints, gql = discover(base, headers=headers)
 
     os.makedirs(args.output, exist_ok=True)
     with open(os.path.join(args.output, "endpoints.txt"), "w") as fh:

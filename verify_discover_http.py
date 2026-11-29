@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE = b""
 SITEMAP = b""
+PROTECTED = False
 
 HTML = (b"<html><body>"
         b"<a href='/home'>home</a>"
@@ -50,6 +51,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         p = self.path.split("?")[0]
+        if PROTECTED and "session=ok" not in (self.headers.get("Cookie") or ""):
+            self._send(b'{"error":"unauthorized"}', "application/json", 401)
+            return
         if p == "/":
             self._send(PAGE, "text/html")
         elif p == "/app.js":
@@ -110,6 +114,23 @@ def main():
               and authz_ok and gql_ok)
         print(f"[{'PASS' if ok else 'FAIL'}] discovery: missing={missing} "
               f"junk={bad[:4]} authz={authz_ok} graphql={gql_ok}")
+
+        # authenticated discovery
+        global PROTECTED
+        PROTECTED = True
+        id_path = os.path.join(d, "ids.json")
+        with open(id_path, "w") as fh:
+            json.dump({"identities": {"owner": {"cookies": {"session": "ok"}}}}, fh)
+        d2 = os.path.join(d, "authed")
+        p2 = subprocess.run([sys.executable, os.path.join(HERE, "discover_http.py"),
+                             "-t", base, "-o", d2, "--identities", id_path],
+                            capture_output=True, text=True, timeout=90)
+        authed = set(open(os.path.join(d2, "endpoints.txt")).read().split()) \
+            if os.path.exists(os.path.join(d2, "endpoints.txt")) else set()
+        authed_ok = p2.returncode == 0 and "/home" in authed
+        print(f"[{'PASS' if authed_ok else 'FAIL'}] authenticated discovery: "
+              f"endpoints={len(authed)}")
+        ok = ok and authed_ok
     srv.shutdown()
     print("\nRESULT:", "ALL PASS" if ok else "FAILURES")
     return 0 if ok else 1
