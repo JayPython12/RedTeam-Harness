@@ -331,6 +331,32 @@ def test_param_idor(base_url: str, session: requests.Session,
                     inj_body[:200])
 
 
+
+def test_path_idor(base_url: str, session: requests.Session, own_id: int = 1):
+    """Vary a numeric path segment (e.g. /api/Users/26) and compare to a
+    non-existent control. Catches path-style IDOR that query-param tests miss."""
+    from urllib.parse import urlparse, urlunparse
+    from modules._differential import differential_probe
+    parsed = urlparse(base_url)
+    segs = parsed.path.split("/")
+    idx = next((i for i, x in enumerate(segs) if x.isdigit()), None)
+    if idx is None:
+        return
+    print(f"\033[1;35m[*] Path IDOR on {base_url}\033[0m")
+    for tid in range(max(1, own_id - 2), own_id + 3):
+        if tid == own_id:
+            continue
+        inj = list(segs); inj[idx] = str(tid)
+        ctl = list(segs); ctl[idx] = "99999999"
+        injected = urlunparse(parsed._replace(path="/".join(inj)))
+        control = urlunparse(parsed._replace(path="/".join(ctl)))
+        diff = differential_probe(session, injected, control,
+                                  tokens_to_strip=(str(tid),))
+        if diff:
+            body, _, delta = diff
+            finding("MEDIUM", f"Path IDOR: id={tid}", injected,
+                    f"delta={delta} vs control id=99999999", body[:200])
+
 # ─────────────────────────────────────────────────────────
 # Main runner
 # ─────────────────────────────────────────────────────────
@@ -349,12 +375,14 @@ def run(targets: List[str], auth_token: str = None, own_id: int = 1):
 
         print(f"\n\033[1;35m[*] IDOR → {target}\033[0m")
         test_param_idor(target, session, own_id=own_id)
+        test_path_idor(target, session, own_id=own_id)
         test_api_version_idor(target, session)
         test_graphql_idor(target, session)
         test_defi_idor(target, session, known_id=own_id)
 
         # Numeric enumeration on common patterns
-        for pattern in ["/api/users/{id}", "/api/account/{id}", "/user/{id}"]:
+        for pattern in ["/api/users/{id}", "/api/Users/{id}", "/api/v1/users/{id}",
+                        "/api/account/{id}", "/user/{id}", "/rest/basket/{id}"]:
             full_tmpl = urljoin(target, pattern)
             enumerate_numeric_ids(full_tmpl, range(max(1, own_id - 2), own_id + 10),
                                   session, baseline_id=own_id)

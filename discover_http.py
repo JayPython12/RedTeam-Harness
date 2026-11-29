@@ -70,9 +70,9 @@ def _add(out, value, base_host):
 
 
 def _harvest_text(out, text, base_host):
-    for m in re.finditer(r'(?:href|src|action)=["\']([^"\']+)["\']', text, re.I):
+    for m in re.finditer(r"""(?:href|src|action)=["'`]([^"'`]+)["'`]""", text, re.I):
         _add(out, m.group(1), base_host)
-    for m in re.finditer(r'["\'](/[a-zA-Z0-9_\-./?=&{}]+)["\']', text):
+    for m in re.finditer(r"""["'`](/[a-zA-Z0-9_\-./?=&{}]+)["'`]""", text):
         _add(out, m.group(1), base_host)
 
 
