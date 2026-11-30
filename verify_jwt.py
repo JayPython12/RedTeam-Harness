@@ -70,13 +70,31 @@ def run_case(name, mode, check):
     return ok
 
 
+def weak_secret():
+    import hashlib
+    import hmac
+    header = J._b64e(json.dumps({"alg": "HS256", "typ": "JWT"},
+                                separators=(",", ":")).encode())
+    payload = J._b64e(json.dumps({"sub": "alice"},
+                                 separators=(",", ":")).encode())
+    msg = f"{header}.{payload}"
+    weak = J._b64e(hmac.new(b"secret", msg.encode(), hashlib.sha256).digest())
+    strong = J._b64e(hmac.new(b"a-very-long-random-secret-32chars!!",
+                              msg.encode(), hashlib.sha256).digest())
+    return (J.weak_secret(f"{msg}.{weak}") == "secret"
+            and J.weak_secret(f"{msg}.{strong}") is None)
+
+
 def main():
+    weak_ok = weak_secret()
+    print(f"[{'PASS' if weak_ok else 'FAIL'}] weak HMAC secret detection")
     results = [
         run_case("fixed: only the exact token accepted -> 0", "fixed",
                  lambda c: len(c) == 0),
         run_case("vuln: forged tokens accepted -> CRITICAL", "vulnerable",
                  lambda c: any(s == "CRITICAL" and "JWT accepted" in t
                                for s, t, _ in c)),
+        weak_ok,
     ]
     print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")
     return 0 if all(results) else 1

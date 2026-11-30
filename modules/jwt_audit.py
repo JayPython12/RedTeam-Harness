@@ -19,6 +19,8 @@ Config (--jwt-audit jwt.json):
 }
 """
 import base64
+import hashlib
+import hmac
 import json
 import time
 from typing import List
@@ -63,6 +65,36 @@ def _split(token):
     except Exception:  # noqa: BLE001
         return None, None, ""
     return header, payload, (parts[2] if len(parts) > 2 else "")
+
+
+COMMON_SECRETS = [
+    "secret", "password", "changeme", "jwt", "jwtsecret", "supersecret",
+    "secretkey", "your-256-bit-secret", "your_jwt_secret", "test", "dev",
+    "development", "staging", "admin", "key", "token", "null", "",
+    "s3cr3t", "mysecret", "appsecret", "api_secret",
+]
+
+
+def _sign(alg, message, secret):
+    digest = {"HS256": hashlib.sha256, "HS384": hashlib.sha384,
+              "HS512": hashlib.sha512}.get(alg)
+    if digest is None:
+        return None
+    return _b64e(hmac.new(secret.encode(), message.encode(), digest).digest())
+
+
+def weak_secret(token):
+    """Return the HMAC secret if the token was signed with a common one."""
+    header, _payload, sig = _split(token)
+    alg = str((header or {}).get("alg", "")).upper()
+    if alg not in ("HS256", "HS384", "HS512") or not sig:
+        return None
+    message = token.rsplit(".", 1)[0]
+    for secret in COMMON_SECRETS:
+        expected = _sign(alg, message, secret)
+        if expected and hmac.compare_digest(expected, sig):
+            return secret
+    return None
 
 
 def _forge(header, payload, sig=""):
@@ -133,6 +165,12 @@ def run(targets: List[str], auth_token: str = None, jwt_audit: str = None):
             continue
         url = (cfg["endpoint"] if cfg["endpoint"].startswith(("http://", "https://"))
                else urljoin(base, cfg["endpoint"]))
+
+        secret = weak_secret(token)
+        if secret is not None:
+            finding("CRITICAL", "JWT weak HMAC secret", url,
+                    f"token signed with a common {header.get('alg')} secret",
+                    f"secret={secret!r}")
 
         baseline = _call(url, method, token)
         if not _ok(baseline):
