@@ -76,11 +76,17 @@ def render(f, idx):
 | Severity | **{sev}** (suggested CVSS band {SEV_CVSS.get(sev, 'n/a')}) |
 | Confidence | **{f.get('confidence', 'candidate')}** |
 | Module | `{module}` |
+| CWE | {f.get('cwe', 'n/a')} |
+| WSTG | {', '.join(f.get('wstg') or []) or 'n/a'} |
 | URL | `{f.get('url', '')}` |
 
 ## Summary
 
 {f.get('detail', '') or '(no detail recorded)'}
+
+## Remediation
+
+{f.get('remediation', 'Validate input server-side and enforce authorization on the affected object/action.')}
 
 ## Evidence
 

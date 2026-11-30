@@ -65,6 +65,7 @@ import openapi_drive as openapi_drive_mod
 import wordpress as wordpress_mod
 import findings as findings_mod
 import coverage as coverage_mod
+import noise as noise_mod
 import soft404
 
 
@@ -473,6 +474,8 @@ def generate_report(findings, output_dir, targets, scope=None):
                 f"- **Module:** `{f.get('module', '')}`",
                 f"- **Confidence:** **{f.get('confidence', 'candidate')}**",
                 f"- **URL:** `{f.get('url', '')}`",
+                f"- **CWE:** {f.get('cwe', 'n/a')}",
+                f"- **WSTG:** {', '.join(f.get('wstg') or []) or 'n/a'}",
                 f"- **Detail:** {f.get('detail', '')}",
             ]
             request = f.get("request") or {}
@@ -562,6 +565,8 @@ def main():
                          help="JSON SSRF proof config (requests, param, metadata_base)")
     mod_grp.add_argument("--upload",
                          help="JSON upload config (confirm, allow_state_change, endpoints)")
+    mod_grp.add_argument("--noise",
+                         help="noise profile JSON; suppress known false positives")
     mod_grp.add_argument("--jwt-audit",
                          help="JSON JWT audit config (endpoint, token)")
     mod_grp.add_argument("--discovery",
@@ -679,6 +684,12 @@ def main():
     all_findings, _ = filter_catchall(all_findings, targets,
                                       getattr(args, "identities", None))
     all_findings = findings_mod.finalize(all_findings)
+    if getattr(args, "noise", None):
+        prof = noise_mod.NoiseProfile(args.noise)
+        all_findings, dropped = prof.filter(all_findings)
+        if dropped:
+            print(f"\n\033[1;33m[NOISE]\033[0m suppressed {len(dropped)} "
+                  f"known false positive(s) from {args.noise}")
     cov.mark_findings(all_findings)
     cov.save()
     cov_stats = cov.summary()

@@ -17,6 +17,8 @@ parameters on the same path stay separate.
 """
 import hashlib
 import re
+
+import knowledge
 from datetime import datetime, timezone
 from urllib.parse import parse_qsl, urlparse
 
@@ -131,6 +133,7 @@ def normalize(f):
     out["path"] = _path(out)
     out["param"] = _param(out)
     out["confidence"] = _confidence(out)
+    knowledge.annotate(out)
 
     request = dict(out.get("request") or {})
     request.setdefault("method", out["method"])
