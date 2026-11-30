@@ -16,8 +16,16 @@ import modules.jwt_audit as J  # noqa: E402
 importlib.reload(J)
 
 captured = []
-J.finding = lambda sev, title, url, detail="", evidence="": \
-    captured.append((sev, title, url))
+
+
+def fake_finding(sev, title, url, detail="", evidence=""):
+    item = {"severity": sev, "title": title, "url": url,
+            "detail": detail, "evidence": evidence}
+    captured.append(item)
+    return item
+
+
+J.finding = fake_finding
 
 MODE = "fixed"
 VALID = ("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."
@@ -92,8 +100,10 @@ def main():
         run_case("fixed: only the exact token accepted -> 0", "fixed",
                  lambda c: len(c) == 0),
         run_case("vuln: forged tokens accepted -> CRITICAL", "vulnerable",
-                 lambda c: any(s == "CRITICAL" and "JWT accepted" in t
-                               for s, t, _ in c)),
+                 lambda c: any(f["severity"] == "CRITICAL"
+                               and "JWT accepted" in f["title"] for f in c)
+                 and any(f.get("artifact", {}).get("type") == "jwt"
+                         for f in c)),
         weak_ok,
     ]
     print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")

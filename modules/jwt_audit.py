@@ -44,6 +44,25 @@ def finding(severity, title, url, detail="", evidence=""):
          "url": url, "detail": detail, "evidence": (evidence or "")[:500]}
     FINDINGS.append(f)
     print(f"\033[1;31m[{severity}]\033[0m {title} :: {detail}", flush=True)
+    return f
+
+
+def annotate(f, method, url, token, label, resp):
+    """Attach the exact forged token so retest.py can replay the bypass."""
+    if f is None:
+        return None
+    f["request"] = {"method": method, "url": url, "identity": "forged-jwt"}
+    f["response"] = {"status": getattr(resp, "status_code", None),
+                     "excerpt": (getattr(resp, "text", "") or "")[:300]}
+    f["artifact"] = {"type": "jwt", "mutation": label, "token": token}
+    f["confidence"] = "confirmed"
+    return f
+
+
+def _sign_token(header, payload, secret):
+    message = _forge(header, payload, "").rsplit(".", 1)[0]
+    signature = _sign(str(header.get("alg", "")).upper(), message, secret)
+    return f"{message}.{signature}"
 
 
 def _b64d(s):
@@ -168,9 +187,19 @@ def run(targets: List[str], auth_token: str = None, jwt_audit: str = None):
 
         secret = weak_secret(token)
         if secret is not None:
-            finding("CRITICAL", "JWT weak HMAC secret", url,
-                    f"token signed with a common {header.get('alg')} secret",
-                    f"secret={secret!r}")
+            forged = _sign_token(
+                header, {**payload, "exp": int(time.time()) + 86400}, secret)
+            wr = _call(url, method, forged)
+            if _ok(wr):
+                f = finding("CRITICAL", "JWT weak HMAC secret", url,
+                            f"re-signed token accepted ({header.get('alg')})",
+                            wr.text[:300])
+                annotate(f, method, url, forged, "weak-secret", wr)
+            else:
+                finding("MEDIUM",
+                        "JWT uses a common HMAC secret (token rejected)", url,
+                        "signature matched a common secret but the endpoint "
+                        "rejected the re-signed token", "")
 
         baseline = _call(url, method, token)
         if not _ok(baseline):
@@ -188,12 +217,14 @@ def run(targets: List[str], auth_token: str = None, jwt_audit: str = None):
             if not _ok(r):
                 continue
             if _same_json(baseline, r):
-                finding("CRITICAL", f"JWT accepted after {label}", url,
-                        "server returned the baseline protected data",
-                        r.text[:300])
+                f = finding("CRITICAL", f"JWT accepted after {label}", url,
+                            "server returned the baseline protected data",
+                            r.text[:300])
+                annotate(f, method, url, forged, label, r)
             else:
-                finding("HIGH", f"JWT accepted after {label} (different body)", url,
-                        "verify manually: token was accepted", r.text[:200])
+                f = finding("HIGH", f"JWT accepted after {label} (different body)",
+                            url, "verify manually: token was accepted", r.text[:200])
+                annotate(f, method, url, forged, label, r)
 
     return FINDINGS
 

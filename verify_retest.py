@@ -28,7 +28,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         SEEN.append(("GET", self.path, self.headers.get("X-Replay")))
-        if self.path.startswith("/api/user"):
+        if self.path.startswith("/api/jwt"):
+            if self.headers.get("Authorization") == "Bearer forged.token.sig":
+                self._send(200, '{"role":"admin","email":"admin@lab.test"}')
+            else:
+                self._send(401, '{"error":"unauthorized"}')
+        elif self.path.startswith("/api/user"):
             self._send(200, '{"email":"owner@lab.test","role":"customer"}')
         elif self.path.startswith("/api/gone"):
             self._send(404, '{"error":"not found"}')
@@ -116,8 +121,33 @@ def main():
         print(f"[{'PASS' if all(checks2) else 'FAIL'}] "
               f"state-change replay when allowed: {checks2}")
 
+        jwt_finding = {
+            "id": "F-5", "module": "jwt_audit", "severity": "CRITICAL",
+            "title": "JWT accepted after alg=none",
+            "url": base + "/api/jwt", "confidence": "confirmed",
+            "request": {"method": "GET", "url": base + "/api/jwt",
+                        "identity": "forged-jwt"},
+            "response": {"excerpt": '{"role":"admin"'},
+            "artifact": {"type": "jwt", "mutation": "alg=none",
+                         "token": "forged.token.sig"},
+        }
+        SEEN.clear()
+        try:
+            payload3, confirmed3 = R.retest(
+                [jwt_finding], scope_path, ids_path, allow_state_change=False,
+                include_candidate=False, output_dir=d, max_rps=20)
+        finally:
+            S.uninstall_guard()
+        checks3 = [
+            payload3["results"][0]["status"] == "confirmed",
+            payload3["results"][0].get("artifact") == "jwt",
+            any(m == "GET" and pth.startswith("/api/jwt") for m, pth, _h in SEEN),
+            len(confirmed3) == 1,
+        ]
+        print(f"[{'PASS' if all(checks3) else 'FAIL'}] JWT artifact replay: {checks3}")
+
     srv.shutdown()
-    ok = all(checks) and all(checks2)
+    ok = all(checks) and all(checks2) and all(checks3)
     print("\nRESULT:", "ALL PASS" if ok else "FAILURES")
     return 0 if ok else 1
 

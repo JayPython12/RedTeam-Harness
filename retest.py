@@ -95,6 +95,10 @@ def retest(findings, scope_path, identities_path=None, allow_state_change=False,
             continue
 
         headers = _identity_headers(idents, role)
+        artifact = f.get("artifact") or {}
+        if artifact.get("type") == "jwt" and artifact.get("token"):
+            headers = dict(headers)
+            headers["Authorization"] = f"Bearer {artifact['token']}"
         body = request.get("body")
         try:
             kwargs = {"headers": headers, "timeout": 15, "verify": False,
@@ -125,7 +129,8 @@ def retest(findings, scope_path, identities_path=None, allow_state_change=False,
             status, note = "unverified", f"HTTP {resp.status_code}"
 
         record.update(status=status, http=resp.status_code, note=note,
-                      elapsed=round(elapsed, 3))
+                      elapsed=round(elapsed, 3),
+                      artifact=(artifact.get("type") if artifact else None))
         results.append(record)
         if status == "confirmed":
             item = dict(f)
