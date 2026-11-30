@@ -38,6 +38,9 @@ Markdown header records the engagement, in-scope, exclude and window.
 ```bash
 # 1. discover endpoints + generate authz seeds
 python3 discover_http.py -t https://api.example -o discovery/
+# optional: boot the SPA in headless Chrome and capture runtime XHR/fetch
+python3 discover_http.py -t https://app.example -o discovery/ \
+  --scope scope.yaml --runtime --runtime-pages "/dashboard,/settings"
 
 # 2. log in as owner/tester and emit identities.json (passwords from env)
 python3 auth_bootstrap.py -c auth.json -o identities.json

@@ -442,20 +442,56 @@ def main():
     ap.add_argument("-t", "--target", required=True)
     ap.add_argument("-o", "--output", required=True)
     ap.add_argument("--identities", help="identities.json; owner session used for discovery")
+    ap.add_argument("--runtime", action="store_true",
+                    help="also load the SPA in headless Chrome and capture XHR/fetch")
+    ap.add_argument("--runtime-storage",
+                    help="Playwright storage_state.json for an authenticated session")
+    ap.add_argument("--runtime-pages",
+                    help="comma-separated SPA routes to visit after the entry page")
+    ap.add_argument("--scope", help="scope YAML/JSON; enforced for HTTP and browser passes")
+    ap.add_argument("--max-rps", type=float, default=0,
+                    help="global rate cap for the static pass (0 = scope/default)")
     args = ap.parse_args()
 
     base = args.target if args.target.startswith(("http://", "https://")) else f"https://{args.target}"
     headers = {}
+    owner = None
     if args.identities:
         idents = identity.identities(args.identities)
-        headers = identity.headers(idents.get("owner"))
+        owner = idents.get("owner")
+        headers = identity.headers(owner)
+
+    sc = None
+    if args.scope:
+        import scope as scope_mod
+        sc = scope_mod.Scope.load(args.scope)
+        if not sc.permits_url(base):
+            print(f"[SCOPE] refusing out-of-scope target: {base}")
+            return 2
+        rps = args.max_rps or sc.max_rps or 0
+        scope_mod.install_guard(sc, scope_mod.RateLimiter(rps) if rps else None)
+        print(f"[SCOPE] {sc.summary()}")
+
     endpoints, gql, routes = discover(base, headers=headers)
+
+    runtime_routes = []
+    if args.runtime:
+        import runtime_harvest
+        pages = [p.strip() for p in (args.runtime_pages or "").split(",") if p.strip()]
+        runtime_routes = runtime_harvest.harvest(
+            base, scope=sc, storage_state=args.runtime_storage,
+            cookies=(owner or {}).get("cookies"), headers=headers, paths=pages)
+        routes = _dedupe_routes(routes + runtime_routes)
+        print(f"[runtime] {len(runtime_routes)} routes captured")
 
     os.makedirs(args.output, exist_ok=True)
     with open(os.path.join(args.output, "endpoints.txt"), "w") as fh:
         fh.write("\n".join(endpoints) + ("\n" if endpoints else ""))
     with open(os.path.join(args.output, "routes.json"), "w") as fh:
         json.dump({"target": base, "routes": routes}, fh, indent=2)
+    if args.runtime:
+        with open(os.path.join(args.output, "runtime_routes.json"), "w") as fh:
+            json.dump({"target": base, "routes": runtime_routes}, fh, indent=2)
 
     requests_seed = [{"method": "GET", "path": p, "expect": "authenticated"}
                      for p in endpoints if "?" not in p][:200]
@@ -472,7 +508,8 @@ def main():
             json.dump(gql, fh, indent=2)
 
     summary = {"target": base, "endpoints": len(endpoints),
-               "routes": len(routes), "graphql": gql.get("endpoint"),
+               "routes": len(routes), "runtime_routes": len(runtime_routes),
+               "graphql": gql.get("endpoint"),
                "authz_requests": len(requests_seed)}
     with open(os.path.join(args.output, "discovery.json"), "w") as fh:
         json.dump(summary, fh, indent=2)
