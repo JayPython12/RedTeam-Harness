@@ -55,7 +55,9 @@ python3 triage.py output/reports/findings_*.json -o triage/ --program acme
 
 `auth_bootstrap.py` reads passwords from env (`{"env": "OWNER_PASS"}`), writes
 `identities.json` at mode 0600, and never writes the password. `discover_http.py`
-harvests HTML/JS/OpenAPI/GraphQL/sitemap into `endpoints.txt`, `authz.json`, and
+harvests HTML, inline JS, same-origin bundles and lazy chunks (webpack/Vite
+manifests), OpenAPI, GraphQL and sitemaps into `endpoints.txt`, `routes.json`
+(method + path + transport + parameter candidates), `authz.json`, and
 `graphql_fields.json`. `triage.py` deduplicates and writes one candidate report
 per finding plus a summary; every report is stamped for manual verification.
 

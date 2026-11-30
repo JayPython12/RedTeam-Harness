@@ -17,12 +17,19 @@ HTML = (b"<html><body>"
         b"<a href='/home'>home</a>"
         b"<form action='/submit' method='post'></form>"
         b"<script src='/app.js'></script>"
+        b"<script>fetch('/api/inline',{method:'PUT'});</script>"
         b"<a href='https://external.example/x'>ext</a>"
         b"</body></html>")
-JS = (b'fetch("/api/orders"); axios.get("/api/users/1");'
-      b'const a="/static/logo.svg";'
+JS = (b'fetch("/api/orders",{method:"POST",body:JSON.stringify({itemId:1,qty:2})});'
+      b'axios.get("/api/users/1");'
+      b'axios.post("/api/users",{email:"a",name:"b"});'
+      b'xhr.open("DELETE","/api/items/1");'
+      b'const a="/static/logo.svg"; const chunk="/static/js/chunk1.js";'
       b'const b="/_next/static/chunk.js";'
       b'const c="/../etc/passwd"; const d="/_head";')
+CHUNK1 = b'fetch("/api/from-chunk"); fetch("/api/from-chunk2",{method:"PATCH"});'
+MANIFEST = b'{"files":{"main.js":"/static/js/manifest-chunk.js"}}'
+MANIFEST_JS = b'fetch("/api/from-manifest");' 
 SPEC = {"paths": {"/api/v1/items": {}, "/api/v1/items/{id}": {}}}
 
 SCHEMA = {"data": {"__schema": {
@@ -58,6 +65,12 @@ class Handler(BaseHTTPRequestHandler):
             self._send(PAGE, "text/html")
         elif p == "/app.js":
             self._send(JS, "application/javascript")
+        elif p == "/static/js/chunk1.js":
+            self._send(CHUNK1, "application/javascript")
+        elif p == "/asset-manifest.json":
+            self._send(MANIFEST, "application/json")
+        elif p == "/static/js/manifest-chunk.js":
+            self._send(MANIFEST_JS, "application/javascript")
         elif p == "/openapi.json":
             self._send(json.dumps(SPEC).encode())
         elif p == "/sitemap.xml":
@@ -96,6 +109,8 @@ def main():
         authz = json.load(open(os.path.join(d, "authz.json")))
         gql_path = os.path.join(d, "graphql_fields.json")
         gql = json.load(open(gql_path)) if os.path.exists(gql_path) else {}
+        routes = json.load(open(os.path.join(d, "routes.json")))["routes"]
+        rmap = {(r["method"], r["path"]): r for r in routes}
 
         want = {"/home", "/submit", "/proto", "/api/orders", "/api/users/1",
                 "/api/v1/items", "/api/v1/items/{id}", "/graphql", "/private",
@@ -104,16 +119,33 @@ def main():
         bad = [e for e in endpoints
                if e.startswith(("/_next", "/../")) or e in ("/_head",)
                or "external.example" in e or "sitemaps.org" in e
-               or e.endswith((".js", ".svg"))]
+               or e.endswith((".js", ".svg", ".json"))]
         authz_ok = (isinstance(authz.get("requests"), list)
                     and all("path" in r and "expect" in r
                             for r in authz["requests"]))
         gql_ok = ("user" in (gql.get("queries") or [])
                   and "deleteUser" in (gql.get("mutations") or []))
+        route_checks = [
+            ("POST", "/api/orders") in rmap
+            and {"itemId", "qty"} <= set(rmap[("POST", "/api/orders")]["params"]),
+            ("GET", "/api/users/1") in rmap,
+            ("POST", "/api/users") in rmap
+            and {"email", "name"} <= set(rmap[("POST", "/api/users")]["params"]),
+            ("DELETE", "/api/items/1") in rmap,
+            ("PATCH", "/api/from-chunk2") in rmap,
+            ("GET", "/api/from-manifest") in rmap,
+            ("PUT", "/api/inline") in rmap,
+            "/api/from-chunk" in endpoints,
+        ]
+        routes_ok = all(route_checks)
+        if not routes_ok:
+            print("   route checks:", route_checks)
+            print("   routes:", sorted(rmap))
         ok = (p.returncode == 0 and not missing and not bad
-              and authz_ok and gql_ok)
+              and authz_ok and gql_ok and routes_ok)
         print(f"[{'PASS' if ok else 'FAIL'}] discovery: missing={missing} "
-              f"junk={bad[:4]} authz={authz_ok} graphql={gql_ok}")
+              f"junk={bad[:4]} authz={authz_ok} graphql={gql_ok} "
+              f"routes={routes_ok}")
 
         # authenticated discovery
         global PROTECTED

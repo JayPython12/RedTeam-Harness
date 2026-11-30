@@ -1,11 +1,21 @@
 #!/usr/bin/env python3
 """discover_http.py - harvest endpoints and emit harness seed configs.
 
-Sources: page HTML (links, scripts, forms), JS bundles, OpenAPI/Swagger, GraphQL
-introspection, sitemap, robots.
+Sources: page HTML (links, scripts, forms, inline JS), JS bundles and lazy
+chunks, webpack/Vite manifests, OpenAPI/Swagger, GraphQL introspection,
+sitemap, robots.
+
+The JS pass records method + path + parameter candidates, not just strings,
+so the result can seed authz/idor/injection modules directly.
+
+Methodology follows the static-harvest ideas in ARTEX's api-recon skill
+(github.com/BaaRai/ARTEX, AGPL-3.0): bounded same-origin chunk crawl,
+manifest expansion, anchor-window parameter extraction. Reimplemented here
+independently; no ARTEX code is copied.
 
 Outputs (in -o DIR):
   endpoints.txt       one path per line
+  routes.json         [{method, path, transport, params, source}]
   authz.json          authenticated-only seed requests for modules/authz.py
   graphql_fields.json query/mutation fields (when introspection succeeds)
   discovery.json      summary
@@ -18,7 +28,8 @@ import json
 import os
 import re
 import sys
-from urllib.parse import urljoin, urlparse
+from collections import deque
+from urllib.parse import parse_qsl, urljoin, urlparse
 
 import requests
 
@@ -31,42 +42,98 @@ OPENAPI = ["/openapi.json", "/swagger.json", "/api-docs", "/v3/api-docs",
 GRAPHQL = ["/graphql", "/api/graphql", "/gql", "/v1/graphql"]
 INTROSPECTION = ("{__schema{queryType{name} mutationType{name} "
                  "types{name kind fields{name}}}}")
+INTROSPECTION_MIN = "{__schema{types{name kind}}}"
 
+# Common frontend manifests that list lazy chunks.
+MANIFESTS = ["/manifest.json", "/asset-manifest.json", "/manifest.webmanifest",
+             "/static/manifest.json"]
+MAX_JS_FILES = 40
+MAX_JS_BYTES = 2_000_000
+MAX_JS_TOTAL = 12_000_000
 
 JUNK_PREFIX = ("/_next/", "/_error", "/_app", "/404", "/SENTRY")
 JUNK_EXACT = {"/_next", "/_head", "/_index", "/_not-found", "/_tree",
               "/_app", "/_error", "/_document", "/_b"}
 
+VERBS = {"get", "post", "put", "patch", "delete", "head", "options"}
 
-def _add(out, value, base_host):
+# A quoted URL that is either absolute or rooted at "/".
+URL_PAT = r"""(?P<q>["'`])(?P<url>(?:https?://[^"'`\s]+|/[A-Za-z0-9_\-./?=&${}:%~+]*))(?P=q)"""
+
+CALL_RE = re.compile(
+    r"""(?P<kind>fetch|axios(?:\.(?:get|post|put|patch|delete|head))?|request|"""
+    r"""http\.(?:get|post|put|patch|delete)|xhr\.(?:get|post))"""
+    r"""\s*\(\s*""" + URL_PAT + r"""(?=(?P<rest>.{0,260}))""", re.S | re.I)
+OPEN_RE = re.compile(
+    r"""\.open\s*\(\s*["'](?P<method>GET|POST|PUT|PATCH|DELETE|HEAD)["']\s*,\s*"""
+    + URL_PAT, re.S | re.I)
+URL_KEY_RE = re.compile(
+    r"""(?:url|endpoint|uri)\s*:\s*""" + URL_PAT, re.S | re.I)
+# var = base + `/api/x`   -> remember the path for later var.get()
+ASSIGN_RE = re.compile(
+    r"""(?P<var>(?:this\.)?[A-Za-z_$][\w$]*)\s*=\s*[^;\n]{0,180}?"""
+    + URL_PAT, re.S | re.I)
+CALL_VAR_RE = re.compile(
+    r"(?:http|client|api|axios|request|service|\$http)(?:\.\w+)?\."
+    r"(?P<method>get|post|put|patch|delete|head)\s*\(\s*"
+    r"(?P<var>(?:this\.)?[\w$.]+)\s*[,)]", re.I)
+# Angular/Vue-style clients: this.http.get(this.hostServer + `/api/x`)
+CLIENT_RE = re.compile(
+    r"(?:http|client|api|axios|request|service|\$http)(?:\.\w+)?\."
+    r"(?P<method>get|post|put|patch|delete|head)"
+    r"(?:\s*<[^>]{0,80}>)?\s*\((?P<pre>[^()]{0,220}?)"
+    + URL_PAT, re.S | re.I)
+# fetch(this.base + "/api/x", {method:"POST"})
+FETCH_ANY_RE = re.compile(
+    r"""fetch\s*\((?P<pre>[^()]{0,220}?)""" + URL_PAT
+    + r"""(?=(?P<rest>.{0,220}))""", re.S | re.I)
+PARAM_RE = re.compile(
+    r"""(?:params|data|body|payload|query|variables)\s*:\s*"""
+    r"""(?:JSON\.stringify\s*\(\s*)?\{([^{}]{0,600})\}""",
+    re.S | re.I)
+FIELD_RE = re.compile(r"""([A-Za-z_$][\w$]*)\s*:""")
+PLACEHOLDER_RE = re.compile(r"""(?:\{(\w+)\}|:(\w+)|\$\{(\w+)\})""")
+JS_REF_RE = re.compile(r"""["'`]([^"'`\s]+\.js(?:\?[^"'`\s]*)?)["'`]""", re.I)
+
+
+def _clean_path(value, base_host):
     value = (value or "").strip()
     if not value or value.startswith(("mailto:", "javascript:", "data:", "#")):
-        return
+        return None
     if value.startswith("//"):
         p = urlparse("https:" + value)
         if (p.hostname or "") != base_host:
-            return
+            return None
         path = p.path or "/"
         if p.query:
             path += "?" + p.query
     elif value.startswith(("http://", "https://")):
         p = urlparse(value)
         if (p.hostname or "") != base_host:
-            return
+            return None
         path = p.path or "/"
         if p.query:
             path += "?" + p.query
     elif value.startswith("/"):
         path = value.split("#")[0]
     else:
-        return
+        return None
     if ".." in path or path in ("/", "/&", "/.") or path.startswith("//"):
-        return
+        return None
+    # A bare template such as /${id} carries no route information.
+    if re.fullmatch(r"/\$\{?\w+\}?/?", path):
+        return None
     if path in JUNK_EXACT or path.startswith(JUNK_PREFIX):
-        return
+        return None
     if path.lower().endswith(STATIC):
-        return
-    out.add(path)
+        return None
+    return path
+
+
+def _add(out, value, base_host):
+    path = _clean_path(value, base_host)
+    if path:
+        out.add(path)
 
 
 def _harvest_text(out, text, base_host):
@@ -76,6 +143,228 @@ def _harvest_text(out, text, base_host):
         _add(out, m.group(1), base_host)
 
 
+def _same_origin(url, base, base_host):
+    p = urlparse(url)
+    if (p.hostname or "") != base_host:
+        return False
+    return p.scheme in ("http", "https", "")
+
+
+def _js_refs(text, current_url, base, base_host):
+    """Resolve .js references against the chunk itself and the site root."""
+    out = set()
+    for m in JS_REF_RE.finditer(text or ""):
+        ref = m.group(1)
+        for candidate in (urljoin(current_url, ref), urljoin(base, ref)):
+            candidate = candidate.split("#")[0]
+            if _same_origin(candidate, base, base_host) and candidate.endswith(".js"):
+                out.add(candidate)
+    return out
+
+
+def _html_scripts(html, base, base_host):
+    refs = set()
+    for m in re.finditer(r'<(?:script|link)[^>]+(?:src|href)=["\']([^"\']+)["\']',
+                         html or "", re.I):
+        u = urljoin(base, m.group(1)).split("#")[0]
+        if _same_origin(u, base, base_host) and u.endswith(".js"):
+            refs.add(u)
+    return refs
+
+
+def _manifest_refs(session, base, base_host):
+    refs = set()
+    for path in MANIFESTS:
+        try:
+            r = session.get(urljoin(base, path), timeout=10, verify=False)
+            data = r.json()
+        except Exception:  # noqa: BLE001
+            continue
+        stack = [data]
+        while stack:
+            node = stack.pop()
+            if isinstance(node, dict):
+                stack.extend(node.values())
+            elif isinstance(node, list):
+                stack.extend(node)
+            elif isinstance(node, str) and node.endswith(".js"):
+                u = urljoin(base, node).split("#")[0]
+                if _same_origin(u, base, base_host):
+                    refs.add(u)
+    return refs
+
+
+def _fetch_js(session, base, base_host, seeds):
+    """Bounded BFS over same-origin JS chunks. Returns [(url, text)]."""
+    seen, out, total = set(), [], 0
+    queue = deque(sorted(seeds))
+    while queue and len(seen) < MAX_JS_FILES and total < MAX_JS_TOTAL:
+        url = queue.popleft().split("#")[0]
+        if url in seen:
+            continue
+        seen.add(url)
+        try:
+            r = session.get(url, timeout=15, verify=False)
+        except Exception:  # noqa: BLE001
+            continue
+        if r.status_code != 200 or len(r.content) > MAX_JS_BYTES:
+            continue
+        ctype = (r.headers.get("Content-Type") or "").lower()
+        if "javascript" not in ctype and not url.endswith(".js"):
+            continue
+        total += len(r.content)
+        out.append((url, r.text))
+        for ref in _js_refs(r.text, url, base, base_host):
+            if ref not in seen:
+                queue.append(ref)
+    return out
+
+
+def _near_params(text, start, end):
+    fields = set()
+    window = (text or "")[max(0, start - 250):min(len(text or ""), end + 400)]
+    for m in PARAM_RE.finditer(window):
+        for name in FIELD_RE.findall(m.group(1)):
+            if name not in {"method", "headers", "url", "mode", "credentials"}:
+                fields.add(name)
+    return fields
+
+
+def _route(method, url, text, pos, source, base_host, extra_fields=None):
+    path = _clean_path(url, base_host)
+    if not path:
+        return None
+    raw_path, _, query = path.partition("?")
+    params = {k for k, _v in parse_qsl(query, keep_blank_values=True)}
+    for m in PLACEHOLDER_RE.finditer(raw_path):
+        params.add(next(g for g in m.groups() if g))
+    params.update(_near_params(text, pos, pos + len(url)))
+    params.update(extra_fields or ())
+    transport = ("query" if query else
+                 "path" if any(g for m in PLACEHOLDER_RE.finditer(raw_path)
+                               for g in m.groups() if g) else
+                 "json" if params else "unknown")
+    return {"method": (method or "GET").upper(), "path": raw_path,
+            "transport": transport, "params": sorted(params)[:25],
+            "source": source}
+
+
+def _extract_routes(text, source, base_host):
+    routes = []
+    if not text:
+        return routes
+    for m in CALL_RE.finditer(text):
+        kind = (m.group("kind") or "").lower()
+        method = "GET"
+        if kind.startswith("axios."):
+            method = kind.split(".", 1)[1].upper()
+        elif kind.startswith("http."):
+            method = kind.split(".", 1)[1].upper()
+        elif kind.startswith("xhr."):
+            method = kind.split(".", 1)[1].upper()
+        else:
+            rest = m.group("rest") or ""
+            cut = rest.find(")")
+            if cut >= 0:
+                rest = rest[:cut]
+            mm = re.search(r"""method\s*:\s*["'](\w+)["']""", rest, re.I)
+            if mm:
+                method = mm.group(1).upper()
+        extra = ()
+        rest = m.group("rest") or ""
+        cut = rest.find(")")
+        if cut >= 0:
+            rest = rest[:cut]
+        if kind.startswith("axios.") and method in ("POST", "PUT", "PATCH"):
+            body = re.search(r"\{([^{}]{0,600})\}", rest)
+            if body:
+                extra = [f for f in FIELD_RE.findall(body.group(1))
+                         if f not in {"method", "headers", "url"}]
+        route = _route(method, m.group("url"), text, m.start(), source,
+                       base_host, extra_fields=extra)
+        if route:
+            routes.append(route)
+    for m in OPEN_RE.finditer(text):
+        route = _route(m.group("method"), m.group("url"), text, m.start(),
+                       source, base_host)
+        if route:
+            routes.append(route)
+    for m in CLIENT_RE.finditer(text):
+        route = _route(m.group("method"), m.group("url"), text,
+                       m.start(), source, base_host)
+        if route:
+            routes.append(route)
+    for m in FETCH_ANY_RE.finditer(text):
+        rest = m.group("rest") or ""
+        cut = rest.find(")")
+        if cut >= 0:
+            rest = rest[:cut]
+        mm = re.search(r"""method\s*:\s*["'](\w+)["']""", rest, re.I)
+        route = _route(mm.group(1) if mm else "GET", m.group("url"), text,
+                       m.start(), source, base_host)
+        if route:
+            routes.append(route)
+    var_paths = {}
+    for m in ASSIGN_RE.finditer(text):
+        path = _clean_path(m.group("url"), base_host)
+        if not path:
+            continue
+        var = m.group("var")
+        var_paths[var] = path
+        var_paths[var.split(".")[-1]] = path
+    for m in CALL_VAR_RE.finditer(text):
+        var = m.group("var")
+        path = var_paths.get(var) or var_paths.get(var.split(".")[-1])
+        if not path:
+            continue
+        route = _route(m.group("method"), path, text, m.start(),
+                       source, base_host)
+        if route:
+            routes.append(route)
+    for m in URL_KEY_RE.finditer(text):
+        window = text[max(0, m.start() - 220):m.end() + 260]
+        mm = re.search(r"""method\s*:\s*["'](\w+)["']""", window, re.I)
+        route = _route(mm.group(1) if mm else "GET", m.group("url"),
+                       text, m.start(), source, base_host)
+        if route:
+            routes.append(route)
+    return routes
+
+
+def _dedupe_routes(routes):
+    best = {}
+    for r in routes:
+        key = (r["method"], r["path"])
+        prev = best.get(key)
+        if prev is None:
+            best[key] = r
+        else:
+            prev["params"] = sorted(set(prev["params"]) | set(r["params"]))[:25]
+    return sorted(best.values(), key=lambda r: (r["path"], r["method"]))
+
+
+def _graphql(session, base, host, endpoints, gql):
+    for path in GRAPHQL:
+        for query in (INTROSPECTION, INTROSPECTION_MIN):
+            try:
+                r = session.post(urljoin(base, path), json={"query": query},
+                                 timeout=10, verify=False)
+                data = (r.json() or {}).get("data") or {}
+            except Exception:  # noqa: BLE001
+                continue
+            schema = data.get("__schema")
+            if not schema:
+                continue
+            gql["endpoint"] = path
+            _add(endpoints, path, host)
+            by_name = {t.get("name"): t for t in schema.get("types", [])}
+            for kind, key in (("queryType", "queries"), ("mutationType", "mutations")):
+                tname = (schema.get(kind) or {}).get("name")
+                fields = by_name.get(tname, {}).get("fields") or []
+                gql[key] = [f.get("name") for f in fields]
+            return
+
+
 def discover(base, headers=None):
     parsed = urlparse(base)
     host = parsed.hostname or ""
@@ -83,24 +372,30 @@ def discover(base, headers=None):
     session.headers.update({"User-Agent": "Mozilla/5.0 (Pentest; RedTeam/1.0)"})
     if headers:
         session.headers.update(headers)
-    endpoints = set()
+    endpoints, routes = set(), []
     graphql_fields = {"queries": [], "mutations": [], "endpoint": None}
 
     try:
         r = session.get(base, timeout=15, verify=False)
         base = r.url
         host = urlparse(base).hostname or host
-        _harvest_text(endpoints, r.text, host)
-        scripts = re.findall(r'<script[^>]+src=["\']([^"\']+)["\']', r.text, re.I)
+        html = r.text
+        _harvest_text(endpoints, html, host)
+        seeds = _html_scripts(html, base, host) | _manifest_refs(session, base, host)
     except Exception:  # noqa: BLE001
-        scripts = []
+        html, seeds = "", set()
 
-    for src in scripts[:12]:
-        try:
-            js = session.get(urljoin(base, src), timeout=15, verify=False).text
-        except Exception:  # noqa: BLE001
-            continue
-        _harvest_text(endpoints, js, host)
+    # Inline scripts often hold the router table or fetch calls.
+    inline = "\n".join(m.group(1) for m in
+                       re.finditer(r"<script[^>]*>(.*?)</script>", html or "",
+                                   re.S | re.I))
+    if inline:
+        _harvest_text(endpoints, inline, host)
+        routes.extend(_extract_routes(inline, "inline", host))
+
+    for js_url, js_text in _fetch_js(session, base, host, seeds):
+        _harvest_text(endpoints, js_text, host)
+        routes.extend(_extract_routes(js_text, "js", host))
 
     for path in OPENAPI:
         try:
@@ -113,8 +408,14 @@ def discover(base, headers=None):
             spec = r.json()
         except Exception:  # noqa: BLE001
             continue
-        for p in (spec.get("paths") or {}):
+        for p, ops in (spec.get("paths") or {}).items():
             _add(endpoints, p, host)
+            if isinstance(ops, dict):
+                for verb in ops:
+                    if str(verb).lower() in VERBS:
+                        routes.append({"method": str(verb).upper(), "path": p,
+                                       "transport": "unknown", "params": [],
+                                       "source": "openapi"})
 
     for path in ("/sitemap.xml", "/robots.txt"):
         try:
@@ -128,26 +429,12 @@ def discover(base, headers=None):
             for m in re.finditer(r'(/[a-zA-Z0-9_\-./]+)', r.text or ""):
                 _add(endpoints, m.group(1), host)
 
-    for path in GRAPHQL:
-        try:
-            r = session.post(urljoin(base, path), json={"query": INTROSPECTION},
-                             timeout=10, verify=False)
-            data = (r.json() or {}).get("data") or {}
-        except Exception:  # noqa: BLE001
-            continue
-        schema = data.get("__schema")
-        if not schema:
-            continue
-        graphql_fields["endpoint"] = path
-        _add(endpoints, path, host)
-        by_name = {t.get("name"): t for t in schema.get("types", [])}
-        for kind, key in (("queryType", "queries"), ("mutationType", "mutations")):
-            tname = (schema.get(kind) or {}).get("name")
-            fields = by_name.get(tname, {}).get("fields") or []
-            graphql_fields[key] = [f.get("name") for f in fields]
-        break
+    _graphql(session, base, host, endpoints, graphql_fields)
 
-    return sorted(endpoints), graphql_fields
+    routes = _dedupe_routes(routes)
+    for r in routes:
+        _add(endpoints, r["path"], host)
+    return sorted(endpoints), graphql_fields, routes
 
 
 def main():
@@ -162,11 +449,13 @@ def main():
     if args.identities:
         idents = identity.identities(args.identities)
         headers = identity.headers(idents.get("owner"))
-    endpoints, gql = discover(base, headers=headers)
+    endpoints, gql, routes = discover(base, headers=headers)
 
     os.makedirs(args.output, exist_ok=True)
     with open(os.path.join(args.output, "endpoints.txt"), "w") as fh:
         fh.write("\n".join(endpoints) + ("\n" if endpoints else ""))
+    with open(os.path.join(args.output, "routes.json"), "w") as fh:
+        json.dump({"target": base, "routes": routes}, fh, indent=2)
 
     requests_seed = [{"method": "GET", "path": p, "expect": "authenticated"}
                      for p in endpoints if "?" not in p][:200]
@@ -183,12 +472,12 @@ def main():
             json.dump(gql, fh, indent=2)
 
     summary = {"target": base, "endpoints": len(endpoints),
-               "graphql": gql.get("endpoint"),
+               "routes": len(routes), "graphql": gql.get("endpoint"),
                "authz_requests": len(requests_seed)}
     with open(os.path.join(args.output, "discovery.json"), "w") as fh:
         json.dump(summary, fh, indent=2)
-    print(f"[ok] {len(endpoints)} endpoints, authz seeds {len(requests_seed)}, "
-          f"graphql={gql.get('endpoint')}")
+    print(f"[ok] {len(endpoints)} endpoints, {len(routes)} routes, "
+          f"authz seeds {len(requests_seed)}, graphql={gql.get('endpoint')}")
     return 0
 
 
