@@ -103,10 +103,30 @@ def _plugins(body):
     return out[:25]
 
 
+CORE_NS = {"wp", "oembed", "wp-site-health", "wp-block-editor", "wp-abilities"}
+
+
+def _rest_slugs(session, base):
+    """Plugin slugs implied by REST namespaces, e.g. wp-statistics/v2."""
+    data = _json(_get(session, urljoin(base, "/wp-json/")))
+    if not isinstance(data, dict):
+        return []
+    out = []
+    for ns in list(data.get("namespaces") or []) + list((data.get("routes") or {}).keys()):
+        slug = str(ns).strip("/").split("/")[0].lower()
+        if slug and slug not in CORE_NS and re.match(r"^[a-z0-9][a-z0-9._-]+$", slug):
+            if slug not in out:
+                out.append(slug)
+    return out
+
+
 def enumerate_plugins(session, base):
     home = _get(session, base)
     body = (home.text if home is not None else "") or ""
     slugs = _plugins(body)
+    for slug in _rest_slugs(session, base):
+        if slug not in slugs:
+            slugs.append(slug)
     # Pull plugin references from a few same-origin scripts too.
     for src in re.findall(r'<script[^>]+src=["\']([^"\']+\.js[^"\']*)["\']', body, re.I)[:6]:
         if src.startswith(("http://", "https://")) and urlparse(src).netloc != urlparse(base).netloc:
