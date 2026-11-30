@@ -143,36 +143,38 @@ def _harvest_text(out, text, base_host):
         _add(out, m.group(1), base_host)
 
 
-def _same_origin(url, base, base_host):
+def _same_origin(url, base, base_host, scope=None):
     p = urlparse(url)
-    if (p.hostname or "") != base_host:
+    if p.scheme not in ("http", "https", ""):
         return False
-    return p.scheme in ("http", "https", "")
+    if scope is not None:
+        return scope.permits_url(url)
+    return (p.hostname or "") == base_host
 
 
-def _js_refs(text, current_url, base, base_host):
+def _js_refs(text, current_url, base, base_host, scope=None):
     """Resolve .js references against the chunk itself and the site root."""
     out = set()
     for m in JS_REF_RE.finditer(text or ""):
         ref = m.group(1)
         for candidate in (urljoin(current_url, ref), urljoin(base, ref)):
             candidate = candidate.split("#")[0]
-            if _same_origin(candidate, base, base_host) and candidate.endswith(".js"):
+            if _same_origin(candidate, base, base_host, scope) and candidate.endswith(".js"):
                 out.add(candidate)
     return out
 
 
-def _html_scripts(html, base, base_host):
+def _html_scripts(html, base, base_host, scope=None):
     refs = set()
     for m in re.finditer(r'<(?:script|link)[^>]+(?:src|href)=["\']([^"\']+)["\']',
                          html or "", re.I):
         u = urljoin(base, m.group(1)).split("#")[0]
-        if _same_origin(u, base, base_host) and u.endswith(".js"):
+        if _same_origin(u, base, base_host, scope) and u.endswith(".js"):
             refs.add(u)
     return refs
 
 
-def _manifest_refs(session, base, base_host):
+def _manifest_refs(session, base, base_host, scope=None):
     refs = set()
     for path in MANIFESTS:
         try:
@@ -189,12 +191,12 @@ def _manifest_refs(session, base, base_host):
                 stack.extend(node)
             elif isinstance(node, str) and node.endswith(".js"):
                 u = urljoin(base, node).split("#")[0]
-                if _same_origin(u, base, base_host):
+                if _same_origin(u, base, base_host, scope):
                     refs.add(u)
     return refs
 
 
-def _fetch_js(session, base, base_host, seeds):
+def _fetch_js(session, base, base_host, seeds, scope=None):
     """Bounded BFS over same-origin JS chunks. Returns [(url, text)]."""
     seen, out, total = set(), [], 0
     queue = deque(sorted(seeds))
@@ -214,7 +216,7 @@ def _fetch_js(session, base, base_host, seeds):
             continue
         total += len(r.content)
         out.append((url, r.text))
-        for ref in _js_refs(r.text, url, base, base_host):
+        for ref in _js_refs(r.text, url, base, base_host, scope):
             if ref not in seen:
                 queue.append(ref)
     return out
@@ -365,7 +367,7 @@ def _graphql(session, base, host, endpoints, gql):
             return
 
 
-def discover(base, headers=None):
+def discover(base, headers=None, scope=None):
     parsed = urlparse(base)
     host = parsed.hostname or ""
     session = requests.Session()
@@ -381,7 +383,8 @@ def discover(base, headers=None):
         host = urlparse(base).hostname or host
         html = r.text
         _harvest_text(endpoints, html, host)
-        seeds = _html_scripts(html, base, host) | _manifest_refs(session, base, host)
+        seeds = _html_scripts(html, base, host, scope) | _manifest_refs(
+            session, base, host, scope)
     except Exception:  # noqa: BLE001
         html, seeds = "", set()
 
@@ -393,7 +396,7 @@ def discover(base, headers=None):
         _harvest_text(endpoints, inline, host)
         routes.extend(_extract_routes(inline, "inline", host))
 
-    for js_url, js_text in _fetch_js(session, base, host, seeds):
+    for js_url, js_text in _fetch_js(session, base, host, seeds, scope):
         _harvest_text(endpoints, js_text, host)
         routes.extend(_extract_routes(js_text, "js", host))
 
@@ -472,7 +475,7 @@ def main():
         scope_mod.install_guard(sc, scope_mod.RateLimiter(rps) if rps else None)
         print(f"[SCOPE] {sc.summary()}")
 
-    endpoints, gql, routes = discover(base, headers=headers)
+    endpoints, gql, routes = discover(base, headers=headers, scope=sc)
 
     runtime_routes = []
     if args.runtime:

@@ -490,8 +490,17 @@ def run(targets: List[str], auth_token: str = None, oob_domain: str = None,
     }
     """
     if not upload:
-        print("[SKIP] fileupload: no --upload config (uploads are state-changing)",
-              flush=True)
+        # Still perform the reachability probe so dead targets are reported
+        # correctly; no upload is sent without a config.
+        session = requests.Session()
+        session.headers.update({"User-Agent": "Mozilla/5.0 (Pentest; RedTeam/1.0)"})
+        for base_url in targets:
+            ok, reason = probe_reachable(session, base_url)
+            if not ok:
+                unreachable_report(__name__, base_url, reason)
+            else:
+                print("[SKIP] fileupload: no --upload config "
+                      "(uploads are state-changing)", flush=True)
         return []
     try:
         import json
