@@ -66,7 +66,34 @@ python3 triage.py retest/findings_confirmed.json -o triage/ --program acme
 ```
 
 `auth_bootstrap.py` reads passwords from env (`{"env": "OWNER_PASS"}`), writes
-`identities.json` at mode 0600, and never writes the password. `discover_http.py`
+`identities.json` at mode 0600, and never writes the password. For SPA or
+OTP-gated logins, drive a real browser instead:
+
+```bash
+python3 auth_browser.py -c auth-browser.json -o identities.json --scope scope.yaml
+```
+
+### State-changing tests (explicit opt-in)
+
+```bash
+# write-path authz: allow_state_change + owner object id in the path
+python3 harness.py -t https://app.example --scope scope.yaml \
+  --identities identities.json --authz authz-write.json --modules authz
+
+# upload -> execution proof (gated by confirm + allow_state_change)
+python3 harness.py -t https://app.example --scope scope.yaml \
+  --identities identities.json --upload upload.json --modules fileupload
+```
+
+### Source-assisted review
+
+```bash
+python3 src_audit.py ./wp-content/plugins/acme -o src_findings.json
+```
+
+Flags PHP command/eval/unserialize/LFI sinks, WordPress `$wpdb` concatenation,
+JS HTML sinks, Python pickle/shell, and embedded secrets with file:line
+evidence for manual review. `discover_http.py`
 harvests HTML, inline JS, same-origin bundles and lazy chunks (webpack/Vite
 manifests), OpenAPI, GraphQL and sitemaps into `endpoints.txt`, `routes.json`
 (method + path + transport + parameter candidates), `authz.json`, and

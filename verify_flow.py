@@ -19,7 +19,7 @@ F.finding = lambda sev, title, url, detail="", evidence="": \
     captured.append((sev, title, url))
 
 MODE = "fixed"
-STATE = {"paid": False, "posts": 0}
+STATE = {"paid": set(), "posts": 0}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -50,17 +50,19 @@ class Handler(BaseHTTPRequestHandler):
             body = {}
         path = self.path.split("?")[0]
 
+        parts = [p for p in path.split("/") if p]
+        cart_id = parts[1] if len(parts) > 1 else ""
         if path == "/cart":
-            self._send(200, {"id": "c1"})
+            self._send(200, {"id": f"c{STATE['posts']}"})
         elif path.endswith("/pay"):
             amount = body.get("amount", 0)
             if MODE == "fixed" and not (isinstance(amount, (int, float)) and amount > 0):
                 self._send(400, {"error": "invalid amount"})
             else:
-                STATE["paid"] = True
+                STATE["paid"].add(cart_id)
                 self._send(200, {"status": "paid"})
         elif path.endswith("/fulfill"):
-            if MODE == "fixed" and not STATE["paid"]:
+            if MODE == "fixed" and cart_id not in STATE["paid"]:
                 self._send(403, {"error": "payment required"})
             else:
                 self._send(200, {"status": "fulfilled"})
@@ -93,7 +95,7 @@ GATED = {"allow_state_change": False, "flows": [{
 def run_case(name, mode, cfg, check, want_posts=None):
     global MODE
     MODE = mode
-    STATE["paid"] = False
+    STATE["paid"] = set()
     STATE["posts"] = 0
     captured.clear()
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:

@@ -79,9 +79,9 @@ def _ok(status):
     return status is not None and 200 <= status < 300
 
 
-def _run_flow(base, flow, session, mutate=None, replay=False):
+def _run_flow(base, flow, session, mutate=None, replay=False, skip=None):
     variables = {}
-    skipped = set(flow.get("skip") or [])
+    skipped = set(flow.get("skip") or []) if skip is None else set(skip)
     mutate = mutate or {}
     passes = []
     text = ""
@@ -144,12 +144,15 @@ def run(targets: List[str], auth_token: str = None, flow: str = None):
             name = spec.get("name", "flow")
             expect = spec.get("expect", "reject_final")
 
-            variants = [("baseline", None)]
+            variants = [("baseline", None, None)]
+            if spec.get("skip"):
+                variants.append(("skip", None, set(spec["skip"])))
             for m in spec.get("mutations", []):
                 variants.append((m.get("label", "mutation"),
-                                 {m["step"]: {m["field"]: m["value"]}}))
+                                 {m["step"]: {m["field"]: m["value"]}}, None))
 
-            for label, mutate in variants:
+            baseline_ok = False
+            for label, mutate, skip in variants:
                 session = requests.Session()
                 session.headers.update(
                     {"User-Agent": "Mozilla/5.0 (Pentest; RedTeam/1.0)"})
@@ -158,16 +161,24 @@ def run(targets: List[str], auth_token: str = None, flow: str = None):
 
                 replay = spec.get("replay", False) and label == "baseline"
                 passes, text = _run_flow(base, spec, session, mutate=mutate,
-                                         replay=replay)
+                                         replay=replay, skip=skip)
                 if not passes or passes[-1] is None:
                     print(f"[skip] flow_engine: {name}/{label}: {text}", flush=True)
                     continue
                 last = passes[-1]
 
-                # A baseline run is a control when mutations are the tests.
-                if label == "baseline" and spec.get("mutations"):
-                    print(f"[*] flow_engine: {name}: baseline "
-                          f"{last.status_code} (control)", flush=True)
+                if label == "baseline":
+                    baseline_ok = _ok(last.status_code)
+                    if spec.get("mutations") or spec.get("skip"):
+                        print(f"[*] flow_engine: {name}: baseline "
+                              f"{last.status_code} "
+                              f"({'control ok' if baseline_ok else 'control failed'})",
+                              flush=True)
+                        continue
+                    if expect == "reject_final" and baseline_ok:
+                        finding("CRITICAL", f"Business-logic bypass: {name} (baseline)",
+                                base, f"unexpected success: {last.status_code}",
+                                text[:400])
                     continue
 
                 if replay and expect == "single_success":
@@ -176,6 +187,12 @@ def run(targets: List[str], auth_token: str = None, flow: str = None):
                         finding("CRITICAL", f"Replay accepted: {name}", base,
                                 f"flow succeeded {len(successes)} times", text[:400])
                     continue
+
+                if spec.get("mutations") or spec.get("skip"):
+                    if not baseline_ok:
+                        print(f"[skip] flow_engine: {name}/{label}: "
+                              f"baseline did not succeed; no control", flush=True)
+                        continue
 
                 if expect == "reject_final" and _ok(last.status_code):
                     if mutate:

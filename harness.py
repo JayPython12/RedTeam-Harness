@@ -295,6 +295,7 @@ def run_module(name, mod, targets, args, all_findings):
             "graphql": getattr(args, "graphql", None),
             "flow": getattr(args, "flow", None),
             "ssrf": getattr(args, "ssrf", None),
+            "upload": getattr(args, "upload", None),
             "jwt_audit": getattr(args, "jwt_audit", None),
             "discovery": getattr(args, "discovery", None),
             "oauth": getattr(args, "oauth", None),
@@ -559,6 +560,8 @@ def main():
                          help="JSON stateful flow config (steps, skip, mutations)")
     mod_grp.add_argument("--ssrf",
                          help="JSON SSRF proof config (requests, param, metadata_base)")
+    mod_grp.add_argument("--upload",
+                         help="JSON upload config (confirm, allow_state_change, endpoints)")
     mod_grp.add_argument("--jwt-audit",
                          help="JSON JWT audit config (endpoint, token)")
     mod_grp.add_argument("--discovery",

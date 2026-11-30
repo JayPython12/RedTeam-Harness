@@ -35,9 +35,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             status, body = 200, {"ok": True}
         elif path == "/api/orders/1":
-            if MODE == "fixed":
+            if MODE in ("fixed", "write_fixed"):
                 status = 200 if auth == "Bearer alice" else 403
-            elif MODE == "vulnerable":
+            elif MODE in ("vulnerable", "write_vuln"):
                 status = 200 if auth else 401
             elif MODE == "noauth":
                 status = 200
@@ -65,6 +65,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data)
 
     do_GET = do_HEAD = _r
+    do_PATCH = do_PUT = _r
 
     def do_POST(self):
         POSTS["n"] += 1
@@ -84,6 +85,11 @@ FULL_SPEC = {"allow_state_change": False, "requests": [
 
 POST_SPEC = {"allow_state_change": False, "requests": [
     {"method": "POST", "path": "/api/orders/1", "expect": "owner_only"},
+]}
+
+WRITE_SPEC = {"allow_state_change": True, "requests": [
+    {"method": "PATCH", "path": "/api/orders/1",
+     "body": {"secret": "x"}, "expect": "owner_only"},
 ]}
 
 
@@ -131,6 +137,12 @@ def main():
                                           for s, t, _ in c)),
         run_case("state-change gate: POST skipped, zero POSTs", "fixed",
                  POST_SPEC, lambda c: len(c) == 0, want_posts=0),
+        run_case("write-path fixed: tester PATCH 403 -> 0", "write_fixed",
+                 WRITE_SPEC, lambda c: len(c) == 0),
+        run_case("write-path BOLA: tester PATCH owner object -> CRITICAL",
+                 "write_vuln", WRITE_SPEC,
+                 lambda c: any(s == "CRITICAL" and "write" in t.lower()
+                               for s, t, _ in c)),
     ]
     print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")
     return 0 if all(results) else 1

@@ -175,8 +175,13 @@ def run(targets: List[str], auth_token: str = None, identities: str = None,
             _, t_resp = _call(base, spec, tester)
             if _ok(t_resp):
                 if _is_json(base_resp) and _json_eq(base_resp, t_resp):
-                    title = ("Cross-account access (BOLA)" if expect == "owner_only"
-                             else "Privilege escalation (BFLA)")
+                    read = method in ("GET", "HEAD", "OPTIONS")
+                    if expect == "owner_only":
+                        title = ("Cross-account access (BOLA)" if read
+                                 else "Cross-account write (BOLA-write)")
+                    else:
+                        title = ("Privilege escalation (BFLA)" if read
+                                 else "Privilege escalation write (BFLA-write)")
                     finding("CRITICAL", f"{title}: {label}", url,
                             f"tester identity received 2xx with baseline-equivalent JSON",
                             t_resp.text)
