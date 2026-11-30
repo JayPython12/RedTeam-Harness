@@ -62,6 +62,7 @@ import discovery as discovery_mod
 import oauth_flow as oauth_flow_mod
 import coverage_fuzz as coverage_fuzz_mod
 import openapi_drive as openapi_drive_mod
+import wordpress as wordpress_mod
 import soft404
 
 
@@ -114,6 +115,7 @@ MODULES = {
     "oauth_flow":   ("OAuth redirect_uri/state/PKCE downgrade checks", oauth_flow_mod),
     "coverage_fuzz":("Coverage-guided mutation fuzzing (signature corpus)", coverage_fuzz_mod),
     "openapi_drive":("Schema-driven OpenAPI authz (path/query/body from spec)", openapi_drive_mod),
+    "wordpress":    ("WordPress core/plugin surface: versions, REST, xmlrpc, files", wordpress_mod),
 }
 
 
@@ -615,9 +617,12 @@ def main():
         if not sc.in_window():
             print(f"[SCOPE] outside engagement window: {sc.window}")
             sys.exit(2)
-        limiter = scope_mod.RateLimiter(args.max_rps) if args.max_rps else None
+        rps = args.max_rps or sc.max_rps or 0
+        limiter = scope_mod.RateLimiter(rps) if rps else None
         scope_mod.install_guard(sc, limiter)
         print(f"[SCOPE] {sc.summary()}")
+        if sc.max_rps and not args.max_rps:
+            print(f"[RATE] scope cap {sc.max_rps:g} rps (from {args.scope})")
     elif args.max_rps:
         scope_mod.install_guard(None, scope_mod.RateLimiter(args.max_rps))
         print(f"[RATE] global cap {args.max_rps} rps")

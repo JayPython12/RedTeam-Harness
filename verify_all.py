@@ -38,6 +38,7 @@ SUITES = [
     ("verify_desync.py", 120),
     ("verify_creds_timing.py", 150),
     ("verify_agent_binding.py", 150),
+    ("verify_wordpress.py", 120),
     ("verify_harness_e2e.py", 150),
     ("verify_reachability.py", 300),
 ]
