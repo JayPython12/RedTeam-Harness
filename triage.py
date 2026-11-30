@@ -53,8 +53,9 @@ def dedupe(findings):
     seen = set()
     out = []
     for f in findings:
-        key = (str(f.get("title", "")), str(f.get("url", "")),
-               str(f.get("module", "")))
+        key = (str(f.get("fingerprint") or "") or
+               (str(f.get("title", "")), str(f.get("url", "")),
+                str(f.get("module", ""))))
         if key in seen:
             continue
         seen.add(key)
@@ -71,7 +72,9 @@ def render(f, idx):
 
 | Field | Value |
 |---|---|
+| ID | `{f.get('id', '')}` (fingerprint `{f.get('fingerprint', '')}`) |
 | Severity | **{sev}** (suggested CVSS band {SEV_CVSS.get(sev, 'n/a')}) |
+| Confidence | **{f.get('confidence', 'candidate')}** |
 | Module | `{module}` |
 | URL | `{f.get('url', '')}` |
 

@@ -56,6 +56,17 @@ def finding(severity, title, url, detail="", evidence=""):
     print(f"\033[1;31m[{severity}]\033[0m {title} :: {detail}", flush=True)
 
 
+def annotate(method, url, identity, resp, confidence="confirmed"):
+    """Attach the replay artifact to the most recent finding."""
+    if not FINDINGS:
+        return
+    f = FINDINGS[-1]
+    f["request"] = {"method": method, "url": url, "identity": identity}
+    f["response"] = {"status": getattr(resp, "status_code", None),
+                     "excerpt": (getattr(resp, "text", "") or "")[:300]}
+    f["confidence"] = confidence
+
+
 def _load(path):
     with open(path) as fh:
         return json.load(fh)
@@ -169,11 +180,13 @@ def run(targets: List[str], auth_token: str = None, identities: str = None,
                     finding("CRITICAL", f"{title}: {label}", url,
                             f"tester identity received 2xx with baseline-equivalent JSON",
                             t_resp.text)
+                    annotate(method, url, "tester", t_resp)
                 else:
                     finding("MEDIUM",
                             f"Cross-identity 2xx without body match: {label}", url,
                             "verify manually; response differed from the baseline",
                             t_resp.text)
+                    annotate(method, url, "tester", t_resp, "candidate")
 
             # anonymous bypass
             _, a_resp = _call(base, spec, None)
@@ -181,6 +194,7 @@ def run(targets: List[str], auth_token: str = None, identities: str = None,
                 finding("CRITICAL", f"Unauthenticated access: {label}", url,
                         "anonymous request returned baseline-equivalent JSON",
                         a_resp.text)
+                annotate(method, url, "anonymous", a_resp)
 
     return FINDINGS
 

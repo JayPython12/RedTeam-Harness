@@ -53,7 +53,7 @@ class ScopeViolation(Exception):
 
 
 BLOCKED = []          # list[(method, url)] of blocked attempts
-_STATE = {"scope": None, "limiter": None, "headers": None}
+_STATE = {"scope": None, "limiter": None, "headers": None, "coverage": None}
 _PATCHED = False
 
 
@@ -250,6 +250,9 @@ def _guarded_request(self, method, url, *args, **kwargs):
         BLOCKED.append((method, url))
         allowed, reason = scope.explain(url)
         raise ScopeViolation(f"out of scope: {_host(url)} ({url}) — {reason}")
+    coverage = _STATE.get("coverage")
+    if coverage is not None:
+        coverage.record(method, url)
     limiter = _STATE["limiter"]
     if limiter is not None:
         limiter.wait()
@@ -261,7 +264,7 @@ def _guarded_request(self, method, url, *args, **kwargs):
     return self._original_request(method, url, *args, **kwargs)
 
 
-def install_guard(scope, limiter=None, headers=None):
+def install_guard(scope, limiter=None, headers=None, coverage=None):
     """Install (or reconfigure) the global guard. Idempotent."""
     global _PATCHED
     _STATE["scope"] = scope
@@ -269,6 +272,7 @@ def install_guard(scope, limiter=None, headers=None):
     if headers is None and scope is not None:
         headers = scope.headers
     _STATE["headers"] = dict(headers or {})
+    _STATE["coverage"] = coverage
     if _PATCHED or requests is None:
         return
     requests.Session._original_request = requests.Session.request
@@ -284,6 +288,7 @@ def uninstall_guard():
     _STATE["scope"] = None
     _STATE["limiter"] = None
     _STATE["headers"] = None
+    _STATE["coverage"] = None
 
 
 def permits_host(host):

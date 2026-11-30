@@ -63,6 +63,8 @@ import oauth_flow as oauth_flow_mod
 import coverage_fuzz as coverage_fuzz_mod
 import openapi_drive as openapi_drive_mod
 import wordpress as wordpress_mod
+import findings as findings_mod
+import coverage as coverage_mod
 import soft404
 
 
@@ -466,10 +468,21 @@ def generate_report(findings, output_dir, targets, scope=None):
             lines += [
                 f"### {i}. {f.get('title', 'Unknown')}",
                 f"",
+                f"- **ID:** `{f.get('id', '')}` (fingerprint `{f.get('fingerprint', '')}`)",
                 f"- **Module:** `{f.get('module', '')}`",
+                f"- **Confidence:** **{f.get('confidence', 'candidate')}**",
                 f"- **URL:** `{f.get('url', '')}`",
                 f"- **Detail:** {f.get('detail', '')}",
             ]
+            request = f.get("request") or {}
+            if request.get("url"):
+                ident = request.get("identity")
+                lines.append(
+                    f"- **Request:** `{request.get('method', 'GET')} "
+                    f"{request.get('url')}`" + (f" as `{ident}`" if ident else ""))
+            response = f.get("response") or {}
+            if response.get("status") is not None:
+                lines.append(f"- **Response:** HTTP {response.get('status')}")
             if f.get("evidence"):
                 lines += [
                     f"",
@@ -602,8 +615,9 @@ def main():
     if args.endpoints_list:
         print(f"[*] Seeded endpoints: {len(args.endpoints_list)}")
 
-    # ── Engagement scope + rate limit ────────────────────────────
+    # ── Engagement scope + rate limit + coverage ledger ─────────
     sc = None
+    limiter = None
     if args.scope:
         try:
             sc = scope_mod.Scope.load(args.scope)
@@ -619,13 +633,17 @@ def main():
             sys.exit(2)
         rps = args.max_rps or sc.max_rps or 0
         limiter = scope_mod.RateLimiter(rps) if rps else None
-        scope_mod.install_guard(sc, limiter)
         print(f"[SCOPE] {sc.summary()}")
         if sc.max_rps and not args.max_rps:
             print(f"[RATE] scope cap {sc.max_rps:g} rps (from {args.scope})")
     elif args.max_rps:
-        scope_mod.install_guard(None, scope_mod.RateLimiter(args.max_rps))
+        limiter = scope_mod.RateLimiter(args.max_rps)
         print(f"[RATE] global cap {args.max_rps} rps")
+
+    cov = coverage_mod.Coverage(
+        path=str(Path(args.output) / "coverage.json"),
+        engagement=getattr(sc, "engagement", "") if sc else "")
+    scope_mod.install_guard(sc, limiter, coverage=cov)
 
     # Determine which modules to run
     if args.full:
@@ -657,6 +675,12 @@ def main():
 
     all_findings, _ = filter_catchall(all_findings, targets,
                                       getattr(args, "identities", None))
+    all_findings = findings_mod.finalize(all_findings)
+    cov.mark_findings(all_findings)
+    cov.save()
+    cov_stats = cov.summary()
+    print(f"\n\033[1;32m[COVERAGE]\033[0m {cov_stats['paths']} paths "
+          f"({cov_stats['vulnerable']} vulnerable) -> {cov.path}")
 
     elapsed = time.time() - start
 

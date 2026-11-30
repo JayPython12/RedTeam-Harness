@@ -31,7 +31,14 @@ python3 harness.py \
 ```
 
 Reports land in `output/reports/` as `findings_*.json` and `report_*.md`; the
-Markdown header records the engagement, in-scope, exclude and window.
+Markdown header records the engagement, in-scope, exclude and window. Every
+finding carries a stable ID, fingerprint, confidence and replayable request.
+`output/coverage.json` records which paths were tested; compare it with
+`discovery/routes.json` to see uncovered routes:
+
+```bash
+python3 coverage.py --coverage output/coverage.json --routes discovery/routes.json
+```
 
 ## Bounty workflow (phase 1)
 
@@ -52,8 +59,10 @@ python3 harness.py -t https://api.example --scope scope.yaml \
   --modules authz,graphql_authz,flow_engine,race_engine,cors,creds \
   --max-rps 10 -o output/
 
-# 4. dedupe + candidate reports
-python3 triage.py output/reports/findings_*.json -o triage/ --program acme
+# 4. replay confirmed findings, then dedupe + candidate reports
+python3 retest.py output/reports/findings_*.json --scope scope.yaml \
+  --identities identities.json -o retest/
+python3 triage.py retest/findings_confirmed.json -o triage/ --program acme
 ```
 
 `auth_bootstrap.py` reads passwords from env (`{"env": "OWNER_PASS"}`), writes
