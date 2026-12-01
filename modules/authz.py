@@ -29,6 +29,8 @@ import json
 from typing import List
 
 import requests
+
+import signing
 from requests.packages.urllib3.exceptions import InsecureRequestWarning
 
 import identity
@@ -92,6 +94,24 @@ def _call(base, spec, ident):
     params = identity.query(spec.get("query"), ident)
     if params:
         kwargs["params"] = params
+    if ident and ident.get("signer"):
+        try:
+            signed = signing.sign_request(ident, {
+                "method": method, "url": url,
+                "headers": dict(kwargs.get("headers") or {}),
+                "json": kwargs.get("json"), "data": kwargs.get("data"),
+                "params": kwargs.get("params") or {},
+            })
+        except Exception as e:  # noqa: BLE001
+            print(f"[ERROR] authz signer: {type(e).__name__}: {e}", flush=True)
+            return url, None
+        kwargs["headers"] = signed.get("headers") or {}
+        if "json" in signed:
+            kwargs["json"] = signed["json"]
+        if "data" in signed:
+            kwargs["data"] = signed["data"]
+        if signed.get("params"):
+            kwargs["params"] = signed["params"]
     try:
         return url, _session(ident).request(method, url, **kwargs)
     except Exception:  # noqa: BLE001

@@ -85,6 +85,29 @@ python3 harness.py -t https://app.example --scope scope.yaml \
   --identities identities.json --upload upload.json --modules fileupload
 ```
 
+### Request signing (protocol-agnostic)
+
+Identities may carry a `signer` block. Authz (and later flow/race modules) call
+one helper before sending, so signing is not tied to a vendor:
+
+```json
+{"signer": {"type": "hmac", "secret": {"env": "API_SECRET"},
+            "header": "X-Signature"}}
+```
+
+```json
+{"signer": {"type": "eip712", "private_key": {"env": "OWNER_PK"},
+            "domain": {"name": "App", "version": "1", "chainId": 1},
+            "types": {"Agent": [{"name": "signer", "type": "address"}]},
+            "primary_type": "Agent",
+            "message": {"signer": "{address}", "nonce": "{nonce}"},
+            "attach": {"body": {"signature": "{signature}"}}}}
+```
+
+Built-ins: `hmac` and `eip712`. Custom: `"type": "module:function"` with
+`fn(config, identity, request) -> request`. Secrets use `{"env": "NAME"}` and
+are never written to output.
+
 ### Source-assisted review
 
 ```bash
