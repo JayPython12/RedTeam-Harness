@@ -137,6 +137,17 @@ runs authz, JWT, SQLi, shadow API and LLM scenarios, and scores TP/FP/TN/FN.
 A regression is a missed vulnerable case or any fixed-mode/false-positive hit.
 See `eval/README.md`.
 
+### OOB callbacks (blind SSRF / blind injection)
+
+```bash
+python3 harness.py -t https://target.example --scope scope.yaml \
+  --oob-auto --oob-server oast.pro --modules ssrf
+```
+
+Starts `interactsh-client`, injects a unique URL, and reports **CRITICAL** only
+when an actual callback arrives carrying the token. Without `--oob-auto`,
+`--oob <domain>` keeps the old “probe sent” behaviour.
+
 ### LLM / RAG checks
 
 ```bash

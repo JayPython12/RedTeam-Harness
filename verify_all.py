@@ -30,6 +30,7 @@ SUITES = [
     ("verify_idor.py", 120),
     ("verify_injection.py", 120),
     ("verify_ssrf.py", 120),
+    ("verify_oob.py", 150),
     ("verify_auth.py", 120),
     ("verify_cors.py", 120),
     ("verify_framework.py", 120),

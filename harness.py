@@ -70,6 +70,7 @@ import coverage as coverage_mod
 import noise as noise_mod
 import redact
 import profiles as profiles_mod
+import oob as oob_mod
 import soft404
 
 
@@ -279,6 +280,7 @@ def run_module(name, mod, targets, args, all_findings):
             "jwt_token":    args.jwt,
             "wordlist_path": args.wordlist,
             "oob_domain":   args.oob,
+            "oob":          getattr(args, "oob_handle", None),
             "own_id":       args.own_id,
             "deep":         args.deep,
             "known_email":  getattr(args, "email", None),
@@ -639,6 +641,16 @@ def main():
     if args.endpoints_list:
         print(f"[*] Seeded endpoints: {len(args.endpoints_list)}")
 
+    # ── Optional OOB listener ───────────────────────────────────
+    if args.oob_auto:
+        try:
+            args.oob_handle = oob_mod.OOB(server=args.oob_server)
+            args.oob = args.oob_handle.start()
+            print(f"[OOB] interactsh payload: {args.oob}")
+        except Exception as e:  # noqa: BLE001
+            print(f"[OOB] unavailable: {type(e).__name__}: {e}")
+            args.oob_handle = None
+
     # ── Engagement scope + rate limit + coverage ledger ─────────
     sc = None
     limiter = None
@@ -746,6 +758,9 @@ def main():
         report_findings = (all_findings if args.no_redact
                            else redact.redact_all(all_findings))
         generate_report(report_findings, args.output, targets, scope=sc)
+
+    if getattr(args, "oob_handle", None):
+        args.oob_handle.stop()
 
 
 if __name__ == "__main__":
