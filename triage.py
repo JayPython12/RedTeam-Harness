@@ -65,6 +65,18 @@ def dedupe(findings):
     return out
 
 
+def select(findings, confirmed_only=False, require_retest=False):
+    """Apply reportability gates to already-deduped findings."""
+    out = findings
+    if confirmed_only:
+        out = [f for f in out
+               if str(f.get("confidence", "candidate")) == "confirmed"]
+    if require_retest:
+        out = [f for f in out
+               if str((f.get("retest") or {}).get("status")) == "confirmed"]
+    return out
+
+
 def render(f, idx):
     f = redact_finding(f)
     sev = str(f.get("severity", "INFO")).upper()
@@ -123,9 +135,15 @@ def main():
     ap.add_argument("findings")
     ap.add_argument("-o", "--output", required=True)
     ap.add_argument("--program", default="")
+    ap.add_argument("--confirmed-only", action="store_true",
+                    help="drop candidate findings (e.g. raw scanner output)")
+    ap.add_argument("--require-retest", action="store_true",
+                    help="only include findings with retest.status=confirmed")
     args = ap.parse_args()
 
     findings = dedupe(load(args.findings))
+    raw_count = len(findings)
+    findings = select(findings, args.confirmed_only, args.require_retest)
     os.makedirs(args.output, exist_ok=True)
 
     counts = Counter(str(f.get("severity", "INFO")).upper() for f in findings)
@@ -150,8 +168,9 @@ def main():
     with open(os.path.join(args.output, "SUMMARY.md"), "w") as fh:
         fh.write("\n".join(lines) + "\n")
 
+    skipped = raw_count - len(findings)
     print(f"[ok] {len(findings)} unique findings -> {args.output} "
-          f"({sum(counts.values())} raw)")
+          f"({sum(counts.values())} raw, {skipped} gated)")
     return 0
 
 

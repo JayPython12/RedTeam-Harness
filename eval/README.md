@@ -16,4 +16,4 @@ python3 eval/eval_run.py --json eval/results.json
 Metrics: TP / FP / TN / FN, precision and recall. Non-zero exit means a missed
 vulnerable case or any fixed-mode/false-positive hit.
 
-Current baseline: `TP=5 FP=0 TN=8 FN=0`, precision 1.0, recall 1.0.
+Current baseline: `TP=5 FP=0 TN=9 FN=0`, precision 1.0, recall 1.0.

@@ -34,6 +34,8 @@ import modules.ai_app as ai_mod  # noqa: E402
 import modules.credential_exposure as creds_mod  # noqa: E402
 import findings as findings_mod  # noqa: E402
 import noise as noise_mod  # noqa: E402
+import ingest as ingest_mod  # noqa: E402
+import triage as triage_mod  # noqa: E402
 
 SECRET = eval_app.SECRET
 SCENARIOS = [
@@ -193,6 +195,18 @@ def run_fp_cases():
                         for f in shadow_mod.FINDINGS)
             results.append({"scenario": "shadow-public", "mode": "public",
                             "expect": False, "found": found})
+
+            # Raw scanner output must stay candidate-only.
+            jl = os.path.join(d, "nuclei.jsonl")
+            with open(jl, "w") as fh:
+                fh.write(json.dumps({
+                    "template-id": "eval-scanner",
+                    "info": {"name": "Scanner only", "severity": "high"},
+                    "host": base, "matched-at": base + "/scanner"}) + "\n")
+            ingested = ingest_mod.load(jl)
+            reportable = triage_mod.select(ingested, confirmed_only=True)
+            results.append({"scenario": "scanner-gate", "mode": "public",
+                            "expect": False, "found": bool(reportable)})
     finally:
         srv.shutdown()
     return results

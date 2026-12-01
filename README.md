@@ -62,7 +62,8 @@ python3 harness.py -t https://api.example --scope scope.yaml \
 # 4. replay confirmed findings, then dedupe + candidate reports
 python3 retest.py output/reports/findings_*.json --scope scope.yaml \
   --identities identities.json -o retest/
-python3 triage.py retest/findings_confirmed.json -o triage/ --program acme
+python3 triage.py retest/findings_confirmed.json -o triage/ --program acme \
+  --confirmed-only --require-retest
 ```
 
 `auth_bootstrap.py` reads passwords from env (`{"env": "OWNER_PASS"}`), writes
