@@ -62,10 +62,12 @@ import discovery as discovery_mod
 import oauth_flow as oauth_flow_mod
 import coverage_fuzz as coverage_fuzz_mod
 import openapi_drive as openapi_drive_mod
+import shadow_api as shadow_mod
 import wordpress as wordpress_mod
 import findings as findings_mod
 import coverage as coverage_mod
 import noise as noise_mod
+import redact
 import soft404
 
 
@@ -118,6 +120,7 @@ MODULES = {
     "oauth_flow":   ("OAuth redirect_uri/state/PKCE downgrade checks", oauth_flow_mod),
     "coverage_fuzz":("Coverage-guided mutation fuzzing (signature corpus)", coverage_fuzz_mod),
     "openapi_drive":("Schema-driven OpenAPI authz (path/query/body from spec)", openapi_drive_mod),
+    "shadow_api":   ("Shadow/zombie API inventory: spec diff + legacy auth regression", shadow_mod),
     "wordpress":    ("WordPress core/plugin surface: versions, REST, xmlrpc, files", wordpress_mod),
 }
 
@@ -297,6 +300,7 @@ def run_module(name, mod, targets, args, all_findings):
             "flow": getattr(args, "flow", None),
             "ssrf": getattr(args, "ssrf", None),
             "upload": getattr(args, "upload", None),
+            "shadow": getattr(args, "shadow", None),
             "jwt_audit": getattr(args, "jwt_audit", None),
             "discovery": getattr(args, "discovery", None),
             "oauth": getattr(args, "oauth", None),
@@ -565,6 +569,8 @@ def main():
                          help="JSON SSRF proof config (requests, param, metadata_base)")
     mod_grp.add_argument("--upload",
                          help="JSON upload config (confirm, allow_state_change, endpoints)")
+    mod_grp.add_argument("--shadow",
+                         help="JSON shadow-API config (confirm, specs, routes, versions)")
     mod_grp.add_argument("--noise",
                          help="noise profile JSON; suppress known false positives")
     mod_grp.add_argument("--jwt-audit",
@@ -607,6 +613,8 @@ def main():
     safety_grp.add_argument("--max-rps", type=float, default=0,
                             help="Global request rate cap in requests/sec "
                                  "(0 = unlimited)")
+    safety_grp.add_argument("--no-redact", action="store_true",
+                            help="do not mask tokens/cookies in report evidence")
 
     args = parser.parse_args()
 
@@ -721,7 +729,9 @@ def main():
               f"{len(scope_mod.BLOCKED)} out-of-scope request(s)")
 
     if all_findings:
-        generate_report(all_findings, args.output, targets, scope=sc)
+        report_findings = (all_findings if args.no_redact
+                           else redact.redact_all(all_findings))
+        generate_report(report_findings, args.output, targets, scope=sc)
 
 
 if __name__ == "__main__":

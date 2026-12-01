@@ -108,6 +108,20 @@ Built-ins: `hmac` and `eip712`. Custom: `"type": "module:function"` with
 `fn(config, identity, request) -> request`. Secrets use `{"env": "NAME"}` and
 are never written to output.
 
+### Shadow API inventory
+
+```bash
+python3 harness.py -t https://api.example --scope scope.yaml \
+  --shadow shadow.json --modules shadow_api
+```
+
+Diffs live routes against every reachable OpenAPI spec and probes legacy
+version segments for auth regressions (GET only). Reports undocumented routes
+and old-version endpoints that still execute.
+
+Reports are redacted by default (`Authorization`, cookies, JWTs, cloud keys,
+private keys); use `--no-redact` only for private local artifacts.
+
 ### Source-assisted review
 
 ```bash

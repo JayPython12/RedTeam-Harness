@@ -15,6 +15,8 @@ import os
 import sys
 from collections import Counter
 
+from redact import redact_finding
+
 SEV_ORDER = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]
 SEV_CVSS = {"CRITICAL": "9.0-10.0", "HIGH": "7.0-8.9", "MEDIUM": "4.0-6.9",
             "LOW": "0.1-3.9", "INFO": "0.0"}
@@ -64,6 +66,7 @@ def dedupe(findings):
 
 
 def render(f, idx):
+    f = redact_finding(f)
     sev = str(f.get("severity", "INFO")).upper()
     module = f.get("module", "")
     return f"""# {idx}. {f.get('title', 'Untitled')}
