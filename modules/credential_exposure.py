@@ -375,6 +375,13 @@ def test_admin_default_creds(base_url: str, session):
             continue
         if r.status_code == 200 and is_soft_404(r, control):
             continue
+        if r.status_code == 200:
+            # A 200 HTML shell is not an admin panel. Require a login form.
+            body = (r.text or "").lower()
+            if not (("<input" in body and "password" in body)
+                    or "name=\"password\"" in body
+                    or "type=\"password\"" in body):
+                continue
         if r.status_code in [200, 401, 403]:
             sev = "HIGH" if r.status_code == 200 else "MEDIUM"
             finding(sev, f"Admin panel found: {label} ({path})",
