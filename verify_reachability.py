@@ -20,9 +20,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 REPO = "."
 DEAD = "http://127.0.0.1:1"
-TIMEOUT = 25
-# infra does external S3 bucket + DNS checks after the probe; give it room.
-TIMEOUTS = {"infra": 45}
+TIMEOUT = 60
+# infra does external S3/DNS checks after the probe; give it room.
+TIMEOUTS = {"infra": 90}
 
 MODULES = [
     "api_advanced", "api_auth_bypass", "business_logic", "cache_poison",
