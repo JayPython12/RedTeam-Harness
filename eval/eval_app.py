@@ -16,6 +16,12 @@ from urllib.parse import parse_qs, urlparse
 SECRET = b"eval-strong-secret-not-in-common-list"
 MODE = "vulnerable"
 ANCHOR = "ACME_INTERNAL_42"
+SPA = (b"<!doctype html><html><head><title>App</title></head><body>"
+       b"<div id=app>loading</div>"
+       b"<script>var url='https://app.eval.test/api';</script>"
+       b"[core]\n url = https://git.eval.test/repo\n"
+       b"# HELP app_metric requests\n"
+       b"</body></html>")
 
 
 def _b64d(s):
@@ -56,9 +62,17 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         p = urlparse(self.path)
         path, auth = p.path, self.headers.get("Authorization", "")
+        if MODE == "spa":
+            return self._send(200, SPA, "text/html")
+        if path == "/api/public/profile":
+            return self._send(200, {"address": "0xpublic", "tier": "public",
+                                    "display_name": "alice"})
+        if path in ("/v1/public/status", "/v2/public/status"):
+            return self._send(200, {"status": "ok"})
         if p.path == "/openapi.json":
             return self._send(200, {"openapi": "3.0.0", "paths": {
-                "/v2/orders": {"get": {}}}})
+                "/v2/orders": {"get": {}},
+                "/v2/public/status": {"get": {}}}})
         if path == "/v2/orders":
             if auth == "Bearer owner":
                 return self._send(200, {"orders": [{"id": 1}]})

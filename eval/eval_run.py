@@ -31,6 +31,9 @@ import modules.jwt_audit as jwt_mod  # noqa: E402
 import modules.injection as injection_mod  # noqa: E402
 import modules.shadow_api as shadow_mod  # noqa: E402
 import modules.ai_app as ai_mod  # noqa: E402
+import modules.credential_exposure as creds_mod  # noqa: E402
+import findings as findings_mod  # noqa: E402
+import noise as noise_mod  # noqa: E402
 
 SECRET = eval_app.SECRET
 SCENARIOS = [
@@ -128,11 +131,78 @@ def run_mode(mode, skip_injection=False):
     return observed
 
 
+def run_fp_cases():
+    """Known non-findings: catch-all SPA, public data, same-behavior versions."""
+    results = []
+
+    srv = eval_app.serve("spa")
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        if hasattr(creds_mod, "FINDINGS"):
+            creds_mod.FINDINGS.clear()
+        creds_mod.run([base], quick=True, budget_seconds=20)
+        fp_pattern = (r"Backup file accessible|Env file accessible|Source map|"
+                      r"Prometheus metrics|pprof|Git config exposed")
+        found = any(re.search(fp_pattern, str(f.get("title", "")), re.I)
+                    for f in creds_mod.FINDINGS)
+        results.append({"scenario": "spa-soft404", "mode": "spa",
+                        "expect": False, "found": found})
+    finally:
+        srv.shutdown()
+
+    srv = eval_app.serve("public")
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            id_path = os.path.join(d, "ids.json")
+            json.dump({"identities": {
+                "owner": {"headers": {}},
+                "tester": {"headers": {}}}}, open(id_path, "w"))
+            cfg = {"allow_state_change": False, "requests": [
+                {"method": "GET", "path": "/api/public/profile",
+                 "expect": "owner_only"}]}
+            ap = os.path.join(d, "authz.json"); json.dump(cfg, open(ap, "w"))
+            if hasattr(authz_mod, "FINDINGS"):
+                authz_mod.FINDINGS.clear()
+            authz_mod.run([base], identities=id_path, authz=ap)
+            final = findings_mod.finalize(list(authz_mod.FINDINGS))
+            prof = noise_mod.NoiseProfile()
+            for f in final:
+                prof.suppress(f.get("fingerprint", ""), "public by design",
+                              f.get("title", ""))
+            kept, _dropped = prof.filter(final)
+            found = any("Cross-account access" in str(f.get("title", ""))
+                        for f in kept)
+            results.append({"scenario": "authz-public", "mode": "public",
+                            "expect": False, "found": found})
+
+            routes = {"routes": [{"method": "GET",
+                                  "path": "/v2/public/status"}]}
+            rp = os.path.join(d, "routes.json"); json.dump(routes, open(rp, "w"))
+            cfg = {"confirm": True, "specs": ["/openapi.json"], "routes": rp,
+                   "versions": ["v1", "v2"]}
+            sp = os.path.join(d, "shadow.json"); json.dump(cfg, open(sp, "w"))
+            if hasattr(shadow_mod, "FINDINGS"):
+                shadow_mod.FINDINGS.clear()
+            if hasattr(shadow_mod, "_SEEN"):
+                shadow_mod._SEEN.clear()
+            shadow_mod.run([base], shadow=sp, identities=id_path)
+            found = any("Legacy auth regression" in str(f.get("title", ""))
+                        for f in shadow_mod.FINDINGS)
+            results.append({"scenario": "shadow-public", "mode": "public",
+                            "expect": False, "found": found})
+    finally:
+        srv.shutdown()
+    return results
+
+
 def metrics(results):
-    tp = sum(1 for r in results if r["mode"] == "vulnerable" and r["found"])
-    fn = sum(1 for r in results if r["mode"] == "vulnerable" and not r["found"])
-    fp = sum(1 for r in results if r["mode"] == "fixed" and r["found"])
-    tn = sum(1 for r in results if r["mode"] == "fixed" and not r["found"])
+    tp = sum(1 for r in results if r.get("expect") and r["found"])
+    fn = sum(1 for r in results if r.get("expect") and not r["found"])
+    fp = sum(1 for r in results if not r.get("expect") and r["found"])
+    tn = sum(1 for r in results if not r.get("expect") and not r["found"])
     precision = tp / (tp + fp) if tp + fp else 0.0
     recall = tp / (tp + fn) if tp + fn else 0.0
     return {"tp": tp, "fp": fp, "tn": tn, "fn": fn,
@@ -153,8 +223,11 @@ def main():
         for name, pattern in scenarios:
             found = any(re.search(pattern, str(f.get("title", "")), re.I)
                         for f in observed.get(name, []))
-            results.append({"scenario": name, "mode": mode, "found": found})
+            results.append({"scenario": name, "mode": mode,
+                            "expect": mode == "vulnerable",
+                            "found": found})
 
+    results.extend(run_fp_cases())
     print(f"\n{'scenario':18} {'mode':12} result")
     for r in results:
         print(f"{r['scenario']:18} {r['mode']:12} "

@@ -114,9 +114,10 @@ are never written to output.
 python3 eval/eval_run.py --json eval/results.json
 ```
 
-Starts a local vulnerable app and a fixed app, runs authz, JWT, SQLi, shadow
-API and LLM scenarios against both, and scores TP/FP/TN/FN. A regression is a
-missed vulnerable case or any fixed-mode hit.
+Starts a local app in vulnerable, fixed, SPA-catch-all and public-data modes,
+runs authz, JWT, SQLi, shadow API and LLM scenarios, and scores TP/FP/TN/FN.
+A regression is a missed vulnerable case or any fixed-mode/false-positive hit.
+See `eval/README.md`.
 
 ### LLM / RAG checks
 
