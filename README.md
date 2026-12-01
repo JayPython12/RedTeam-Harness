@@ -105,7 +105,8 @@ one helper before sending, so signing is not tied to a vendor:
             "attach": {"body": {"signature": "{signature}"}}}}
 ```
 
-Built-ins: `hmac` and `eip712`. Custom: `"type": "module:function"` with
+Built-ins: `hmac` and `eip712` (the latter needs the optional
+`eth-account` package). Custom: `"type": "module:function"` with
 `fn(config, identity, request) -> request`. Secrets use `{"env": "NAME"}` and
 are never written to output.
 
