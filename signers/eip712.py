@@ -2,13 +2,16 @@
 import secrets
 import time
 
-from eth_account import Account
-from eth_account.messages import encode_typed_data
-
 import signing
 
 
 def sign(cfg, ident, request):
+    try:
+        from eth_account import Account
+        from eth_account.messages import encode_typed_data
+    except Exception as e:  # noqa: BLE001
+        raise RuntimeError(
+            "eip712 signer requires the optional 'eth-account' package") from e
     private_key = str(cfg.get("private_key") or "")
     if not private_key:
         raise ValueError("eip712 signer requires private_key")

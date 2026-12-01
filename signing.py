@@ -134,7 +134,13 @@ def sign_request(identity, request):
 
 # Built-ins are imported last to avoid a cycle at module import time.
 import signers.hmac as _hmac_signer      # noqa: E402
-import signers.eip712 as _eip712_signer  # noqa: E402
 
 register("hmac", _hmac_signer.sign)
-register("eip712", _eip712_signer.sign)
+try:
+    import signers.eip712 as _eip712_signer  # noqa: E402
+    register("eip712", _eip712_signer.sign)
+except Exception:  # optional dependency absent
+    def _eip712_missing(cfg, ident, request):
+        raise RuntimeError("eip712 signer requires the optional "
+                           "'eth-account' package")
+    register("eip712", _eip712_missing)

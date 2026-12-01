@@ -47,6 +47,8 @@ SUITES = [
     ("verify_ai_app.py", 150),
     ("verify_shadow_api.py", 150),
     ("verify_redact.py", 120),
+    ("verify_authz_signer.py", 300),
+    ("verify_cli_modules.py", 300),
     ("verify_signing.py", 120),
     ("verify_knowledge.py", 120),
     ("verify_noise.py", 120),

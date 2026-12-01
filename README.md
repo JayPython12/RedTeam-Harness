@@ -109,6 +109,13 @@ Built-ins: `hmac` and `eip712`. Custom: `"type": "module:function"` with
 `fn(config, identity, request) -> request`. Secrets use `{"env": "NAME"}` and
 are never written to output.
 
+### One-command test
+
+```bash
+scripts/test_all.sh
+# = verify_all.py + eval/eval_run.py
+```
+
 ### Eval harness (precision / recall)
 
 ```bash
