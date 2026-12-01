@@ -32,6 +32,7 @@ SUITES = [
     ("verify_ssrf.py", 120),
     ("verify_oob.py", 150),
     ("verify_oob_ext.py", 150),
+    ("verify_blind_xss.py", 150),
     ("verify_auth.py", 120),
     ("verify_cors.py", 120),
     ("verify_framework.py", 120),

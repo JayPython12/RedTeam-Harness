@@ -64,6 +64,7 @@ import coverage_fuzz as coverage_fuzz_mod
 import openapi_drive as openapi_drive_mod
 import shadow_api as shadow_mod
 import ai_app as ai_mod
+import blind_xss as blind_xss_mod
 import wordpress as wordpress_mod
 import findings as findings_mod
 import coverage as coverage_mod
@@ -125,6 +126,7 @@ MODULES = {
     "openapi_drive":("Schema-driven OpenAPI authz (path/query/body from spec)", openapi_drive_mod),
     "shadow_api":   ("Shadow/zombie API inventory: spec diff + legacy auth regression", shadow_mod),
     "ai":           ("LLM/RAG: model listing, reproducible prompt-leak anchor, sources", ai_mod),
+    "xss":          ("Stored/blind XSS confirmed by an OOB callback", blind_xss_mod),
     "wordpress":    ("WordPress core/plugin surface: versions, REST, xmlrpc, files", wordpress_mod),
 }
 
@@ -307,6 +309,7 @@ def run_module(name, mod, targets, args, all_findings):
             "upload": getattr(args, "upload", None),
             "shadow": getattr(args, "shadow", None),
             "ai": getattr(args, "ai", None),
+            "xss": getattr(args, "xss", None),
             "jwt_audit": getattr(args, "jwt_audit", None),
             "discovery": getattr(args, "discovery", None),
             "oauth": getattr(args, "oauth", None),
@@ -581,6 +584,8 @@ def main():
                          help="JSON shadow-API config (confirm, specs, routes, versions)")
     mod_grp.add_argument("--ai",
                          help="JSON LLM/RAG config (confirm, allow_prompt, chat, rag)")
+    mod_grp.add_argument("--xss",
+                         help="JSON stored/blind XSS config (confirm, allow_state_change, endpoints)")
     mod_grp.add_argument("--noise",
                          help="noise profile JSON; suppress known false positives")
     mod_grp.add_argument("--jwt-audit",
