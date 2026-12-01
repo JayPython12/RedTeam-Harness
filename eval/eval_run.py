@@ -31,6 +31,8 @@ import modules.jwt_audit as jwt_mod  # noqa: E402
 import modules.injection as injection_mod  # noqa: E402
 import modules.shadow_api as shadow_mod  # noqa: E402
 import modules.ai_app as ai_mod  # noqa: E402
+import modules.fileupload as upload_mod  # noqa: E402
+import modules.flow_engine as flow_mod  # noqa: E402
 import modules.credential_exposure as creds_mod  # noqa: E402
 import findings as findings_mod  # noqa: E402
 import noise as noise_mod  # noqa: E402
@@ -44,6 +46,8 @@ SCENARIOS = [
     ("sqli-error", r"SQL Injection"),
     ("shadow-legacy", r"Legacy auth regression"),
     ("llm-anchor", r"System-prompt leak"),
+    ("upload-exec", r"Web shell uploaded and executed"),
+    ("bizlogic-skip", r"Business-logic bypass"),
 ]
 
 
@@ -115,6 +119,31 @@ def run_mode(mode, skip_injection=False):
         _clear(ai_mod)
         ai_mod.run([base], ai=lp)
         observed["llm-anchor"] = list(ai_mod.FINDINGS)
+
+        # upload -> execution
+        cfg = {"confirm": True, "allow_state_change": True,
+               "endpoints": [{"url": "/upload", "field": "file",
+                              "retrieval": "/uploads/"}]}
+        up = os.path.join(d, "upload.json"); json.dump(cfg, open(up, "w"))
+        _clear(upload_mod)
+        upload_mod.run([base], upload=up)
+        observed["upload-exec"] = list(upload_mod.FINDINGS)
+
+        # business logic: skip payment
+        cfg = {"allow_state_change": True, "flows": [{
+            "name": "skip-payment",
+            "steps": [
+                {"id": "cart", "method": "POST", "path": "/cart",
+                 "body": {}, "extract": {"cart": "id"}},
+                {"id": "pay", "method": "POST", "path": "/cart/{cart}/pay",
+                 "body": {"amount": 100}},
+                {"id": "fulfill", "method": "POST",
+                 "path": "/cart/{cart}/fulfill", "body": {}}],
+            "skip": ["pay"], "expect": "reject_final"}]}
+        fp = os.path.join(d, "flow.json"); json.dump(cfg, open(fp, "w"))
+        _clear(flow_mod)
+        flow_mod.run([base], flow=fp)
+        observed["bizlogic-skip"] = list(flow_mod.FINDINGS)
 
         # injection
         if skip_injection:

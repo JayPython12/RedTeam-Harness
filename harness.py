@@ -69,6 +69,7 @@ import findings as findings_mod
 import coverage as coverage_mod
 import noise as noise_mod
 import redact
+import profiles as profiles_mod
 import soft404
 
 
@@ -537,6 +538,8 @@ def main():
     mod_grp = parser.add_argument_group("Modules")
     mod_grp.add_argument("--modules", default="all",
                          help="Comma-separated modules: recon,auth,ssrf,idor,cors,defi (default: all)")
+    mod_grp.add_argument("--profile", choices=["all", "stable"], default="all",
+                         help="stable = modules with a dedicated suite and lab track record")
     mod_grp.add_argument("--full", action="store_true",
                          help="Run all modules including deep scans")
     mod_grp.add_argument("--defi", action="store_true",
@@ -681,6 +684,12 @@ def main():
 
     if args.defi and "defi" not in selected:
         selected.append("defi")
+
+    selected = profiles_mod.select(args.profile, selected,
+                                   explicit=args.modules != "all" and not args.full)
+    if not selected:
+        print("[!] profile selected no modules")
+        sys.exit(1)
 
     print(f"\033[1;32m[*] Targets:\033[0m {', '.join(targets)}")
     print(f"\033[1;32m[*] Modules:\033[0m {', '.join(selected)}")

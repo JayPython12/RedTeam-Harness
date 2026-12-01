@@ -5,6 +5,7 @@ import sys
 
 SUITES = [
     ("verify_scope.py", 120),
+    ("verify_profiles.py", 60),
     ("verify_identity.py", 120),
     ("verify_auth_bootstrap.py", 120),
     ("verify_auth_browser.py", 180),

@@ -110,6 +110,15 @@ Built-ins: `hmac` and `eip712` (the latter needs the optional
 `fn(config, identity, request) -> request`. Secrets use `{"env": "NAME"}` and
 are never written to output.
 
+### Curated default set
+
+```bash
+python3 harness.py ... --profile stable
+```
+
+Runs only modules with a dedicated suite and lab track record; see
+`docs/module-maturity.md`.
+
 ### One-command test
 
 ```bash

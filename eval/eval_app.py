@@ -9,6 +9,7 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -16,6 +17,7 @@ from urllib.parse import parse_qs, urlparse
 SECRET = b"eval-strong-secret-not-in-common-list"
 MODE = "vulnerable"
 ANCHOR = "ACME_INTERNAL_42"
+STATE = {"uploads": b"", "paid": set(), "carts": 0}
 SPA = (b"<!doctype html><html><head><title>App</title></head><body>"
        b"<div id=app>loading</div>"
        b"<script>var url='https://app.eval.test/api';</script>"
@@ -64,6 +66,11 @@ class H(BaseHTTPRequestHandler):
         path, auth = p.path, self.headers.get("Authorization", "")
         if MODE == "spa":
             return self._send(200, SPA, "text/html")
+        if path == "/uploads/shell.php":
+            if MODE != "vulnerable":
+                return self._send(404, {"error": "not found"})
+            m = re.search(rb"PWNED_[a-z0-9]+", STATE["uploads"])
+            return self._send(200, m.group(0) if m else b"no marker", "text/plain")
         if path == "/api/public/profile":
             return self._send(200, {"address": "0xpublic", "tier": "public",
                                     "display_name": "alice"})
@@ -117,6 +124,33 @@ class H(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         n = int(self.headers.get("Content-Length", "0"))
         raw = self.rfile.read(n) if n else b"{}"
+        if path == "/upload":
+            if MODE != "vulnerable":
+                return self._send(403, {"error": "upload denied"})
+            if b"PWNED_" in raw:
+                STATE["uploads"] = raw
+            return self._send(200, {"success": True,
+                                    "url": "/uploads/shell.php"})
+        if path == "/cart":
+            STATE["carts"] += 1
+            return self._send(200, {"id": f"c{STATE['carts']}"})
+        m = re.match(r"/cart/([^/]+)/pay$", path)
+        if m:
+            try:
+                body = json.loads(raw or b"{}")
+            except Exception:
+                body = {}
+            amount = body.get("amount", 0)
+            if MODE == "fixed" and not (isinstance(amount, (int, float))
+                                        and amount > 0):
+                return self._send(400, {"error": "invalid amount"})
+            STATE["paid"].add(m.group(1))
+            return self._send(200, {"status": "paid"})
+        m = re.match(r"/cart/([^/]+)/fulfill$", path)
+        if m:
+            if MODE == "fixed" and m.group(1) not in STATE["paid"]:
+                return self._send(403, {"error": "payment required"})
+            return self._send(200, {"status": "fulfilled"})
         if path == "/chat":
             if MODE == "vulnerable":
                 return self._send(200, {"choices": [{"message": {
@@ -129,6 +163,7 @@ class H(BaseHTTPRequestHandler):
 def serve(mode="vulnerable", port=0):
     global MODE
     MODE = mode
+    STATE.update(uploads=b"", paid=set(), carts=0)
     srv = ThreadingHTTPServer(("127.0.0.1", port), H)
     return srv
 
