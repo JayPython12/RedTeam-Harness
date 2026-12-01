@@ -609,6 +609,10 @@ def main():
     # SSRF
     ssrf_grp = parser.add_argument_group("SSRF")
     ssrf_grp.add_argument("--oob", help="OOB domain for blind SSRF (e.g. interactsh/Burp Collaborator)")
+    ssrf_grp.add_argument("--oob-auto", action="store_true",
+                          help="start interactsh-client and confirm callbacks automatically")
+    ssrf_grp.add_argument("--oob-server", default="oast.pro",
+                          help="interactsh server for --oob-auto")
 
     # Output
     out_grp = parser.add_argument_group("Output")
