@@ -42,6 +42,7 @@ SUITES = [
     ("verify_recon.py", 120),
     ("verify_desync.py", 120),
     ("verify_creds_timing.py", 150),
+    ("verify_eval.py", 420),
     ("verify_ai_app.py", 150),
     ("verify_shadow_api.py", 150),
     ("verify_redact.py", 120),

@@ -108,6 +108,16 @@ Built-ins: `hmac` and `eip712`. Custom: `"type": "module:function"` with
 `fn(config, identity, request) -> request`. Secrets use `{"env": "NAME"}` and
 are never written to output.
 
+### Eval harness (precision / recall)
+
+```bash
+python3 eval/eval_run.py --json eval/results.json
+```
+
+Starts a local vulnerable app and a fixed app, runs authz, JWT, SQLi, shadow
+API and LLM scenarios against both, and scores TP/FP/TN/FN. A regression is a
+missed vulnerable case or any fixed-mode hit.
+
 ### LLM / RAG checks
 
 ```bash
