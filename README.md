@@ -145,8 +145,9 @@ python3 harness.py -t https://target.example --scope scope.yaml \
 ```
 
 Starts `interactsh-client`, injects a unique URL, and reports **CRITICAL** only
-when an actual callback arrives carrying the token. Without `--oob-auto`,
-`--oob <domain>` keeps the old “probe sent” behaviour.
+when an actual callback arrives carrying the token. Confirmed classes:
+blind SSRF, blind XXE, SVG XXE, ImageMagick MVG fetch, Host-header injection.
+Without `--oob-auto`, `--oob <domain>` keeps the old “probe sent” behaviour.
 
 ### LLM / RAG checks
 
