@@ -68,7 +68,8 @@ def _code(location):
         return None
 
 
-def run(targets: List[str], auth_token: str = None, oauth: str = None):
+def run(targets: List[str], auth_token: str = None, oauth: str = None,
+        oob=None):
     if not oauth:
         print("[SKIP] oauth_flow: no --oauth config", flush=True)
         return []
@@ -111,12 +112,22 @@ def run(targets: List[str], auth_token: str = None, oauth: str = None):
             "path traversal": f"{redirect_uri}/../../{attacker}",
             "query next": f"{redirect_uri}?next=https://{attacker}/",
         }
+        oob_token = None
+        if oob is not None:
+            oob_token = oob.token("oauth")
+            variants["oob callback"] = oob.url(oob_token)
         for label, variant in variants.items():
             r, loc = _authorize(session, auth_url, {
                 "response_type": "code", "client_id": client_id,
                 "redirect_uri": variant, "scope": scope, "state": "s1",
             })
             if r is None or not loc:
+                continue
+            if oob_token and (oob_token in loc or oob.payload in loc):
+                finding("HIGH" if not _code(loc) else "CRITICAL",
+                        "OAuth redirect_uri accepted OOB callback", auth_url,
+                        "authorize redirected to an interactsh-controlled URI",
+                        loc[:300])
                 continue
             if attacker in (urlparse(loc).hostname or ""):
                 code = _code(loc)

@@ -147,7 +147,8 @@ python3 harness.py -t https://target.example --scope scope.yaml \
 Starts `interactsh-client`, injects a unique URL, and reports **CRITICAL** only
 when an actual callback arrives carrying the token. Confirmed classes:
 blind SSRF, blind XXE, SVG XXE, ImageMagick MVG fetch, Host-header injection,
-and stored/blind XSS (configured stored fields).
+stored/blind XSS (configured stored fields), AI tool-use exfiltration, and
+OAuth `redirect_uri` acceptance.
 Without `--oob-auto`, `--oob <domain>` keeps the old “probe sent” behaviour.
 
 ### LLM / RAG checks
@@ -156,6 +157,9 @@ Without `--oob-auto`, `--oob <domain>` keeps the old “probe sent” behaviour.
 python3 harness.py -t https://app.example --scope scope.yaml \
   --ai ai.json --modules ai
 ```
+
+For AI tool-use exfiltration, add an `exfil` block to the AI config; the model
+is prompted to fetch an OOB URL and the finding is reported only on callback.
 
 For stored XSS:
 

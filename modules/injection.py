@@ -648,8 +648,24 @@ REDIRECT_PARAMS = ["next", "url", "redirect", "redirect_uri", "redirect_url",
                    "return", "returnTo", "goto", "continue", "dest", "destination",
                    "target", "redir", "ref", "referrer", "forward"]
 
-def test_open_redirect(url: str, session: requests.Session):
+def test_open_redirect(url: str, session: requests.Session, oob=None):
     """Test for open redirects in common redirect params."""
+    if oob is not None:
+        for param in REDIRECT_PARAMS[:8]:
+            token = oob.token("redirect")
+            payload = oob.url(token)
+            try:
+                test_url = _with_param(url, param, payload)
+                r = session.get(test_url, verify=False, timeout=8,
+                                allow_redirects=False)
+                loc = r.headers.get("Location", "") or ""
+                if token in loc or oob.payload in loc:
+                    finding("HIGH", f"Open redirect to OOB callback via {param}",
+                            test_url, payload, f"Location: {loc[:300]}")
+                    break
+            except Exception:  # noqa: BLE001
+                pass
+        return
     for param in REDIRECT_PARAMS:
         for payload in REDIRECT_PAYLOADS[:8]:
             try:
@@ -704,7 +720,7 @@ def run(targets: List[str], auth_token: str = None, oob_domain: str = None,
         test_ssti(target, session, params)
         test_path_traversal(target, session, params)
         test_crlf(target, session)
-        test_open_redirect(target, session)
+        test_open_redirect(target, session, oob=oob)
         test_host_header_injection(target, session, oob_domain)
         if oob is not None:
             test_host_header_oob(target, session, oob)
