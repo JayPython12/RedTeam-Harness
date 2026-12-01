@@ -10,6 +10,6 @@ MIT). No code copied verbatim; the harness implements the ideas in Python.
 | `hunt-api-misconfig` | `coverage_fuzz.py` — mass assignment, prototype fields, privileged echo |
 | `evidence-hygiene` | `redact.py` — token/cookie/key masking in reports |
 | `triage-validation` | `retest.py` + `findings.py` — confirmed/stale state, fingerprints |
-| `hunt-llm-ai`, `hunt-rag-vector` | planned module |
+| `hunt-llm-ai`, `hunt-rag-vector` | `modules/ai_app.py` — model listing, run-twice anchor gate, RAG source exposure |
 | `hunt-nextjs`, `hunt-fintech-graphql` | partial coverage in `nextjs_rce`, `graphql_authz` |
 | `eval` harness | planned: run modules against the lab corpus and score precision/recall |

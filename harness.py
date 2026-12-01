@@ -63,6 +63,7 @@ import oauth_flow as oauth_flow_mod
 import coverage_fuzz as coverage_fuzz_mod
 import openapi_drive as openapi_drive_mod
 import shadow_api as shadow_mod
+import ai_app as ai_mod
 import wordpress as wordpress_mod
 import findings as findings_mod
 import coverage as coverage_mod
@@ -121,6 +122,7 @@ MODULES = {
     "coverage_fuzz":("Coverage-guided mutation fuzzing (signature corpus)", coverage_fuzz_mod),
     "openapi_drive":("Schema-driven OpenAPI authz (path/query/body from spec)", openapi_drive_mod),
     "shadow_api":   ("Shadow/zombie API inventory: spec diff + legacy auth regression", shadow_mod),
+    "ai":           ("LLM/RAG: model listing, reproducible prompt-leak anchor, sources", ai_mod),
     "wordpress":    ("WordPress core/plugin surface: versions, REST, xmlrpc, files", wordpress_mod),
 }
 
@@ -301,6 +303,7 @@ def run_module(name, mod, targets, args, all_findings):
             "ssrf": getattr(args, "ssrf", None),
             "upload": getattr(args, "upload", None),
             "shadow": getattr(args, "shadow", None),
+            "ai": getattr(args, "ai", None),
             "jwt_audit": getattr(args, "jwt_audit", None),
             "discovery": getattr(args, "discovery", None),
             "oauth": getattr(args, "oauth", None),
@@ -571,6 +574,8 @@ def main():
                          help="JSON upload config (confirm, allow_state_change, endpoints)")
     mod_grp.add_argument("--shadow",
                          help="JSON shadow-API config (confirm, specs, routes, versions)")
+    mod_grp.add_argument("--ai",
+                         help="JSON LLM/RAG config (confirm, allow_prompt, chat, rag)")
     mod_grp.add_argument("--noise",
                          help="noise profile JSON; suppress known false positives")
     mod_grp.add_argument("--jwt-audit",

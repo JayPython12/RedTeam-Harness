@@ -108,6 +108,18 @@ Built-ins: `hmac` and `eip712`. Custom: `"type": "module:function"` with
 `fn(config, identity, request) -> request`. Secrets use `{"env": "NAME"}` and
 are never written to output.
 
+### LLM / RAG checks
+
+```bash
+python3 harness.py -t https://app.example --scope scope.yaml \
+  --ai ai.json --modules ai
+```
+
+Checks OpenAI-compatible model listing, chat endpoint reachability, and RAG
+source exposure. A system-prompt leak is reported only when a non-guessable
+anchor repeats **verbatim in two fresh sessions**; injection compliance alone
+is not a finding. `allow_prompt: true` is required before any chat/RAG request.
+
 ### Shadow API inventory
 
 ```bash
