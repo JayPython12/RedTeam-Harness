@@ -111,6 +111,9 @@ def run(targets: List[str], auth_token: str = None, oauth: str = None,
             "scheme-relative": f"//{attacker}/callback",
             "path traversal": f"{redirect_uri}/../../{attacker}",
             "query next": f"{redirect_uri}?next=https://{attacker}/",
+            "backslash": f"https:\\\\{attacker}/callback",
+            "encoded slash": f"https://{attacker}%2f.callback",
+            "at confusion": f"https://{attacker}@{_host(redirect_uri)}/callback",
         }
         oob_token = None
         if oob is not None:

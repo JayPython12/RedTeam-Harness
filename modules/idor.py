@@ -297,7 +297,15 @@ COMMON_ID_PARAMS = [
     "user_id", "userId", "account_id", "accountId",
     "order_id", "orderId", "id", "uid", "pid",
     "customer_id", "customerId", "owner_id",
-    "wallet_id", "walletId",
+    "wallet_id", "walletId", "tenant_id", "tenantId",
+    "org_id", "organization_id", "team_id", "project_id",
+    "workspace_id", "invoice_id", "payment_id", "transaction_id",
+    "file_id", "document_id", "bucket_id", "device_id",
+    "session_id", "message_id", "ticket_id", "card_id",
+    "subscription_id", "member_id", "role_id", "group_id",
+    "resource_id", "object_id", "item_id", "product_id",
+    "store_id", "merchant_id", "patient_id", "employee_id",
+    "post_id", "comment_id", "thread_id",
 ]
 
 def test_param_idor(base_url: str, session: requests.Session,
@@ -314,7 +322,7 @@ def test_param_idor(base_url: str, session: requests.Session,
     from modules._differential import differential_probe
 
     print(f"\033[1;35m[*] Parameter IDOR on {base_url}\033[0m")
-    for param in COMMON_ID_PARAMS[:5]:
+    for param in COMMON_ID_PARAMS[:12]:
         for test_id in range(max(1, own_id - 2), own_id + test_range):
             if test_id == own_id:
                 continue
@@ -339,23 +347,49 @@ def test_path_idor(base_url: str, session: requests.Session, own_id: int = 1):
     from modules._differential import differential_probe
     parsed = urlparse(base_url)
     segs = parsed.path.split("/")
-    idx = next((i for i, x in enumerate(segs) if x.isdigit()), None)
-    if idx is None:
+    idxs = [i for i, x in enumerate(segs) if x.isdigit()][:3]
+    if not idxs:
         return
     print(f"\033[1;35m[*] Path IDOR on {base_url}\033[0m")
-    for tid in range(max(1, own_id - 2), own_id + 3):
-        if tid == own_id:
-            continue
-        inj = list(segs); inj[idx] = str(tid)
-        ctl = list(segs); ctl[idx] = "99999999"
+    for idx in idxs:
+        for tid in range(max(1, own_id - 2), own_id + 3):
+            if tid == own_id:
+                continue
+            inj = list(segs); inj[idx] = str(tid)
+            ctl = list(segs); ctl[idx] = "99999999"
+            injected = urlunparse(parsed._replace(path="/".join(inj)))
+            control = urlunparse(parsed._replace(path="/".join(ctl)))
+            diff = differential_probe(session, injected, control,
+                                      tokens_to_strip=(str(tid),))
+            if diff:
+                body, _, delta = diff
+                finding("MEDIUM", f"Path IDOR: id={tid}", injected,
+                        f"delta={delta} vs control id=99999999", body[:200])
+
+
+def test_uuid_path_idor(base_url: str, session: requests.Session):
+    """Replace a UUID path segment and compare to a random control."""
+    import uuid as _uuid
+    from urllib.parse import urlparse, urlunparse
+    from modules._differential import differential_probe
+    parsed = urlparse(base_url)
+    segs = parsed.path.split("/")
+    idx = next((i for i, x in enumerate(segs)
+                if re.fullmatch(r"[0-9a-fA-F-]{16,36}", x)), None)
+    if idx is None:
+        return
+    for _ in range(2):
+        tid = str(_uuid.uuid4())
+        inj = list(segs); inj[idx] = tid
+        ctl = list(segs); ctl[idx] = str(_uuid.uuid4())
         injected = urlunparse(parsed._replace(path="/".join(inj)))
         control = urlunparse(parsed._replace(path="/".join(ctl)))
-        diff = differential_probe(session, injected, control,
-                                  tokens_to_strip=(str(tid),))
+        diff = differential_probe(session, injected, control)
         if diff:
             body, _, delta = diff
-            finding("MEDIUM", f"Path IDOR: id={tid}", injected,
-                    f"delta={delta} vs control id=99999999", body[:200])
+            finding("MEDIUM", "UUID path IDOR", injected,
+                    f"delta={delta} vs random UUID control", body[:200])
+            break
 
 # ─────────────────────────────────────────────────────────
 # Main runner
@@ -376,6 +410,7 @@ def run(targets: List[str], auth_token: str = None, own_id: int = 1):
         print(f"\n\033[1;35m[*] IDOR → {target}\033[0m")
         test_param_idor(target, session, own_id=own_id)
         test_path_idor(target, session, own_id=own_id)
+        test_uuid_path_idor(target, session)
         test_api_version_idor(target, session)
         test_graphql_idor(target, session)
         test_defi_idor(target, session, known_id=own_id)

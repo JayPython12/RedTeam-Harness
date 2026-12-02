@@ -65,6 +65,8 @@ import openapi_drive as openapi_drive_mod
 import shadow_api as shadow_mod
 import ai_app as ai_mod
 import blind_xss as blind_xss_mod
+import path_probe as path_probe_mod
+import csrf as csrf_mod
 import wordpress as wordpress_mod
 import findings as findings_mod
 import coverage as coverage_mod
@@ -127,6 +129,8 @@ MODULES = {
     "shadow_api":   ("Shadow/zombie API inventory: spec diff + legacy auth regression", shadow_mod),
     "ai":           ("LLM/RAG: model listing, reproducible prompt-leak anchor, sources", ai_mod),
     "xss":          ("Stored/blind XSS confirmed by an OOB callback", blind_xss_mod),
+    "paths":        ("Wordlist API path discovery (read-only, soft-404 aware)", path_probe_mod),
+    "csrf":         ("CSRF: missing form tokens + forged-origin state changes", csrf_mod),
     "wordpress":    ("WordPress core/plugin surface: versions, REST, xmlrpc, files", wordpress_mod),
 }
 
@@ -310,6 +314,8 @@ def run_module(name, mod, targets, args, all_findings):
             "shadow": getattr(args, "shadow", None),
             "ai": getattr(args, "ai", None),
             "xss": getattr(args, "xss", None),
+            "wordlist": getattr(args, "api_wordlist", None),
+            "csrf": getattr(args, "csrf", None),
             "jwt_audit": getattr(args, "jwt_audit", None),
             "discovery": getattr(args, "discovery", None),
             "oauth": getattr(args, "oauth", None),
@@ -605,6 +611,10 @@ def main():
     auth_grp.add_argument("--cookie", help="Cookie string (name=value)")
     auth_grp.add_argument("--header", help="Custom header (Name:Value)")
     auth_grp.add_argument("--wordlist", help="Wordlist for JWT bruteforce")
+    auth_grp.add_argument("--api-wordlist",
+                          help="Wordlist for --modules paths (default wordlists/api.txt)")
+    auth_grp.add_argument("--csrf",
+                          help="JSON CSRF active config (confirm, allow_state_change, endpoints)")
 
     # IDOR
     idor_grp = parser.add_argument_group("IDOR")

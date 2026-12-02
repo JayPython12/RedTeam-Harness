@@ -137,6 +137,27 @@ runs authz, JWT, SQLi, shadow API and LLM scenarios, and scores TP/FP/TN/FN.
 A regression is a missed vulnerable case or any fixed-mode/false-positive hit.
 See `eval/README.md`.
 
+### CSRF checks
+
+```bash
+python3 harness.py -t https://app.example --scope scope.yaml --modules csrf
+```
+
+Passive: flags POST forms without a recognised anti-CSRF token.
+Active: `--csrf csrf.json` with `confirm` + `allow_state_change` sends a
+forged-Origin request and reports a 2xx as a candidate.
+
+### API path wordlist
+
+```bash
+python3 harness.py -t https://api.example --scope scope.yaml \
+  --api-wordlist wordlists/api.txt --modules paths
+```
+
+Read-only GET probing with soft-404 control; reports reachable (2xx),
+protected (401/403) and redirecting paths. `wordlists/b2.txt` contains the
+Backblaze B2 operations.
+
 ### OOB callbacks (blind SSRF / blind injection)
 
 ```bash
