@@ -154,9 +154,12 @@ python3 harness.py -t https://app.example --scope scope.yaml \
   --sqli sqli.json --modules sqli
 ```
 
-Confirms UNION column count and extracts DB metadata (`version()`,
-`sqlite_version()`, `@@version`, `database()`, `current_user`) only. No table
-dumps or user rows.
+Auto-discovers the quote closer (`'`, `')`, `'))`, `"`), comment style and
+UNION column count using distinct numeric markers, checks which columns are
+reflected, then extracts DB metadata (`version()`, `sqlite_version()`,
+`@@version`, `database()`, `current_user`, `user()`, `banner`) only. No table
+dumps or user rows. Validated against Juice Shop: `'))` + 10 columns ->
+SQLite `3.44.2`.
 
 ### CAPTCHA enforcement audit
 
