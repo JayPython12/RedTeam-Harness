@@ -8,8 +8,9 @@ I.finding = lambda sev, title, url, payload, evidence="": \
     captured.append((sev, title, url, payload))
 
 class Server:
-    def __init__(self, body=b"", status="200 OK", ctype="text/html"):
+    def __init__(self, body=b"", status="200 OK", ctype="text/html", body_fn=None):
         self.body, self.status, self.ctype = body, status, ctype
+        self.body_fn = body_fn
         self.sock = socket.socket()
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.bind(("127.0.0.1", 0)); self.sock.listen(16)
@@ -21,10 +22,11 @@ class Server:
             try: c, _ = self.sock.accept()
             except OSError: return
             try:
-                c.settimeout(1.0); c.recv(65535)
+                c.settimeout(1.0); raw = c.recv(65535)
+                body = self.body_fn(raw) if self.body_fn else self.body
                 c.sendall((f"HTTP/1.1 {self.status}\r\nContent-Type: {self.ctype}\r\n"
                            f"Connection: close\r\n"
-                           f"Content-Length: {len(self.body)}\r\n\r\n").encode() + self.body)
+                           f"Content-Length: {len(body)}\r\n\r\n").encode() + body)
             except OSError: pass
             finally: c.close()
     def close(self):
@@ -32,9 +34,9 @@ class Server:
         try: self.sock.close()
         except OSError: pass
 
-def run_case(name, body, expect_finding, target=None, query=None):
+def run_case(name, body, expect_finding, target=None, query=None, body_fn=None):
     captured.clear()
-    s = Server(body=body)
+    s = Server(body=body, body_fn=body_fn)
     try:
         url = target or f"http://127.0.0.1:{s.port}/"
         if query:
@@ -64,8 +66,11 @@ xss = b'<html><body>You searched for: <script>alert(1)</script></body></html>'
 p3 = run_case("real XSS reflection in body", xss, True, query="q=test")
 
 # 4. Real SSTI ({{7*7}} -> 49 in body) — must fire
-ssti = b'<html><body>Result: 49</body></html>'
-p4 = run_case("real SSTI result in body", ssti, True, query="q=test")
+ssti = b'<html><body>Result: 0</body></html>'
+def ssti_body(raw):
+    return b"<html><body>Result: 49</body></html>" if (b"7%2A7" in raw or b"7*7" in raw) else ssti
+p4 = run_case("real SSTI result in body", ssti, True, query="q=test",
+              body_fn=ssti_body)
 
 # 5. File with root:/bin content — must fire (path traversal / LFI)
 lfi = b'root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:/usr/sbin:/usr/sbin/nologin'
