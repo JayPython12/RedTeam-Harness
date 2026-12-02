@@ -350,11 +350,18 @@ def test_path_traversal_upload(url: str, session: requests.Session):
         "../shell.php",
         "../../shell.php",
         "../../../var/www/html/shell.php",
+        "../../../../../../var/www/html/shell.php",
         "..\\shell.php",
+        "..\\..\\shell.php",
         "....//shell.php",
+        "....//....//shell.php",
         "%2e%2e%2fshell.php",
         "%2e%2e/shell.php",
         "..%2fshell.php",
+        "..%252fshell.php",
+        "..%5c..%5cshell.php",
+        "..%c0%af..%c0%afshell.php",
+        "/var/www/html/shell.php",
         "../../../tmp/traversal_test.txt",
     ]
 
