@@ -81,6 +81,12 @@ GUIDE = {
         "wstg": ["WSTG-INPV-15"],
         "fix": "Reject CR/LF in header-bound values and use the framework's header API.",
     },
+    "vulnerable-component": {
+        "cwe": "CWE-1395",
+        "wstg": ["WSTG-CONF-01", "WSTG-CONF-02"],
+        "fix": "Patch or replace the affected component; verify the exact version "
+               "and build against the vendor advisory.",
+    },
     "misconfig": {
         "cwe": "CWE-16",
         "wstg": ["WSTG-CONF-01", "WSTG-CONF-07"],

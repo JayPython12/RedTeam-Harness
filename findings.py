@@ -43,6 +43,7 @@ CLASS_PATTERNS = [
     ("open-redirect", r"open redirect"),
     ("crlf", r"crlf|response splitting"),
     ("misconfig", r"missing|misconfig|header|actuator|xml-rpc"),
+    ("vulnerable-component", r"known vulnerable component|CVE-\d{4}-\d+"),
 ]
 
 METHOD_RE = re.compile(r"^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(/\S*)", re.I)

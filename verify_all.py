@@ -63,6 +63,7 @@ SUITES = [
     ("verify_knowledge.py", 120),
     ("verify_noise.py", 120),
     ("verify_ingest.py", 120),
+    ("verify_nmap_ingest.py", 120),
     ("verify_agent_binding.py", 150),
     ("verify_wordpress.py", 120),
     ("verify_runtime.py", 180),

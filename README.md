@@ -147,6 +147,17 @@ Passive: flags POST forms without a recognised anti-CSRF token.
 Active: `--csrf csrf.json` with `confirm` + `allow_state_change` sends a
 forged-Origin request and reports a 2xx as a candidate.
 
+### nmap / rustscan ingest
+
+```bash
+python3 nmap_ingest.py scan.xml -o nmap_findings.json \
+  --assets assets.json --endpoints endpoints.txt
+```
+
+Parses nmap XML or rustscan text, writes an asset inventory and HTTP
+endpoints, and matches known-vulnerable versions to CVEs as **candidate**
+findings (manual PoC still required).
+
 ### API path wordlist
 
 ```bash
