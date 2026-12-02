@@ -65,6 +65,12 @@ GUIDE = {
         "fix": "Make check-and-act atomic with a lock, unique constraint, or "
                "idempotency key.",
     },
+    "cloud-identity": {
+        "cwe": "CWE-200",
+        "wstg": ["WSTG-CONF-01", "WSTG-CONF-02"],
+        "fix": "Apply least privilege to tokens and app roles; restrict directory "
+               "read and guest invitation settings to business need.",
+    },
     "exposure": {
         "cwe": "CWE-200",
         "wstg": ["WSTG-INFO-01", "WSTG-INFO-05", "WSTG-CONF-02"],
@@ -175,6 +181,10 @@ ATTACK = {
     ],
     "cloud": [
         ("T1552.005", "Unsecured Credentials: Cloud Instance Metadata API", "Credential Access"),
+        ("T1526", "Cloud Service Discovery", "Discovery"),
+    ],
+    "cloud-identity": [
+        ("T1087", "Account Discovery", "Discovery"),
         ("T1526", "Cloud Service Discovery", "Discovery"),
     ],
     "ai": [

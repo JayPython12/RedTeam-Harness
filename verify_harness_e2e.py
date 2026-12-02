@@ -109,6 +109,11 @@ def main():
         checks["report methodology section"] = any(
             "## Methodology Coverage" in p.read_text()
             for p in md)
+        checks["report attack paths section"] = any(
+            "## Inferred Attack Paths" in p.read_text()
+            for p in md)
+        checks["attack paths artifact"] = any(
+            p.name.startswith("attack_paths_") for p in reports.glob("*.json"))
 
         ok = all(checks.values())
         for name, val in checks.items():

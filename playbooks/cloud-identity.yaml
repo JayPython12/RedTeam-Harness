@@ -6,7 +6,7 @@ phases:
   - name: Reconnaissance
     modules: [recon, discovery, shadow_api]
   - name: Credential and metadata exposure
-    modules: [ssrf, cloud, ssrf_proof, creds]
+    modules: [ssrf, cloud, ssrf_proof, creds, cloud_id]
   - name: Authentication and token trust
     modules: [auth, jwt_audit, oauth_flow]
   - name: Authorization boundaries

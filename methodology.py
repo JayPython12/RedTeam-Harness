@@ -63,8 +63,9 @@ API_TOP10 = {
     },
     "API9": {
         "name": "Improper Inventory Management",
-        "modules": {"shadow_api", "paths", "discovery", "recon", "nmap"},
-        "classes": set(),
+        "modules": {"shadow_api", "paths", "discovery", "recon", "nmap",
+                    "cloud_id"},
+        "classes": {"cloud-identity"},
     },
     "API10": {
         "name": "Unsafe Consumption of APIs",

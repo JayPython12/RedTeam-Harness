@@ -38,6 +38,8 @@ CLASS_PATTERNS = [
     ("path-traversal", r"traversal|\blfi\b|file read|wp-config backup"),
     ("cors", r"\bcors\b"),
     ("race", r"\brace\b|toctou|double.spend"),
+    ("cloud-identity", r"directory user enumeration|application inventory|"
+                       r"guest invitation|role assignments readable|entra token"),
     ("exposure", r"exposed|accessible|leak|disclosure|backup|debug\.log|"
                  r"readme exposed|directory listing|metrics exposed"),
     ("open-redirect", r"open redirect"),

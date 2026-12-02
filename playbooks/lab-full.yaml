@@ -16,7 +16,7 @@ phases:
   - name: Client and infrastructure
     modules: [cors, csrf, framework, wordpress, infra, cache_poison, websocket]
   - name: Server-side and cloud
-    modules: [ssrf, ssrf_proof, cloud]
+    modules: [ssrf, ssrf_proof, cloud, cloud_id]
   - name: DeFi and signed actions
     modules: [defi, defi_adv, defi_poc, agent_binding, desync, protocol]
   - name: AI and control validation

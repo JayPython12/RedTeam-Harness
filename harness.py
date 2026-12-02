@@ -70,6 +70,7 @@ import csrf as csrf_mod
 import waf_evolve as waf_mod
 import captcha as captcha_mod
 import sqli_extract as sqli_extract_mod
+import cloud_identity as cloud_id_mod
 import wordpress as wordpress_mod
 import findings as findings_mod
 import coverage as coverage_mod
@@ -79,6 +80,7 @@ import profiles as profiles_mod
 import oob as oob_mod
 import soft404
 import methodology
+import attack_graph
 
 
 BANNER = """
@@ -137,6 +139,7 @@ MODULES = {
     "csrf":         ("CSRF: missing form tokens + forged-origin state changes", csrf_mod),
     "waf":          ("WAF-aware payload retries with an application oracle", waf_mod),
     "captcha":      ("CAPTCHA enforcement audit (missing/empty/replay tokens)", captcha_mod),
+    "cloud_id":     ("Read-only Entra/Graph identity inventory and over-permission", cloud_id_mod),
     "sqli":         ("SQLi proof via UNION metadata extraction (version/user/db)", sqli_extract_mod),
     "wordpress":    ("WordPress core/plugin surface: versions, REST, xmlrpc, files", wordpress_mod),
 }
@@ -326,6 +329,7 @@ def run_module(name, mod, targets, args, all_findings):
             "waf": getattr(args, "waf", None),
             "captcha": getattr(args, "captcha", None),
             "sqli": getattr(args, "sqli", None),
+            "cloud_id": getattr(args, "cloud_id", None),
             "jwt_audit": getattr(args, "jwt_audit", None),
             "discovery": getattr(args, "discovery", None),
             "oauth": getattr(args, "oauth", None),
@@ -440,7 +444,7 @@ def filter_catchall(findings, targets, identities_path=None):
 
 
 def generate_report(findings, output_dir, targets, scope=None,
-                    selected_modules=None):
+                    selected_modules=None, graph_input=None):
     """Generate markdown + JSON report."""
     methodology.annotate_findings(findings)
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
@@ -449,6 +453,11 @@ def generate_report(findings, output_dir, targets, scope=None,
 
     json_path = report_dir / f"findings_{ts}.json"
     md_path = report_dir / f"report_{ts}.md"
+    external = attack_graph.load_external(graph_input) if graph_input else None
+    graph = attack_graph.analyze(findings, external)
+    paths = graph["paths"]
+    graph_path = report_dir / f"attack_paths_{ts}.json"
+    graph_path.write_text(json.dumps(graph, indent=2))
 
     # JSON
     json_path.write_text(json.dumps(findings, indent=2))
@@ -503,7 +512,7 @@ def generate_report(findings, output_dir, targets, scope=None,
             lines.append(f"| {sev} | {count} |")
 
     lines += ["", methodology.render_report_section(findings, selected_modules),
-              "---", ""]
+              "", attack_graph.render_report_section(paths), "---", ""]
 
     for sev in ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]:
         sev_findings = by_sev.get(sev, [])
@@ -564,6 +573,7 @@ def generate_report(findings, output_dir, targets, scope=None,
     print(f"\n\033[1;32m[REPORT]\033[0m")
     print(f"  JSON: {json_path}")
     print(f"  MD:   {md_path}")
+    print(f"  PATHS: {graph_path} ({len(paths)})")
     return md_path, json_path
 
 
@@ -585,6 +595,8 @@ def main():
                          help="Comma-separated modules: recon,auth,ssrf,idor,cors,defi (default: all)")
     mod_grp.add_argument("--playbook",
                          help="YAML playbook that sets module order (e.g. playbooks/web-api.yaml)")
+    mod_grp.add_argument("--graph-input",
+                         help="External attack graph JSON (e.g. from bloodhound_ingest.py)")
     mod_grp.add_argument("--profile", choices=["all", "stable"], default="all",
                          help="stable = modules with a dedicated suite and lab track record")
     mod_grp.add_argument("--full", action="store_true",
@@ -657,6 +669,8 @@ def main():
                           help="JSON CAPTCHA audit config (confirm, allow_state_change, token_field)")
     auth_grp.add_argument("--sqli",
                           help="JSON SQLi extraction config (endpoint, param, quote, comment)")
+    auth_grp.add_argument("--cloud-id",
+                          help="JSON Entra/Graph read-only identity inventory config")
 
     # IDOR
     idor_grp = parser.add_argument_group("IDOR")
@@ -832,7 +846,8 @@ def main():
         report_findings = (all_findings if args.no_redact
                            else redact.redact_all(all_findings))
         generate_report(report_findings, args.output, targets, scope=sc,
-                        selected_modules=selected)
+                        selected_modules=selected,
+                        graph_input=getattr(args, "graph_input", None))
 
     if getattr(args, "oob_handle", None):
         args.oob_handle.stop()

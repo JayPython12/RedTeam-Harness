@@ -208,6 +208,38 @@ categories; the report adds an ATT&CK tactic table and an API1-API10
 Shipped: `web-api`, `cloud-identity`, `network`, `defi-web3`, `lab-full`.
 Sources and license notes: `docs/methodology-sources.md`.
 
+### Attack paths and identity graphs
+
+Every report includes `## Inferred Attack Paths` and an
+`attack_paths_<ts>.json` artifact. Edges cite the finding that produced them;
+connector edges are marked `inferred`.
+
+External identity graphs are supported:
+
+```bash
+python3 bloodhound_ingest.py ./bh-data -o graph.json \
+  --owned ALICE@CORP.LOCAL
+
+python3 harness.py -t https://app.example --scope scope.yaml \
+  --modules cors --graph-input graph.json
+```
+
+`bloodhound_ingest.py` parses SharpHound/BloodHound JSON offline, builds
+member/ACE/session edges, and extracts shortest paths from owned principals to
+Domain Admins / Enterprise Admins.
+
+### Read-only cloud identity inventory
+
+```bash
+python3 harness.py -t https://graph.microsoft.com --scope scope.yaml \
+  --modules cloud_id --cloud-id cloud.json
+```
+
+GET-only Entra/Graph checks: organization, users, groups, applications,
+service principals, role assignments, guest invitation policy. Reports
+over-permission as `MEDIUM` with counts only; no user data is dumped and no
+writes are attempted.
+
 ### Cheatsheet-derived payloads
 
 SQLi/XSS/SSRF payload patterns and the API wordlist include curated entries

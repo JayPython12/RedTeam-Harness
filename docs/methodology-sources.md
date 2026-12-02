@@ -40,6 +40,23 @@ from these projects is copied into the harness.
 4. **Candidate vs confirmed discipline** - kept from nuclei-templates: a
    version match or WAF bypass is a candidate until an oracle/PoC proves it.
 
+## Round 2: identity paths and cloud depth
+
+| Source | Adopted |
+|---|---|
+| BloodHound | directed identity -> group -> role graph; shortest path from owned principal to Domain Admins |
+| ROADtools | read-only Entra/Graph inventory: users, groups, applications, service principals, role assignments, guest policy |
+| Impacket | protocol/AD concepts only; no code bundled |
+| Atomic Red Team | each suite remains a reproducible behavioural test |
+
+New components:
+
+- `attack_graph.py` - builds a directed graph from findings, adds explicitly
+  labelled connector edges, finds paths to credentials/hosts/roles/resources.
+- `bloodhound_ingest.py` - offline SharpHound JSON ingest; emits the external
+  graph format consumed by `--graph-input`.
+- `modules/cloud_identity.py` - GET-only Microsoft Graph identity inventory.
+
 ## License discipline
 
 AGPL/GPL projects are referenced for **ideas and checklists only**. MIT and

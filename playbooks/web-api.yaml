@@ -16,7 +16,7 @@ phases:
   - name: Client and infrastructure
     modules: [cors, csrf, framework, wordpress, infra, cache_poison]
   - name: Cloud and SSRF
-    modules: [ssrf, ssrf_proof, cloud]
+    modules: [ssrf, ssrf_proof, cloud, cloud_id]
   - name: API consumption and AI
     modules: [ai, protocol]
   - name: Control validation
