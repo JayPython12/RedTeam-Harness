@@ -86,6 +86,16 @@ python3 harness.py -t https://app.example --scope scope.yaml \
   --identities identities.json --upload upload.json --modules fileupload
 ```
 
+### Self-provisioning test accounts
+
+```bash
+python3 provision.py -c provision.json -o identities.json --scope scope.yaml
+```
+
+API signup + email verification via Mailpit, IMAP, or an HTTP inbox, then
+`auth_bootstrap` login. Requires `confirm` and `allow_account_creation`.
+CAPTCHA/phone/KYC flows are intentionally manual.
+
 ### Request signing (protocol-agnostic)
 
 Identities may carry a `signer` block. Authz (and later flow/race modules) call

@@ -9,6 +9,7 @@ SUITES = [
     ("verify_identity.py", 120),
     ("verify_auth_bootstrap.py", 120),
     ("verify_auth_browser.py", 180),
+    ("verify_provision.py", 150),
     ("verify_discover_http.py", 150),
     ("verify_triage.py", 120),
     ("verify_triage_gate.py", 120),
