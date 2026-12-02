@@ -46,8 +46,20 @@ def main():
     print(f"[{'PASS' if ok2 else 'FAIL'}] dedupe merges payload variants: "
           f"{len(merged)} findings")
 
-    print("\nRESULT:", "ALL PASS" if ok and ok2 else "FAILURES")
-    return 0 if ok and ok2 else 1
+    # Discovery must not duplicate a real finding on the same endpoint.
+    deduped = F.finalize([
+        {"module": "path_probe", "severity": "INFO",
+         "title": "Reachable API path: /metrics",
+         "url": "http://x/metrics", "evidence": "200"},
+        {"module": "credential_exposure", "severity": "MEDIUM",
+         "title": "Prometheus metrics exposed", "url": "http://x/metrics",
+         "evidence": "metrics"},
+    ])
+    ok3 = len(deduped) == 1 and deduped[0]["module"] == "credential_exposure"
+    print(f"[{'PASS' if ok3 else 'FAIL'}] discovery duplicate suppression: "
+          f"{len(deduped)} finding")
+    print("\nRESULT:", "ALL PASS" if ok and ok2 and ok3 else "FAILURES")
+    return 0 if ok and ok2 and ok3 else 1
 
 
 if __name__ == "__main__":

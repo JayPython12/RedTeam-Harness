@@ -113,8 +113,9 @@ def _confidence(f):
 
 
 def fingerprint(f):
+    # Module is deliberately excluded: the same object/class found by two
+    # modules (e.g. metrics from creds and path_probe) is one finding.
     parts = [
-        str(f.get("module") or ""),
         _class(f),
         _method(f),
         _path(f).lower(),
@@ -166,6 +167,10 @@ def _merge(a, b):
     a["evidence"] = "\n---\n".join(unique)[:1200]
     if not a.get("detail") and b.get("detail"):
         a["detail"] = b["detail"]
+    modules = list(a.get("modules") or [a.get("module")])
+    if b.get("module") and b["module"] not in modules:
+        modules.append(b["module"])
+    a["modules"] = modules
     urls = list(a.get("related_urls") or [])
     for u in [a.get("url"), b.get("url")]:
         if u and u not in urls:
@@ -191,5 +196,12 @@ def finalize(findings):
             merged[key] = _merge(merged[key], f)
         else:
             merged[key] = f
-    return sorted(merged.values(),
+    # Discovery output must not duplicate a real finding on the same endpoint.
+    strong = {(f["method"], f["path"]) for f in merged.values()
+              if f.get("module") != "path_probe"
+              and SEV_RANK.get(f["severity"], 9) <= SEV_RANK["MEDIUM"]}
+    final = [f for f in merged.values()
+             if not (f.get("module") == "path_probe"
+                     and (f["method"], f["path"]) in strong)]
+    return sorted(final,
                   key=lambda f: (SEV_RANK[f["severity"]], f["title"], f["id"]))

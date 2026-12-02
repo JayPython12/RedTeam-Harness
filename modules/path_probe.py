@@ -85,12 +85,12 @@ def run(targets: List[str], wordlist: str = None, auth_token: str = None):
             ctype = (r.headers.get("Content-Type") or "").split(";")[0]
             detail = f"HTTP {r.status_code} {ctype or '(no type)'} {len(r.content)}B"
             if r.status_code in (200, 201, 204):
-                finding("MEDIUM", f"Reachable API path: {path}", url, detail,
+                finding("INFO", f"Reachable API path: {path}", url, detail,
                         r.text[:200] if "json" in ctype else "")
             elif r.status_code in (401, 403):
-                finding("LOW", f"Protected API path: {path}", url, detail)
+                finding("INFO", f"Protected API path: {path}", url, detail)
             else:
-                finding("LOW", f"API path redirects: {path}", url, detail)
+                finding("INFO", f"API path redirects: {path}", url, detail)
     return FINDINGS
 
 

@@ -37,8 +37,8 @@ def run_case(name, mode, check):
 def main():
     results = [
         run_case("reachable + protected", "real",
-                 lambda c: any(s == "MEDIUM" and "users" in t for s, t, _ in c)
-                 and any(s == "LOW" and "admin" in t for s, t, _ in c)
+                 lambda c: any(s == "INFO" and "users" in t for s, t, _ in c)
+                 and any(s == "INFO" and "admin" in t for s, t, _ in c)
                  and not any("missing" in t for _s, t, _ in c)),
     ]
     print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")
