@@ -18,6 +18,7 @@ SUITES = [
     ("verify_attack_graph.py", 120),
     ("verify_bloodhound_ingest.py", 120),
     ("verify_cloud_identity.py", 150),
+    ("verify_object_factory.py", 180),
     ("verify_report_empty.py", 180),
     ("verify_src_audit.py", 120),
     ("verify_coverage_ledger.py", 120),

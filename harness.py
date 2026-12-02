@@ -71,6 +71,7 @@ import waf_evolve as waf_mod
 import captcha as captcha_mod
 import sqli_extract as sqli_extract_mod
 import cloud_identity as cloud_id_mod
+import object_factory as objects_mod
 import wordpress as wordpress_mod
 import findings as findings_mod
 import coverage as coverage_mod
@@ -140,6 +141,7 @@ MODULES = {
     "waf":          ("WAF-aware payload retries with an application oracle", waf_mod),
     "captcha":      ("CAPTCHA enforcement audit (missing/empty/replay tokens)", captcha_mod),
     "cloud_id":     ("Read-only Entra/Graph identity inventory and over-permission", cloud_id_mod),
+    "objects":      ("Object factory: create as owner, test read/write/delete as tester", objects_mod),
     "sqli":         ("SQLi proof via UNION metadata extraction (version/user/db)", sqli_extract_mod),
     "wordpress":    ("WordPress core/plugin surface: versions, REST, xmlrpc, files", wordpress_mod),
 }
@@ -330,6 +332,7 @@ def run_module(name, mod, targets, args, all_findings):
             "captcha": getattr(args, "captcha", None),
             "sqli": getattr(args, "sqli", None),
             "cloud_id": getattr(args, "cloud_id", None),
+            "objects": getattr(args, "objects", None),
             "jwt_audit": getattr(args, "jwt_audit", None),
             "discovery": getattr(args, "discovery", None),
             "oauth": getattr(args, "oauth", None),
@@ -671,6 +674,8 @@ def main():
                           help="JSON SQLi extraction config (endpoint, param, quote, comment)")
     auth_grp.add_argument("--cloud-id",
                           help="JSON Entra/Graph read-only identity inventory config")
+    auth_grp.add_argument("--objects",
+                          help="JSON object-factory config (create/read/update/delete)")
 
     # IDOR
     idor_grp = parser.add_argument_group("IDOR")

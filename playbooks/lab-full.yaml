@@ -8,7 +8,7 @@ phases:
   - name: Authentication
     modules: [auth, jwt_audit, oauth, oauth_flow]
   - name: Access control
-    modules: [authz, idor, graphql_authz, api_advanced, openapi_drive]
+    modules: [authz, idor, graphql_authz, objects, api_advanced, openapi_drive]
   - name: Injection and execution
     modules: [injection, sqli, xss, deser, fileupload, nextjs_rce, coverage_fuzz]
   - name: Business logic and concurrency

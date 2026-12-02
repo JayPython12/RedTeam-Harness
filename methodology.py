@@ -22,7 +22,7 @@ import knowledge
 API_TOP10 = {
     "API1": {
         "name": "Broken Object Level Authorization",
-        "modules": {"authz", "idor", "graphql_authz", "openapi_drive"},
+        "modules": {"authz", "idor", "graphql_authz", "openapi_drive", "objects"},
         "classes": {"access-control"},
     },
     "API2": {
@@ -42,7 +42,7 @@ API_TOP10 = {
     },
     "API5": {
         "name": "Broken Function Level Authorization",
-        "modules": {"authz", "graphql_authz", "openapi_drive"},
+        "modules": {"authz", "graphql_authz", "openapi_drive", "objects"},
         "classes": {"access-control"},
     },
     "API6": {

@@ -392,6 +392,7 @@ K8s/Docker/GraphQL · `websocket` · `fileupload` · `business_logic` · `inject
 (XSS/SQLi/XXE/SSTI/traversal/CRLF) · `ssrf` · `idor` · `auth` · `api_advanced` ·
 `infra` · `race` · `deser` · `oauth` · `cache_poison` · `nextjs_rce` ·
 `defi` / `defi_adv` / `defi_poc` (Foundry, gated) · `agent_binding` · `authz` ·
+`objects` ·
 `race_engine` · `graphql_authz` · `flow_engine` · `ssrf_proof` · `jwt_audit` ·
 `discovery` · `oauth_flow` · `coverage_fuzz` · `openapi_drive`.
 
@@ -447,6 +448,41 @@ A CRITICAL requires the tester/anonymous response to be JSON-equivalent to the
 owner/admin baseline. HTML shells that return 200 for everything are downgraded
 to MEDIUM, not called critical. Mutating requests are skipped unless
 `allow_state_change` is true.
+
+### Object factory (autonomous BOLA/IDOR)
+
+Instead of supplying an object id, let the harness create one as the owner and
+test it as the tester:
+
+```json
+{
+  "confirm": true,
+  "allow_state_change": true,
+  "owner": "owner",
+  "tester": "tester",
+  "anonymous": true,
+  "create": {"method": "POST", "path": "/api/orders",
+             "json": {"sku": "TEST", "qty": 1},
+             "id_path": "id", "expect": [200, 201]},
+  "read":   {"method": "GET", "path": "/api/orders/{id}"},
+  "update": {"method": "PATCH", "path": "/api/orders/{id}",
+             "json": {"qty": 2}},
+  "delete": {"method": "DELETE", "path": "/api/orders/{id}"},
+  "cleanup": true
+}
+```
+
+```bash
+python3 harness.py -t https://api.example --modules objects \
+  --identities identities.json --objects objects.json
+```
+
+Flow: create as owner → read as owner → read as tester → anonymous read →
+tester update → tester delete → owner cleanup. Requires `confirm` and
+`allow_state_change`, two distinct identities, and attempts cleanup on every
+path. A CRITICAL read requires the tester body to be JSON-equivalent to the
+owner baseline; write/delete findings require the owner's later read to reflect
+the change or the object to disappear.
 
 ### Race / TOCTOU (double-spend, limit bypass)
 
