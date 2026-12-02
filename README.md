@@ -147,6 +147,17 @@ runs authz, JWT, SQLi, shadow API and LLM scenarios, and scores TP/FP/TN/FN.
 A regression is a missed vulnerable case or any fixed-mode/false-positive hit.
 See `eval/README.md`.
 
+### SQLi extraction
+
+```bash
+python3 harness.py -t https://app.example --scope scope.yaml \
+  --sqli sqli.json --modules sqli
+```
+
+Confirms UNION column count and extracts DB metadata (`version()`,
+`sqlite_version()`, `@@version`, `database()`, `current_user`) only. No table
+dumps or user rows.
+
 ### CAPTCHA enforcement audit
 
 ```bash

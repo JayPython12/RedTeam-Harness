@@ -69,6 +69,7 @@ import path_probe as path_probe_mod
 import csrf as csrf_mod
 import waf_evolve as waf_mod
 import captcha as captcha_mod
+import sqli_extract as sqli_extract_mod
 import wordpress as wordpress_mod
 import findings as findings_mod
 import coverage as coverage_mod
@@ -135,6 +136,7 @@ MODULES = {
     "csrf":         ("CSRF: missing form tokens + forged-origin state changes", csrf_mod),
     "waf":          ("WAF-aware payload retries with an application oracle", waf_mod),
     "captcha":      ("CAPTCHA enforcement audit (missing/empty/replay tokens)", captcha_mod),
+    "sqli":         ("SQLi proof via UNION metadata extraction (version/user/db)", sqli_extract_mod),
     "wordpress":    ("WordPress core/plugin surface: versions, REST, xmlrpc, files", wordpress_mod),
 }
 
@@ -322,6 +324,7 @@ def run_module(name, mod, targets, args, all_findings):
             "csrf": getattr(args, "csrf", None),
             "waf": getattr(args, "waf", None),
             "captcha": getattr(args, "captcha", None),
+            "sqli": getattr(args, "sqli", None),
             "jwt_audit": getattr(args, "jwt_audit", None),
             "discovery": getattr(args, "discovery", None),
             "oauth": getattr(args, "oauth", None),
@@ -638,6 +641,8 @@ def main():
                           help="JSON WAF-evolution config (confirm, allow_waf_evasion, oracle)")
     auth_grp.add_argument("--captcha",
                           help="JSON CAPTCHA audit config (confirm, allow_state_change, token_field)")
+    auth_grp.add_argument("--sqli",
+                          help="JSON SQLi extraction config (endpoint, param, quote, comment)")
 
     # IDOR
     idor_grp = parser.add_argument_group("IDOR")

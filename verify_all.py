@@ -32,6 +32,7 @@ SUITES = [
     ("verify_injection.py", 120),
     ("verify_injection_fp.py", 150),
     ("verify_sqli_entry.py", 150),
+    ("verify_sqli_extract.py", 150),
     ("verify_ssrf.py", 120),
     ("verify_oob.py", 150),
     ("verify_oob_ext.py", 150),
