@@ -83,9 +83,41 @@ def build_bypass_origins(target_url: str) -> List[Dict]:
         # Scheme confusion
         {"label": "data uri", "origin": "data://"},
         {"label": "javascript scheme", "origin": "javascript://"},
+        {"label": "file scheme", "origin": "file://"},
+        {"label": "chrome-extension", "origin": "chrome-extension://abcdef"},
+        {"label": "android-app", "origin": "android-app://com.evil"},
+        {"label": "capacitor", "origin": "capacitor://evil"},
+
+        # URL parser confusion
+        {"label": "userinfo", "origin": f"https://{base_domain}@evil.com"},
+        {"label": "userinfo reversed", "origin": f"https://evil.com@{base_domain}"},
+        {"label": "fragment", "origin": f"https://evil.com#@{base_domain}"},
+        {"label": "query", "origin": f"https://evil.com?{base_domain}"},
+        {"label": "path suffix", "origin": f"https://evil.com/{base_domain}"},
+        {"label": "semicolon", "origin": f"https://{base_domain};evil.com"},
+        {"label": "comma", "origin": f"https://{base_domain},evil.com"},
+        {"label": "space", "origin": f"https://{base_domain} evil.com"},
+        {"label": "backslash", "origin": f"https://evil.com\\@{base_domain}"},
+        {"label": "encoded dot", "origin": f"https://{base_domain}%2eevil.com"},
+        {"label": "double encoded dot", "origin": f"https://{base_domain}%252eevil.com"},
+        {"label": "trailing dot", "origin": f"https://{base_domain}."},
+        {"label": "uppercase", "origin": f"https://{base_domain.upper()}"},
+        {"label": "port 8443", "origin": f"https://{domain}:8443"},
+        {"label": "http port 443", "origin": f"http://{domain}:443"},
+        {"label": "https port 80", "origin": f"https://{domain}:80"},
+        {"label": "ipv6 loopback", "origin": "http://[::1]"},
+        {"label": "0.0.0.0", "origin": "http://0.0.0.0"},
+        {"label": "localhost subdomain", "origin": "http://localhost.evil.com"},
     ]
 
-    return payloads
+    seen, out = set(), []
+    for payload in payloads:
+        origin = payload["origin"]
+        if origin in seen:
+            continue
+        seen.add(origin)
+        out.append(payload)
+    return out[:32]
 
 
 def analyze_cors_response(r: requests.Response, payload: Dict, url: str):
