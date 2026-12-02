@@ -129,7 +129,9 @@ def scope_headers(server):
 def load():
     yaml_text = ("engagement: t\nin_scope:\n  - '*.example.test'\n"
                  "exclude:\n  - '*.bad.example.test'\n"
-                 "headers:\n  X-Test: '1'\nmax_rps: 4.5\n")
+                 "headers:\n  X-Test: '1'\nmax_rps: 4.5\n"
+                 "assessment:\n  type: client\n  client: Acme\n"
+                 "  authorization: SOW-1\n")
     with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as fh:
         fh.write(yaml_text)
         ypath = fh.name
@@ -140,7 +142,8 @@ def load():
     b = S.Scope.load(jpath)
     return (a.permits_host("x.example.test") and not a.permits_host("x.bad.example.test")
             and b.permits_host("x.example.test") and a.engagement == "t"
-            and a.headers.get("X-Test") == "1" and a.max_rps == 4.5)
+            and a.headers.get("X-Test") == "1" and a.max_rps == 4.5
+            and a.assessment.get("client") == "Acme")
 
 
 def burst():
@@ -155,7 +158,9 @@ def report_header():
     import harness
     from pathlib import Path
     sc = S.Scope(engagement="eng-1", in_scope=["*.example.test"],
-                 exclude=["*.bad.example.test"])
+                 exclude=["*.bad.example.test"],
+                 assessment={"type": "client", "client": "Acme",
+                             "authorization": "SOW-1"})
     finding = {"severity": "LOW", "title": "t", "module": "m",
                "url": "https://a.example.test", "detail": "d"}
     with tempfile.TemporaryDirectory() as d:
@@ -164,7 +169,8 @@ def report_header():
         text = Path(md).read_text()
     return ("**Engagement:** eng-1" in text
             and "**In scope:** *.example.test" in text
-            and "**Excluded:** *.bad.example.test" in text)
+            and "**Excluded:** *.bad.example.test" in text
+            and "**Authorization:** SOW-1" in text)
 
 
 def main():

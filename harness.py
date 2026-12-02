@@ -466,6 +466,19 @@ def generate_report(findings, output_dir, targets, scope=None):
             f"**Window:** {scope.window or '(unbounded)'}",
             "",
         ]
+        assessment = getattr(scope, "assessment", {}) or {}
+        if assessment:
+            lines += [
+                "## Assessment",
+                "",
+                f"**Type:** {assessment.get('type', 'security assessment')}",
+                f"**Client:** {assessment.get('client', '(internal)')}",
+                f"**Assessor:** {assessment.get('assessor', '(unspecified)')}",
+                f"**Authorization:** {assessment.get('authorization', '(recorded in scope file)')}",
+                f"**Classification:** {assessment.get('classification', 'Confidential')}",
+                f"**Methodology:** {', '.join(assessment.get('methodology') or []) or '(unspecified)'}",
+                "",
+            ]
     lines += [
         "## Summary",
         f"",

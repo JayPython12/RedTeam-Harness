@@ -143,7 +143,7 @@ def _parse_rule(raw):
 
 class Scope:
     def __init__(self, engagement="", in_scope=(), exclude=(), window=None,
-                 contacts=None, headers=None, max_rps=None):
+                 contacts=None, headers=None, max_rps=None, assessment=None):
         self.engagement = engagement
         self.in_scope = [str(p) for p in (in_scope or [])]
         self.exclude = [str(p) for p in (exclude or [])]
@@ -151,6 +151,7 @@ class Scope:
         self.contacts = contacts
         self.headers = dict(headers or {})
         self.max_rps = float(max_rps) if max_rps else None
+        self.assessment = dict(assessment or {})
         self._includes = [r for r in (_parse_rule(p) for p in self.in_scope) if r]
         self._excludes = [r for r in (_parse_rule(p) for p in self.exclude) if r]
         self._start = self._end = None
@@ -178,6 +179,7 @@ class Scope:
             contacts=data.get("contacts"),
             headers=data.get("headers"),
             max_rps=data.get("max_rps"),
+            assessment=data.get("assessment"),
         )
 
     def permits_host(self, host):
@@ -222,7 +224,8 @@ class Scope:
         return (f"engagement={self.engagement or '(unnamed)'} "
                 f"in_scope={self.in_scope} exclude={self.exclude or '(none)'} "
                 f"window={self.window or '(unbounded)'} "
-                f"headers={hdrs} max_rps={self.max_rps or '(cli)'}")
+                f"headers={hdrs} max_rps={self.max_rps or '(cli)'} "
+                f"assessment={self.assessment.get('type', '(unspecified)')}")
 
 
 class RateLimiter:
