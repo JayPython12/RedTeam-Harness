@@ -137,6 +137,17 @@ runs authz, JWT, SQLi, shadow API and LLM scenarios, and scores TP/FP/TN/FN.
 A regression is a missed vulnerable case or any fixed-mode/false-positive hit.
 See `eval/README.md`.
 
+### WAF-aware payload retries
+
+```bash
+python3 harness.py -t https://app.example --scope scope.yaml \
+  --waf waf.json --modules waf
+```
+
+Opt-in only (`confirm` + `allow_waf_evasion`). Detects a block response, tries
+deterministic mutations, and reports only when the application oracle still
+fires. A WAF bypass without proof is not a finding.
+
 ### CSRF checks
 
 ```bash

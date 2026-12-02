@@ -39,6 +39,7 @@ SUITES = [
     ("verify_auth.py", 120),
     ("verify_cors.py", 120),
     ("verify_csrf.py", 150),
+    ("verify_waf_evolve.py", 150),
     ("verify_framework.py", 120),
     ("verify_protocol.py", 120),
     ("verify_cloud.py", 150),

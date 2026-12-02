@@ -67,6 +67,7 @@ import ai_app as ai_mod
 import blind_xss as blind_xss_mod
 import path_probe as path_probe_mod
 import csrf as csrf_mod
+import waf_evolve as waf_mod
 import wordpress as wordpress_mod
 import findings as findings_mod
 import coverage as coverage_mod
@@ -131,6 +132,7 @@ MODULES = {
     "xss":          ("Stored/blind XSS confirmed by an OOB callback", blind_xss_mod),
     "paths":        ("Wordlist API path discovery (read-only, soft-404 aware)", path_probe_mod),
     "csrf":         ("CSRF: missing form tokens + forged-origin state changes", csrf_mod),
+    "waf":          ("WAF-aware payload retries with an application oracle", waf_mod),
     "wordpress":    ("WordPress core/plugin surface: versions, REST, xmlrpc, files", wordpress_mod),
 }
 
@@ -316,6 +318,7 @@ def run_module(name, mod, targets, args, all_findings):
             "xss": getattr(args, "xss", None),
             "wordlist": getattr(args, "api_wordlist", None),
             "csrf": getattr(args, "csrf", None),
+            "waf": getattr(args, "waf", None),
             "jwt_audit": getattr(args, "jwt_audit", None),
             "discovery": getattr(args, "discovery", None),
             "oauth": getattr(args, "oauth", None),
@@ -628,6 +631,8 @@ def main():
                           help="Wordlist for --modules paths (default wordlists/api.txt)")
     auth_grp.add_argument("--csrf",
                           help="JSON CSRF active config (confirm, allow_state_change, endpoints)")
+    auth_grp.add_argument("--waf",
+                          help="JSON WAF-evolution config (confirm, allow_waf_evasion, oracle)")
 
     # IDOR
     idor_grp = parser.add_argument_group("IDOR")
