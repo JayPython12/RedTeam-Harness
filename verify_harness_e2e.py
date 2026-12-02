@@ -64,11 +64,17 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         cfg_path = Path(tmp) / "cfg.json"
         cfg_path.write_text(json.dumps(cfg))
+        pb_path = Path(tmp) / "e2e.yaml"
+        pb_path.write_text(
+            "name: e2e\n"
+            "phases:\n"
+            "  - name: Agent binding\n"
+            "    modules: [agent_binding]\n")
 
         proc = subprocess.run(
             [sys.executable, "harness.py",
              "-t", f"http://127.0.0.1:{port}",
-             "--modules", "agent_binding",
+             "--playbook", str(pb_path),
              "--agent-payload", str(cfg_path),
              "--module-timeout", "15",
              "-o", tmp],
@@ -87,14 +93,22 @@ def main():
             "json report": len(js) == 1,
         }
         finding_ok = False
+        methodology_ok = False
         if js:
             try:
                 data = json.loads(js[0].read_text())
                 finding_ok = any(f.get("module") == "agent_binding"
                                  for f in data)
+                methodology_ok = any(isinstance(f.get("api_top10"), list)
+                                     for f in data)
             except Exception:
                 finding_ok = False
         checks["json contains finding"] = finding_ok
+        checks["json methodology metadata"] = methodology_ok
+        checks["playbook printed"] = "[PLAYBOOK] e2e" in out
+        checks["report methodology section"] = any(
+            "## Methodology Coverage" in p.read_text()
+            for p in md)
 
         ok = all(checks.values())
         for name, val in checks.items():

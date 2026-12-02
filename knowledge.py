@@ -111,10 +111,114 @@ GUIDE = {
 }
 
 
+# MITRE ATT&CK (Enterprise) mapping. IDs/tactics are stable public identifiers.
+# This is methodology metadata, not a claim that the finding is an APT technique.
+ATTACK = {
+    "access-control": [
+        ("T1190", "Exploit Public-Facing Application", "Initial Access"),
+        ("T1078", "Valid Accounts", "Privilege Escalation"),
+    ],
+    "auth-bypass": [
+        ("T1190", "Exploit Public-Facing Application", "Initial Access"),
+        ("T1078", "Valid Accounts", "Defense Evasion"),
+    ],
+    "jwt": [
+        ("T1550.001", "Use Alternate Authentication Material: Application Access Token", "Defense Evasion"),
+        ("T1078", "Valid Accounts", "Persistence"),
+    ],
+    "sqli": [("T1190", "Exploit Public-Facing Application", "Initial Access")],
+    "xss": [
+        ("T1059.007", "Command and Scripting Interpreter: JavaScript", "Execution"),
+        ("T1185", "Browser Session Hijacking", "Collection"),
+    ],
+    "ssrf": [
+        ("T1190", "Exploit Public-Facing Application", "Initial Access"),
+        ("T1090", "Proxy", "Command and Control"),
+    ],
+    "mass-assignment": [("T1190", "Exploit Public-Facing Application", "Initial Access")],
+    "path-traversal": [
+        ("T1190", "Exploit Public-Facing Application", "Initial Access"),
+        ("T1083", "File and Directory Discovery", "Discovery"),
+    ],
+    "cors": [
+        ("T1185", "Browser Session Hijacking", "Collection"),
+        ("T1190", "Exploit Public-Facing Application", "Initial Access"),
+    ],
+    "race": [("T1190", "Exploit Public-Facing Application", "Initial Access")],
+    "exposure": [
+        ("T1213", "Data from Information Repositories", "Collection"),
+        ("T1083", "File and Directory Discovery", "Discovery"),
+    ],
+    "open-redirect": [
+        ("T1190", "Exploit Public-Facing Application", "Initial Access"),
+        ("T1566.002", "Phishing: Spearphishing Link", "Initial Access"),
+    ],
+    "crlf": [("T1190", "Exploit Public-Facing Application", "Initial Access")],
+    "vulnerable-component": [
+        ("T1190", "Exploit Public-Facing Application", "Initial Access"),
+        ("T1203", "Exploitation for Client Execution", "Execution"),
+    ],
+    "misconfig": [
+        ("T1190", "Exploit Public-Facing Application", "Initial Access"),
+        ("T1083", "File and Directory Discovery", "Discovery"),
+    ],
+    "command-injection": [
+        ("T1059", "Command and Scripting Interpreter", "Execution"),
+    ],
+    "deserialization": [
+        ("T1059", "Command and Scripting Interpreter", "Execution"),
+        ("T1203", "Exploitation for Client Execution", "Execution"),
+    ],
+    "file-upload": [
+        ("T1505.003", "Server Software Component: Web Shell", "Persistence"),
+        ("T1105", "Ingress Tool Transfer", "Command and Control"),
+    ],
+    "cloud": [
+        ("T1552.005", "Unsecured Credentials: Cloud Instance Metadata API", "Credential Access"),
+        ("T1526", "Cloud Service Discovery", "Discovery"),
+    ],
+    "ai": [
+        ("T1213", "Data from Information Repositories", "Collection"),
+        ("T1552", "Unsecured Credentials", "Credential Access"),
+    ],
+    "recon": [
+        ("T1595", "Active Scanning", "Reconnaissance"),
+        ("T1590", "Gather Victim Network Information", "Reconnaissance"),
+    ],
+    "nmap": [
+        ("T1595", "Active Scanning", "Reconnaissance"),
+        ("T1592", "Gather Victim Host Information", "Reconnaissance"),
+    ],
+    "captcha": [("T1136", "Create Account", "Persistence")],
+    "shadow_api": [
+        ("T1190", "Exploit Public-Facing Application", "Initial Access"),
+        ("T1083", "File and Directory Discovery", "Discovery"),
+    ],
+}
+
+TACTIC_ORDER = [
+    "Reconnaissance", "Resource Development", "Initial Access", "Execution",
+    "Persistence", "Privilege Escalation", "Defense Evasion", "Credential Access",
+    "Discovery", "Lateral Movement", "Collection", "Command and Control",
+    "Exfiltration", "Impact",
+]
+
+
+def attacks_for(finding):
+    cls = str(finding.get("class") or "")
+    module = str(finding.get("module") or "")
+    rows = ATTACK.get(cls) or ATTACK.get(module) or []
+    return [{"id": tid, "name": name, "tactic": tactic}
+            for tid, name, tactic in rows]
+
+
 def annotate(finding):
-    """Add cwe / wstg / remediation if the class is known."""
+    """Add cwe / wstg / remediation / ATT&CK if the class is known."""
     cls = str(finding.get("class") or finding.get("module") or "")
     guide = GUIDE.get(cls)
+    attacks = attacks_for(finding)
+    if attacks:
+        finding.setdefault("attack", attacks)
     if not guide:
         return finding
     finding.setdefault("cwe", guide["cwe"])

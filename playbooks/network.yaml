@@ -1,0 +1,15 @@
+name: network
+description: Network-facing web estate assessment. Host discovery and service
+  fingerprinting feed HTTP checks; keep scanning inside the authorized range.
+frameworks: [PTES, MITRE-ATTACK, OWASP-WSTG]
+phases:
+  - name: Reconnaissance
+    modules: [recon, paths, discovery]
+  - name: Exposed data and services
+    modules: [creds, infra, framework, wordpress]
+  - name: Injection
+    modules: [injection, sqli]
+  - name: Server-side requests
+    modules: [ssrf, ssrf_proof]
+  - name: Transport and control
+    modules: [cors, cache_poison, waf]

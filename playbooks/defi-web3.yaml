@@ -1,0 +1,15 @@
+name: defi-web3
+description: DeFi and Web3 API assessment. Signature, replay and oracle checks
+  are protocol-agnostic and only run against authorized deployments.
+frameworks: [OWASP-API-Top10-2023, MITRE-ATTACK, WSTG]
+phases:
+  - name: Reconnaissance
+    modules: [recon, discovery, paths]
+  - name: DeFi surface
+    modules: [defi, defi_adv, defi_poc]
+  - name: Signed actions and replay
+    modules: [agent_binding, desync, race_engine]
+  - name: Authorization
+    modules: [authz, idor, openapi_drive]
+  - name: Supporting web surface
+    modules: [injection, ssrf, cors]

@@ -193,6 +193,21 @@ Passive: flags POST forms without a recognised anti-CSRF token.
 Active: `--csrf csrf.json` with `confirm` + `allow_state_change` sends a
 forged-Origin request and reports a 2xx as a candidate.
 
+### Methodology playbooks and coverage
+
+```bash
+python3 harness.py -t https://app.example --scope scope.yaml \
+  --playbook playbooks/web-api.yaml
+```
+
+Playbooks order modules by PTES phase and are validated against the module
+registry. Findings carry MITRE ATT&CK techniques and OWASP API Top 10 (2023)
+categories; the report adds an ATT&CK tactic table and an API1-API10
+`finding / tested / not tested` table.
+
+Shipped: `web-api`, `cloud-identity`, `network`, `defi-web3`, `lab-full`.
+Sources and license notes: `docs/methodology-sources.md`.
+
 ### Cheatsheet-derived payloads
 
 SQLi/XSS/SSRF payload patterns and the API wordlist include curated entries

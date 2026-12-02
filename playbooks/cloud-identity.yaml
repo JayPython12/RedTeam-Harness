@@ -1,0 +1,17 @@
+name: cloud-identity
+description: Cloud and identity-focused assessment for authorized tenants and
+  APIs. Emphasises metadata exposure, token trust and cross-tenant access.
+frameworks: [OWASP-API-Top10-2023, MITRE-ATTACK, WSTG]
+phases:
+  - name: Reconnaissance
+    modules: [recon, discovery, shadow_api]
+  - name: Credential and metadata exposure
+    modules: [ssrf, cloud, ssrf_proof, creds]
+  - name: Authentication and token trust
+    modules: [auth, jwt_audit, oauth_flow]
+  - name: Authorization boundaries
+    modules: [authz, idor, graphql_authz, openapi_drive]
+  - name: Data and AI surfaces
+    modules: [ai, protocol]
+  - name: Control validation
+    modules: [waf, captcha]

@@ -1,0 +1,23 @@
+name: web-api
+description: Standard authorized web/API assessment. Ordered by PTES phase and
+  mapped to OWASP WSTG, OWASP API Top 10 (2023) and MITRE ATT&CK.
+frameworks: [OWASP-WSTG, OWASP-API-Top10-2023, MITRE-ATTACK, PTES]
+phases:
+  - name: Reconnaissance
+    modules: [recon, discovery, paths, shadow_api, openapi_drive]
+  - name: Authentication
+    modules: [auth, jwt_audit, oauth_flow]
+  - name: Access control
+    modules: [authz, idor, graphql_authz]
+  - name: Injection and execution
+    modules: [injection, sqli, xss, deser, fileupload]
+  - name: Business logic
+    modules: [bizlogic, flow_engine, race_engine]
+  - name: Client and infrastructure
+    modules: [cors, csrf, framework, wordpress, infra, cache_poison]
+  - name: Cloud and SSRF
+    modules: [ssrf, ssrf_proof, cloud]
+  - name: API consumption and AI
+    modules: [ai, protocol]
+  - name: Control validation
+    modules: [waf, captcha]

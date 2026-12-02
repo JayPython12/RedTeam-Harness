@@ -78,6 +78,7 @@ import redact
 import profiles as profiles_mod
 import oob as oob_mod
 import soft404
+import methodology
 
 
 BANNER = """
@@ -438,8 +439,10 @@ def filter_catchall(findings, targets, identities_path=None):
     return kept, dropped
 
 
-def generate_report(findings, output_dir, targets, scope=None):
+def generate_report(findings, output_dir, targets, scope=None,
+                    selected_modules=None):
     """Generate markdown + JSON report."""
+    methodology.annotate_findings(findings)
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     report_dir = Path(output_dir) / "reports"
     report_dir.mkdir(parents=True, exist_ok=True)
@@ -499,7 +502,8 @@ def generate_report(findings, output_dir, targets, scope=None):
         if count:
             lines.append(f"| {sev} | {count} |")
 
-    lines += ["", "---", ""]
+    lines += ["", methodology.render_report_section(findings, selected_modules),
+              "---", ""]
 
     for sev in ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]:
         sev_findings = by_sev.get(sev, [])
@@ -519,6 +523,14 @@ def generate_report(findings, output_dir, targets, scope=None):
                 f"- **WSTG:** {', '.join(f.get('wstg') or []) or 'n/a'}",
                 f"- **Detail:** {f.get('detail', '')}",
             ]
+            attacks = f.get("attack") or []
+            if attacks:
+                lines.append("- **ATT&CK:** " + ", ".join(
+                    f"{a.get('id')} {a.get('name')} ({a.get('tactic')})"
+                    for a in attacks))
+            if f.get("api_top10"):
+                lines.append("- **OWASP API Top 10:** "
+                             + ", ".join(f["api_top10"]))
             request = f.get("request") or {}
             if request.get("url"):
                 ident = request.get("identity")
@@ -571,6 +583,8 @@ def main():
     mod_grp = parser.add_argument_group("Modules")
     mod_grp.add_argument("--modules", default="all",
                          help="Comma-separated modules: recon,auth,ssrf,idor,cors,defi (default: all)")
+    mod_grp.add_argument("--playbook",
+                         help="YAML playbook that sets module order (e.g. playbooks/web-api.yaml)")
     mod_grp.add_argument("--profile", choices=["all", "stable"], default="all",
                          help="stable = modules with a dedicated suite and lab track record")
     mod_grp.add_argument("--full", action="store_true",
@@ -729,8 +743,21 @@ def main():
     scope_mod.install_guard(sc, limiter, coverage=cov)
 
     # Determine which modules to run
+    playbook_data = None
+    if getattr(args, "playbook", None):
+        try:
+            playbook_data = methodology.playbook(args.playbook)
+            methodology.ordered_modules(playbook_data, MODULES)
+        except Exception as e:  # noqa: BLE001
+            print(f"[!] playbook: {e}")
+            sys.exit(2)
+        print(f"[PLAYBOOK] {playbook_data.get('name', '(unnamed)')}: "
+              f"{methodology.summarize(playbook_data)}")
+
     if args.full:
         selected = list(MODULES.keys())
+    elif args.modules == "all" and playbook_data:
+        selected = methodology.ordered_modules(playbook_data, MODULES)
     elif args.modules == "all":
         selected = list(MODULES.keys())
     else:
@@ -804,7 +831,8 @@ def main():
     if all_findings:
         report_findings = (all_findings if args.no_redact
                            else redact.redact_all(all_findings))
-        generate_report(report_findings, args.output, targets, scope=sc)
+        generate_report(report_findings, args.output, targets, scope=sc,
+                        selected_modules=selected)
 
     if getattr(args, "oob_handle", None):
         args.oob_handle.stop()

@@ -1,0 +1,23 @@
+name: lab-full
+description: Full module order for an isolated lab. Every module is included,
+  including DeFi and exploit-PoC runners that require explicit config.
+frameworks: [OWASP-WSTG, OWASP-API-Top10-2023, MITRE-ATTACK, PTES]
+phases:
+  - name: Reconnaissance
+    modules: [recon, discovery, paths, shadow_api, openapi_drive, creds]
+  - name: Authentication
+    modules: [auth, jwt_audit, oauth, oauth_flow]
+  - name: Access control
+    modules: [authz, idor, graphql_authz, api_advanced, openapi_drive]
+  - name: Injection and execution
+    modules: [injection, sqli, xss, deser, fileupload, nextjs_rce, coverage_fuzz]
+  - name: Business logic and concurrency
+    modules: [bizlogic, flow_engine, race, race_engine]
+  - name: Client and infrastructure
+    modules: [cors, csrf, framework, wordpress, infra, cache_poison, websocket]
+  - name: Server-side and cloud
+    modules: [ssrf, ssrf_proof, cloud]
+  - name: DeFi and signed actions
+    modules: [defi, defi_adv, defi_poc, agent_binding, desync, protocol]
+  - name: AI and control validation
+    modules: [ai, waf, captcha]
