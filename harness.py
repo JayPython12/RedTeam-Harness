@@ -68,6 +68,7 @@ import blind_xss as blind_xss_mod
 import path_probe as path_probe_mod
 import csrf as csrf_mod
 import waf_evolve as waf_mod
+import captcha as captcha_mod
 import wordpress as wordpress_mod
 import findings as findings_mod
 import coverage as coverage_mod
@@ -133,6 +134,7 @@ MODULES = {
     "paths":        ("Wordlist API path discovery (read-only, soft-404 aware)", path_probe_mod),
     "csrf":         ("CSRF: missing form tokens + forged-origin state changes", csrf_mod),
     "waf":          ("WAF-aware payload retries with an application oracle", waf_mod),
+    "captcha":      ("CAPTCHA enforcement audit (missing/empty/replay tokens)", captcha_mod),
     "wordpress":    ("WordPress core/plugin surface: versions, REST, xmlrpc, files", wordpress_mod),
 }
 
@@ -319,6 +321,7 @@ def run_module(name, mod, targets, args, all_findings):
             "wordlist": getattr(args, "api_wordlist", None),
             "csrf": getattr(args, "csrf", None),
             "waf": getattr(args, "waf", None),
+            "captcha": getattr(args, "captcha", None),
             "jwt_audit": getattr(args, "jwt_audit", None),
             "discovery": getattr(args, "discovery", None),
             "oauth": getattr(args, "oauth", None),
@@ -633,6 +636,8 @@ def main():
                           help="JSON CSRF active config (confirm, allow_state_change, endpoints)")
     auth_grp.add_argument("--waf",
                           help="JSON WAF-evolution config (confirm, allow_waf_evasion, oracle)")
+    auth_grp.add_argument("--captcha",
+                          help="JSON CAPTCHA audit config (confirm, allow_state_change, token_field)")
 
     # IDOR
     idor_grp = parser.add_argument_group("IDOR")

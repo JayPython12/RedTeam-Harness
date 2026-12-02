@@ -147,6 +147,17 @@ runs authz, JWT, SQLi, shadow API and LLM scenarios, and scores TP/FP/TN/FN.
 A regression is a missed vulnerable case or any fixed-mode/false-positive hit.
 See `eval/README.md`.
 
+### CAPTCHA enforcement audit
+
+```bash
+python3 harness.py -t https://app.example --scope scope.yaml \
+  --captcha captcha.json --modules captcha
+```
+
+Detects reCAPTCHA/hCaptcha/Turnstile, then tests omitted, empty, static and
+replayed tokens. Reports only when the action succeeds without a valid
+single-use token. It does **not** solve CAPTCHAs.
+
 ### WAF-aware payload retries
 
 ```bash
