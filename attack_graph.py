@@ -106,6 +106,7 @@ def build(findings, external=None):
                           "label": "Internet"}}
     edges = []
     entries = ["internet"]
+    entry_identities = []
 
     for finding in findings:
         url = finding.get("url") or (finding.get("request") or {}).get("url") or ""
@@ -135,6 +136,7 @@ def build(findings, external=None):
         elif src_kind == "identity":
             ident = _identity_label(finding)
             src = _node(nodes, f"identity:{ident}", "identity", ident)
+            entry_identities.append(src)
         else:
             continue
 
@@ -164,6 +166,8 @@ def build(findings, external=None):
         _edge(edges, src, dst, action, finding, sev, conf)
 
     _connectors(nodes, edges)
+    entries += [item for item in dict.fromkeys(entry_identities)
+                if item not in entries]
 
     if external:
         for node in external.get("nodes") or []:
@@ -179,8 +183,7 @@ def build(findings, external=None):
                           "severity": str(edge.get("severity") or "INFO").upper(),
                           "confidence": str(edge.get("confidence") or "candidate")})
         entries = list(dict.fromkeys(
-            list(external.get("entries") or []) +
-            (["internet"] if "internet" in nodes else [])))
+            list(external.get("entries") or []) + entries))
 
     return {"nodes": list(nodes.values()), "edges": edges, "entries": entries}
 

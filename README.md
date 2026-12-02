@@ -210,6 +210,9 @@ Sources and license notes: `docs/methodology-sources.md`.
 
 ### Attack paths and identity graphs
 
+Reports are generated even when a scan finds nothing, so a clean result still
+delivers methodology coverage and an empty path set.
+
 Every report includes `## Inferred Attack Paths` and an
 `attack_paths_<ts>.json` artifact. Edges cite the finding that produced them;
 connector edges are marked `inferred`.

@@ -842,12 +842,13 @@ def main():
         print(f"\n\033[1;33m[SCOPE]\033[0m blocked "
               f"{len(scope_mod.BLOCKED)} out-of-scope request(s)")
 
-    if all_findings:
-        report_findings = (all_findings if args.no_redact
-                           else redact.redact_all(all_findings))
-        generate_report(report_findings, args.output, targets, scope=sc,
-                        selected_modules=selected,
-                        graph_input=getattr(args, "graph_input", None))
+    # Always produce a report: a clean result is still an assessment
+    # deliverable with methodology coverage and an empty attack-path set.
+    report_findings = (all_findings if args.no_redact
+                       else redact.redact_all(all_findings))
+    generate_report(report_findings, args.output, targets, scope=sc,
+                    selected_modules=selected,
+                    graph_input=getattr(args, "graph_input", None))
 
     if getattr(args, "oob_handle", None):
         args.oob_handle.stop()
