@@ -29,6 +29,7 @@ SUITES = [
     ("verify_differential.py", 120),
     ("verify_idor.py", 120),
     ("verify_injection.py", 120),
+    ("verify_injection_fp.py", 150),
     ("verify_ssrf.py", 120),
     ("verify_oob.py", 150),
     ("verify_oob_ext.py", 150),

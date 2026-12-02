@@ -452,8 +452,20 @@ SSTI_RCE = {
 }
 
 def test_ssti(url: str, session: requests.Session, params: List[Dict]):
-    """Test for Server-Side Template Injection."""
+    """Test for Server-Side Template Injection with a baseline guard."""
     for param in params:
+        try:
+            if param["type"] == "get":
+                baseline = session.get(
+                    _with_param(url, param["name"], param.get("original", "x")),
+                    verify=False, timeout=8)
+            else:
+                baseline = session.post(
+                    url, data={param["name"]: param.get("original", "x")},
+                    verify=False, timeout=8)
+            baseline_text = baseline.text or ""
+        except Exception:  # noqa: BLE001
+            baseline_text = ""
         for payload, expected, engine in SSTI_DETECTION:
             try:
                 if param["type"] == "get":
@@ -463,6 +475,10 @@ def test_ssti(url: str, session: requests.Session, params: List[Dict]):
                     r = session.post(url, data={param["name"]: payload},
                                      verify=False, timeout=8)
 
+                # 49/56/etc. often occur in normal data. Require the marker
+                # to be absent from the baseline and the body to change.
+                if expected in baseline_text or (r.text or "") == baseline_text:
+                    continue
                 if expected in r.text:
                     finding("CRITICAL", f"SSTI ({engine}): {param['name']}",
                             url if param["type"] != "get" else test_url,
@@ -579,13 +595,8 @@ def test_crlf(url: str, session: requests.Session):
                             test_url, payload,
                             f"injected header: {dict(r.headers)}")
                     return   # dedupe
-                # Response-splitting heuristic: only when body has a SCRIPT that wasn't requested
-                if "<script>" in (r.text or "") and "text/html" in r.headers.get("Content-Type", ""):
-                    # That's every SPA too — require the payload token to be reflected
-                    if payload.split("=")[-1].strip() in (r.text or ""):
-                        finding("HIGH", f"HTTP Response Splitting via {param}",
-                                test_url, payload, r.text[:200])
-                        return
+                # No body-based response-splitting heuristic: every SPA
+                # reflects markup; only an injected header is evidence.
             except Exception:
                 continue
 
