@@ -267,6 +267,11 @@ def _guarded_request(self, method, url, *args, **kwargs):
     return self._original_request(method, url, *args, **kwargs)
 
 
+def current_scope():
+    """Return the scope installed for this process, if any."""
+    return _STATE.get("scope")
+
+
 def install_guard(scope, limiter=None, headers=None, coverage=None):
     """Install (or reconfigure) the global guard. Idempotent."""
     global _PATCHED

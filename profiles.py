@@ -11,7 +11,7 @@ STABLE = [
     "oauth_flow", "shadow_api", "ai_app", "wordpress", "creds", "cors",
     "fileupload", "recon", "api_advanced", "business_logic", "deserialization",
     "oauth_sso", "framework", "infra", "cloud", "agent_binding", "desync",
-    "objects", "cloud_id",
+    "objects", "cloud_id", "xss_context",
 ]
 EXPERIMENTAL = ["defi", "defi_adv", "defi_poc", "protocol", "websocket",
                 "cache_poison", "nextjs_rce", "race_smuggling"]

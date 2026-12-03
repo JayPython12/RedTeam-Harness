@@ -307,6 +307,33 @@ source exposure. A system-prompt leak is reported only when a non-guessable
 anchor repeats **verbatim in two fresh sessions**; injection compliance alone
 is not a finding. `allow_prompt: true` is required before any chat/RAG request.
 
+### Context-aware XSS
+
+```json
+{
+  "confirm": true,
+  "allow_payload": true,
+  "allow_state_change": false,
+  "browser": true,
+  "endpoints": [
+    {"method": "GET", "path": "/search", "param": "q"}
+  ]
+}
+```
+
+```bash
+python3 harness.py -t https://app.example --scope scope.yaml \
+  --xss-context xss.json --modules xss_context
+```
+
+The module injects a benign marker, classifies the reflection (HTML text,
+quoted/unquoted attribute, comment, tag block, script block, JS string,
+template literal, URL attribute, XML), then tries payloads for that context.
+It reports **HIGH/confirmed** only when headless Chrome observes the dialog;
+otherwise an unescaped executable reflection is **MEDIUM/candidate**. JSON
+responses are skipped because they are not an executable document without a
+browser-side sink. POST form checks require `allow_state_change`.
+
 ### Shadow API inventory
 
 ```bash
@@ -389,7 +416,7 @@ anonymous JSON-equivalent to the owner baseline is CRITICAL. Public operations
 swagger/health · `cors` · `framework` Spring/Laravel/Django/Rails/WP/Drupal/
 Struts/Log4Shell · `protocol` gRPC/WebDAV/SMTP/JSONP/HTTP2 · `cloud` IMDS/ECS/
 K8s/Docker/GraphQL · `websocket` · `fileupload` · `business_logic` · `injection`
-(XSS/SQLi/XXE/SSTI/traversal/CRLF) · `ssrf` · `idor` · `auth` · `api_advanced` ·
+(XSS/SQLi/XXE/SSTI/traversal/CRLF) · `xss_context` · `ssrf` · `idor` · `auth` · `api_advanced` ·
 `infra` · `race` · `deser` · `oauth` · `cache_poison` · `nextjs_rce` ·
 `defi` / `defi_adv` / `defi_poc` (Foundry, gated) · `agent_binding` · `authz` ·
 `objects` ·

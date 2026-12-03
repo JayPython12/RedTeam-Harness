@@ -10,7 +10,7 @@ phases:
   - name: Access control
     modules: [authz, idor, graphql_authz, objects, api_advanced, openapi_drive]
   - name: Injection and execution
-    modules: [injection, sqli, xss, deser, fileupload, nextjs_rce, coverage_fuzz]
+    modules: [injection, sqli, xss, xss_context, deser, fileupload, nextjs_rce, coverage_fuzz]
   - name: Business logic and concurrency
     modules: [bizlogic, flow_engine, race, race_engine]
   - name: Client and infrastructure

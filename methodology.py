@@ -59,7 +59,8 @@ API_TOP10 = {
         "name": "Security Misconfiguration",
         "modules": {"cors", "infra", "framework", "creds", "paths",
                     "wordpress", "waf", "captcha"},
-        "classes": {"cors", "misconfig", "exposure", "open-redirect", "crlf"},
+        "classes": {"cors", "misconfig", "exposure", "open-redirect", "crlf",
+                    "xss"},
     },
     "API9": {
         "name": "Improper Inventory Management",
