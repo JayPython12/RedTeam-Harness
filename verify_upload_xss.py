@@ -7,6 +7,8 @@ import io
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -52,6 +54,23 @@ class H(BaseHTTPRequestHandler):
             return self._send(404, "text/plain", "not found")
         name = unquote(self.path.rsplit("/", 1)[-1])
         content = FILES.get(name, b"")
+        if name.lower().endswith(".jpg") and shutil.which("exiftool"):
+            path = None
+            artist = ""
+            try:
+                fd, path = tempfile.mkstemp(suffix=".jpg")
+                os.write(fd, content)
+                os.close(fd)
+                out = subprocess.run(["exiftool", "-s3", "-Artist", path],
+                                     capture_output=True, text=True, timeout=10)
+                artist = (out.stdout or "").strip()
+            finally:
+                if path:
+                    try: os.unlink(path)
+                    except OSError: pass
+            shown = html.escape(artist) if MODE == "fixed" else artist
+            return self._send(200, "text/html",
+                              f"<html><body><div>{shown}</div></body></html>")
         if name.lower().endswith(".svg") and content.lstrip().startswith(b"<svg"):
             if MODE == "fixed":
                 content = b"<svg xmlns='http://www.w3.org/2000/svg'/>"
@@ -92,7 +111,7 @@ def run_case(name, mode, confirm, check):
         json.dump({"confirm": confirm, "allow_upload": confirm, "browser": True,
                    "upload": {"path": "/upload", "field": "file"},
                    "retrieval": {"path": "/files/{name}"},
-                   "max_payloads": 2}, open(cfg, "w"))
+                   "max_payloads": 3}, open(cfg, "w"))
         open(scope, "w").write('engagement: upload-test\nin_scope: ["127.0.0.1"]\n')
         from scope import Scope, install_guard
         install_guard(Scope.load(scope))
@@ -117,6 +136,9 @@ def main():
                                for x in f)),
         run_case("SVG content -> stored XSS", "vuln", True,
                  lambda f: any(x["severity"] == "HIGH" and "svg" in x["title"].lower()
+                               for x in f)),
+        run_case("EXIF Artist -> stored XSS", "vuln", True,
+                 lambda f: any(x["severity"] == "HIGH" and "metadata" in x["title"]
                                for x in f)),
         run_case("escaped/sanitized -> no finding", "fixed", True,
                  lambda f: len(f) == 0),

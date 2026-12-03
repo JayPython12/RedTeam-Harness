@@ -5,7 +5,7 @@ Covers the upload-specific cases from the field guide:
 
   * filename reflected on a retrieval page
   * SVG content with an onload handler
-  * optional metadata field carrying markup
+  * EXIF Artist metadata carrying markup (via exiftool, when installed)
 
 Config (--upload-xss upload.json):
 
@@ -18,13 +18,16 @@ Config (--upload-xss upload.json):
   "url_path": "data.url",
   "filename_payload": "\"><svg onload=alert(1)>.svg",
   "svg_payload": "<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\"/>",
-  "max_payloads": 2
+  "max_payloads": 3
 }
 """
-import html
+import base64
 import json
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 from typing import List
 from urllib.parse import quote, unquote, urljoin, urlparse
 
@@ -40,6 +43,12 @@ import scope as scope_mod
 requests.packages.urllib3.disable_warnings()
 FINDINGS = []
 _SEEN = set()
+JPEG_1X1 = (
+    "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////"
+    "////////////////////////////////////////////////////2wBDAf//////////"
+    "////////////////////////////////////////////////////////////wAARCAAB"
+    "AAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA="
+)
 
 
 def finding(severity, title, url, detail="", evidence="", confidence="candidate"):
@@ -157,6 +166,34 @@ def _browser_dialog(url, targets):
     return bool(seen)
 
 
+def _jpeg_with_artist(payload):
+    """Return a tiny JPEG with EXIF Artist=payload, or None."""
+    exiftool = shutil.which("exiftool")
+    if not exiftool:
+        return None
+    try:
+        raw = base64.b64decode(JPEG_1X1)
+    except Exception:  # noqa: BLE001
+        return None
+    path = None
+    try:
+        fd, path = tempfile.mkstemp(suffix=".jpg")
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(raw)
+        subprocess.run([exiftool, "-overwrite_original",
+                        f"-Artist={payload}", path],
+                       capture_output=True, timeout=15, check=False)
+        return open(path, "rb").read()
+    except Exception:  # noqa: BLE001
+        return None
+    finally:
+        if path:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+
+
 def _upload(session, base, spec, filename, content, ctype):
     path = str(spec.get("path") or "/upload")
     url = path if path.startswith(("http://", "https://")) else urljoin(base, path)
@@ -184,7 +221,7 @@ def run(targets: List[str], upload_xss: str = None, auth_token: str = None):
         print("[REFUSE] upload_xss: upload.path is required", flush=True)
         return []
     browser = cfg.get("browser") is not False
-    max_payloads = max(1, min(int(cfg.get("max_payloads", 2)), 4))
+    max_payloads = max(1, min(int(cfg.get("max_payloads", 3)), 4))
     filename_payload = cfg.get(
         "filename_payload", '"><svg onload=alert(1)>.svg')
     svg_payload = cfg.get(
@@ -206,6 +243,11 @@ def run(targets: List[str], upload_xss: str = None, auth_token: str = None):
         cases.append(("filename", filename_payload, b"stored-xss", "image/svg+xml"))
         if max_payloads > 1:
             cases.append(("svg", "xss.svg", svg_payload.encode(), "image/svg+xml"))
+        if max_payloads > 2:
+            meta_payload = cfg.get("metadata_payload", '"><svg onload=alert(1)>')
+            blob = _jpeg_with_artist(meta_payload)
+            if blob:
+                cases.append(("metadata", "xss.jpg", blob, "image/jpeg"))
         for label, filename, content, ctype in cases[:max_payloads]:
             resp, upload_url = _upload(session, base, upload_spec, filename,
                                        content, ctype)
@@ -226,6 +268,10 @@ def run(targets: List[str], upload_xss: str = None, auth_token: str = None):
 
             if label == "filename":
                 reflected = filename in (page.text or "")
+            elif label == "metadata":
+                meta = cfg.get("metadata_payload", '"><svg onload=alert(1)>')
+                # Require the raw metadata payload, not an HTML-escaped copy.
+                reflected = meta in (page.text or "") and "<svg" in (page.text or "")
             else:
                 reflected = ("onload" in (page.text or "")
                              and "alert(1)" in (page.text or ""))
