@@ -39,6 +39,7 @@ from urllib.parse import urljoin
 import requests
 
 import identity
+import signing
 
 try:
     from modules._differential import probe_reachable, unreachable_report
@@ -49,6 +50,7 @@ requests.packages.urllib3.disable_warnings()
 FINDINGS = []
 _SEEN = set()
 METHODS = {"GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"}
+SUCCESS_CODES = set()
 ID_KEYS = ("id", "_id", "uuid", "ID", "orderId", "objectId")
 
 
@@ -151,9 +153,16 @@ def extract_id(resp, id_path=None):
 def _ok(resp, expect=None):
     if resp is None:
         return False
-    if expect:
-        return resp.status_code in expect
-    return 200 <= resp.status_code < 300
+    if not 200 <= resp.status_code < 300:
+        return False
+    if expect and resp.status_code not in expect:
+        return False
+    if SUCCESS_CODES:
+        try:
+            return str(resp.json().get("code")) in SUCCESS_CODES
+        except Exception:  # noqa: BLE001
+            return False
+    return True
 
 
 def _is_json(resp):
@@ -200,12 +209,27 @@ def _request(session, spec, base, ident, variables, extra_headers=None):
     url = path if path.startswith(("http://", "https://")) else urljoin(base, path)
     headers = dict(extra_headers or {})
     headers.update(spec.get("headers") or {})
-    kwargs = {"headers": headers, "timeout": 20, "verify": False}
+    request = {"method": method, "url": url, "headers": headers}
     if "json" in spec:
-        kwargs["json"] = _sub(identity.body(spec["json"], ident), variables)
+        request["json"] = _sub(identity.body(spec["json"], ident), variables)
     elif "data" in spec:
-        kwargs["data"] = _sub(identity.body(spec["data"], ident), variables)
-    return session.request(method, url, **kwargs), url, method
+        request["data"] = _sub(identity.body(spec["data"], ident), variables)
+
+    if ident and ident.get("signer"):
+        merged = {**ident,
+                  "signer": {**(ident.get("signer") or {}),
+                             **(spec.get("signer") or {})}}
+        request = signing.sign_request(merged, request)
+
+    kwargs = {"headers": request.get("headers") or {},
+              "timeout": 20, "verify": False}
+    if "json" in request:
+        kwargs["json"] = request["json"]
+    elif "data" in request:
+        kwargs["data"] = request["data"]
+    if request.get("params"):
+        kwargs["params"] = request["params"]
+    return session.request(method, request["url"], **kwargs), url, method
 
 
 def run(targets: List[str], objects: str = None, identities: str = None,
@@ -226,6 +250,8 @@ def run(targets: List[str], objects: str = None, identities: str = None,
         print("[REFUSE] objects: confirm and allow_state_change must be true",
               flush=True)
         return []
+    SUCCESS_CODES.clear()
+    SUCCESS_CODES.update(str(c) for c in (cfg.get("success_codes") or []))
     if not cfg.get("create") or not cfg.get("read"):
         print("[REFUSE] objects: create and read specs are required", flush=True)
         return []
@@ -254,6 +280,8 @@ def run(targets: List[str], objects: str = None, identities: str = None,
     if isinstance(expect, int):
         expect = [expect]
     do_anonymous = cfg.get("anonymous") is not False
+    read_public = cfg.get("read_public") is True
+    delete_proof = cfg.get("delete_accept_is_proof") is True
     max_objects = max(1, min(int(cfg.get("max_objects", 1)), 5))
 
     for base in targets:
@@ -285,9 +313,12 @@ def run(targets: List[str], objects: str = None, identities: str = None,
                     print("[skip] objects: owner baseline read failed", flush=True)
                     continue
 
-                tester_resp, _, _ = _request(
-                    tester_sess, read, base, tester, variables)
-                if _ok(tester_resp):
+                if read_public:
+                    tester_resp = None
+                else:
+                    tester_resp, _, _ = _request(
+                        tester_sess, read, base, tester, variables)
+                if tester_resp is not None and _ok(tester_resp):
                     if _is_json(baseline) and _json_eq(baseline, tester_resp):
                         finding(
                             "CRITICAL",
@@ -313,7 +344,7 @@ def run(targets: List[str], objects: str = None, identities: str = None,
                                       "excerpt": (tester_resp.text or "")[:300]},
                             confidence="candidate")
 
-                if do_anonymous:
+                if do_anonymous and not read_public:
                     anon_resp, _, _ = _request(
                         anon_sess, read, base, None, variables)
                     if _ok(anon_resp) and _is_json(baseline) \
@@ -356,10 +387,15 @@ def run(targets: List[str], objects: str = None, identities: str = None,
                 if delete:
                     del_resp, del_url, del_method = _request(
                         tester_sess, delete, base, tester, variables)
+                    print(f"[*] objects: tester delete -> HTTP "
+                          f"{getattr(del_resp, 'status_code', None)}", flush=True)
                     if _ok(del_resp):
-                        after_del, _, _ = _request(
-                            owner_sess, read, base, owner, variables)
-                        if after_del.status_code in (401, 403, 404):
+                        if delete_proof:
+                            after_del = None
+                        else:
+                            after_del, _, _ = _request(
+                                owner_sess, read, base, owner, variables)
+                        if delete_proof or after_del.status_code in (401, 403, 404):
                             finding(
                                 "HIGH",
                                 f"Cross-account delete (BOLA-delete): "

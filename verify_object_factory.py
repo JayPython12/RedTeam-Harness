@@ -178,6 +178,27 @@ def run_cli():
     return ok
 
 
+def run_signer():
+    """Ticko action signer attaches a signature and target without network."""
+    from eth_account import Account
+    from signers.ticko_action import sign
+    test_key = "0x" + "11" * 32
+    address = Account.from_key(test_key).address
+    cfg = {"type": "signers.ticko_action:sign", "private_key": test_key,
+           "chain_id": 84257, "profile": "ticko",
+           "action_tag": "CancelOrder", "action_fields": ["order_id"],
+           "target_address": address}
+    req = sign(cfg, {"address": address}, {"json": {"order_id": "42"}})
+    body = req["json"]
+    ok = (body.get("signer_address") == address
+          and body.get("target_address") == address
+          and body.get("order_id") == "42"
+          and isinstance(body.get("signature"), dict)
+          and body["signature"].get("r"))
+    print(f"[{'PASS' if ok else 'FAIL'}] ticko action signer")
+    return ok
+
+
 def main():
     results = [
         run_case("vulnerable: read/write/delete as tester", "vuln", True,
@@ -192,6 +213,7 @@ def main():
         run_case("gate off: refused with zero requests", "vuln", False,
                  lambda f: len(f) == 0 and not REQUESTS),
         run_cli(),
+        run_signer(),
     ]
     print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")
     return 0 if all(results) else 1

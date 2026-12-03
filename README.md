@@ -480,7 +480,25 @@ python3 harness.py -t https://api.example --modules objects \
 Flow: create as owner → read as owner → read as tester → anonymous read →
 tester update → tester delete → owner cleanup. Requires `confirm` and
 `allow_state_change`, two distinct identities, and attempts cleanup on every
-path. A CRITICAL read requires the tester body to be JSON-equivalent to the
+path.
+
+Identities may carry a `signer` block; the module applies `signing.py` before
+each request. For Ticko-style wallet actions, use
+`signers.ticko_action:sign` with `action_tag` and `action_fields`:
+
+```json
+{"signer": {"type": "signers.ticko_action:sign",
+            "private_key": {"env": "TICKO_A_PK"},
+            "chain_id": 84257, "profile": "ticko",
+            "action_tag": "CancelOrder",
+            "action_fields": ["order_id"],
+            "target_address": "0x..."}}
+```
+
+For public-read APIs, set `"read_public": true`; for signed APIs that return
+`{"code":"0"}`, set `"success_codes": ["0"]`. `delete_accept_is_proof` treats a
+successful tester cancel/delete as proof when the object id came from the
+owner’s create response. A CRITICAL read requires the tester body to be JSON-equivalent to the
 owner baseline; write/delete findings require the owner's later read to reflect
 the change or the object to disappear.
 

@@ -324,7 +324,7 @@ def _sign_action(cfg, act):
 
     sc = cfg.get("signer") or {}
     env_name = sc.get("private_key_env", "AGENT_PRIVATE_KEY")
-    pk = os.environ.get(env_name)
+    pk = sc.get("private_key") or os.environ.get(env_name)
     if not pk:
         raise RuntimeError(f"signer.private_key_env {env_name} is not set")
 
