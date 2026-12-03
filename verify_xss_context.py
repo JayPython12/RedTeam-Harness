@@ -46,6 +46,8 @@ class H(BaseHTTPRequestHandler):
             return self._send("text/html", f"<div>{html.escape(q)}</div>")
         if MODE == "json":
             return self._send("application/json", json.dumps({"q": q}))
+        if MODE == "markdown":
+            return self._send("text/html", f"<div>{q}</div>")
         return self._send("text/html", f"<html><body><div>{q}</div></body></html>")
 
     def do_POST(self):
@@ -180,6 +182,11 @@ def main():
     results.append(run_case(
         "JSON response -> not executable", "json", endpoints_get, False, True,
         lambda f: len(f) == 0))
+    results.append(run_case(
+        "forced Markdown context", "markdown",
+        [{"method": "GET", "path": "/reflect", "param": "q",
+          "context": "markdown"}], False, True,
+        lambda f: len(f) == 1 and "markdown" in f[0]["title"]))
     results.append(run_case(
         "POST form reflection -> candidate", "html",
         [{"method": "POST", "path": "/reflect", "param": "q", "transport": "form"}],

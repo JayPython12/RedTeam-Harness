@@ -73,6 +73,10 @@ import sqli_extract as sqli_extract_mod
 import cloud_identity as cloud_id_mod
 import object_factory as objects_mod
 import xss_context as xss_context_mod
+import xss_multi as xss_multi_mod
+import dom_xss as dom_xss_mod
+import upload_xss as upload_xss_mod
+import csp_audit as csp_mod
 import wordpress as wordpress_mod
 import findings as findings_mod
 import coverage as coverage_mod
@@ -144,6 +148,10 @@ MODULES = {
     "cloud_id":     ("Read-only Entra/Graph identity inventory and over-permission", cloud_id_mod),
     "objects":      ("Object factory: create as owner, test read/write/delete as tester", objects_mod),
     "xss_context":  ("Context-aware XSS: classify reflection, context payloads, browser proof", xss_context_mod),
+    "xss_multi":    ("Multi-reflection / HPP XSS with browser proof", xss_multi_mod),
+    "dom_xss":      ("Runtime DOM XSS: query/hash sinks, innerHTML, browser proof", dom_xss_mod),
+    "upload_xss":   ("Stored XSS via upload filename/SVG content with browser proof", upload_xss_mod),
+    "csp":          ("Content-Security-Policy parser and weakness report", csp_mod),
     "sqli":         ("SQLi proof via UNION metadata extraction (version/user/db)", sqli_extract_mod),
     "wordpress":    ("WordPress core/plugin surface: versions, REST, xmlrpc, files", wordpress_mod),
 }
@@ -336,6 +344,10 @@ def run_module(name, mod, targets, args, all_findings):
             "cloud_id": getattr(args, "cloud_id", None),
             "objects": getattr(args, "objects", None),
             "xss_context": getattr(args, "xss_context", None),
+            "xss_multi": getattr(args, "xss_multi", None),
+            "dom_xss": getattr(args, "dom_xss", None),
+            "upload_xss": getattr(args, "upload_xss", None),
+            "csp": getattr(args, "csp", None),
             "jwt_audit": getattr(args, "jwt_audit", None),
             "discovery": getattr(args, "discovery", None),
             "oauth": getattr(args, "oauth", None),
@@ -681,6 +693,14 @@ def main():
                           help="JSON object-factory config (create/read/update/delete)")
     auth_grp.add_argument("--xss-context",
                           help="JSON context-aware XSS config (endpoints, browser proof)")
+    auth_grp.add_argument("--xss-multi",
+                          help="JSON multi-reflection/HPP XSS config")
+    auth_grp.add_argument("--dom-xss",
+                          help="JSON runtime DOM XSS config (query/hash sinks)")
+    auth_grp.add_argument("--upload-xss",
+                          help="JSON stored XSS upload config (filename/SVG)")
+    auth_grp.add_argument("--csp",
+                          help="JSON CSP audit config (optional paths/headers)")
 
     # IDOR
     idor_grp = parser.add_argument_group("IDOR")

@@ -29,6 +29,31 @@ def _sql_plus(payload):
     return re.sub(r"\s+", "+", payload)
 
 
+def _numeric_entities(payload):
+    return "".join(f"&#{ord(c)};" if c in "<>\"'/" else c for c in payload)
+
+
+def _hex_entities(payload):
+    return "".join(f"&#x{ord(c):x};" if c in "<>\"'/" else c for c in payload)
+
+
+def _overlong_utf8(payload):
+    mapping = {"<": "%C0%BC", ">": "%C0%BE", '"': "%C0%A2",
+               "'": "%C0%A7", "/": "%C0%AF"}
+    return "".join(mapping.get(c, c) for c in payload)
+
+
+def _percent_u(payload):
+    mapping = {"<": "%u003C", ">": "%u003E", '"': "%u0022",
+               "'": "%u0027", "/": "%u002F"}
+    return "".join(mapping.get(c, c) for c in payload)
+
+
+def _byte_fallback(payload):
+    # Apache Struts-style partial-byte fallback seen in the Brute sheet.
+    return re.sub(r"%([0-9A-Fa-f])F", r"%\1K", payload)
+
+
 XSS_VARIANTS = [
     ("script upper", lambda p: p.replace("<script", "<SCRIPT").replace("</script", "</SCRIPT")),
     ("script mixed", lambda p: p.replace("<script", "<ScRiPt").replace("</script", "</ScRiPt")),
@@ -60,9 +85,21 @@ def variants(payload, kind="auto"):
                 ("unicode-quote", payload.replace("'", "\uff07")),
             ]
     if kind in ("auto", "xss", "generic") and "<" in payload:
+        out += [
+            ("url-encoded", quote(payload, safe="")),
+            ("double-url-encoded", quote(quote(payload, safe=""), safe="")),
+            ("case-toggle", _toggle_case(payload)),
+        ]
         for label, fn in XSS_VARIANTS:
             out.append((label, fn(payload)))
-        out.append(("html-entities", payload.replace("<", "&lt;").replace(">", "&gt;")))
+        out += [
+            ("html-entities", payload.replace("<", "&lt;").replace(">", "&gt;")),
+            ("numeric-entities", _numeric_entities(payload)),
+            ("hex-entities", _hex_entities(payload)),
+            ("overlong-utf8", _overlong_utf8(payload)),
+            ("percent-u", _percent_u(payload)),
+            ("byte-fallback", _byte_fallback(payload)),
+        ]
     seen, final = set(), []
     for label, value in out:
         if value in seen or value == payload and label != "raw":

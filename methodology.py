@@ -58,7 +58,7 @@ API_TOP10 = {
     "API8": {
         "name": "Security Misconfiguration",
         "modules": {"cors", "infra", "framework", "creds", "paths",
-                    "wordpress", "waf", "captcha"},
+                    "wordpress", "waf", "captcha", "csp", "upload_xss"},
         "classes": {"cors", "misconfig", "exposure", "open-redirect", "crlf",
                     "xss"},
     },

@@ -334,6 +334,64 @@ otherwise an unescaped executable reflection is **MEDIUM/candidate**. JSON
 responses are skipped because they are not an executable document without a
 browser-side sink. POST form checks require `allow_state_change`.
 
+### Multi-reflection / HPP XSS
+
+```bash
+python3 harness.py -t https://app.example --scope scope.yaml \
+  --xss-multi multi.json --modules xss_multi
+```
+
+Sends two-parameter reflection pairs (`p`/`q`) or repeated-parameter HPP
+fragments, requires every fragment to appear, then confirms the combined
+vector in headless Chrome. Example config:
+
+```json
+{"confirm": true, "allow_payload": true, "browser": true,
+ "endpoints": [
+   {"path": "/search", "params": ["p", "q"]},
+   {"path": "/search", "hpp_param": "p"}
+ ]}
+```
+
+### Runtime DOM XSS
+
+```bash
+python3 harness.py -t https://app.example --scope scope.yaml \
+  --dom-xss dom.json --modules dom_xss
+```
+
+Loads each query/hash variant in headless Chrome and watches for a dialog.
+Covers `location.search`, `location.hash`, and `innerHTML` sinks that never
+appear in the server response. Requires Chrome/Playwright.
+
+```json
+{"confirm": true, "allow_payload": true, "browser": true,
+ "endpoints": [{"path": "/", "param": "q"}, {"path": "/", "hash": true}]}
+```
+
+### Stored XSS via uploads
+
+```bash
+python3 harness.py -t https://app.example --scope scope.yaml \
+  --upload-xss upload.json --modules upload_xss
+```
+
+Uploads a filename payload and an SVG with `onload`, then loads the retrieval
+URL in Chrome. Reports HIGH only on execution; otherwise a candidate. Uploads
+require `allow_upload: true`.
+
+### CSP audit
+
+```bash
+python3 harness.py -t https://app.example --scope scope.yaml \
+  --modules csp
+```
+
+Parses `Content-Security-Policy` and reports `unsafe-inline`, wildcard,
+`data:`, `unsafe-eval`, broad schemes, missing `object-src`/`base-uri`/
+`frame-ancestors`, and nonce/hash allowlisting. Optional `--csp` selects paths
+and headers.
+
 ### Shadow API inventory
 
 ```bash
@@ -416,7 +474,7 @@ anonymous JSON-equivalent to the owner baseline is CRITICAL. Public operations
 swagger/health · `cors` · `framework` Spring/Laravel/Django/Rails/WP/Drupal/
 Struts/Log4Shell · `protocol` gRPC/WebDAV/SMTP/JSONP/HTTP2 · `cloud` IMDS/ECS/
 K8s/Docker/GraphQL · `websocket` · `fileupload` · `business_logic` · `injection`
-(XSS/SQLi/XXE/SSTI/traversal/CRLF) · `xss_context` · `ssrf` · `idor` · `auth` · `api_advanced` ·
+(XSS/SQLi/XXE/SSTI/traversal/CRLF) · `xss_context` · `xss_multi` · `dom_xss` · `upload_xss` · `csp` · `ssrf` · `idor` · `auth` · `api_advanced` ·
 `infra` · `race` · `deser` · `oauth` · `cache_poison` · `nextjs_rce` ·
 `defi` / `defi_adv` / `defi_poc` (Foundry, gated) · `agent_binding` · `authz` ·
 `objects` ·

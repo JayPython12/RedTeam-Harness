@@ -10,11 +10,11 @@ phases:
   - name: Access control
     modules: [authz, idor, graphql_authz, objects]
   - name: Injection and execution
-    modules: [injection, sqli, xss, xss_context, deser, fileupload]
+    modules: [injection, sqli, xss, xss_context, xss_multi, deser, fileupload, upload_xss, dom_xss]
   - name: Business logic
     modules: [bizlogic, flow_engine, race_engine]
   - name: Client and infrastructure
-    modules: [cors, csrf, framework, wordpress, infra, cache_poison]
+    modules: [cors, csrf, framework, wordpress, infra, cache_poison, csp]
   - name: Cloud and SSRF
     modules: [ssrf, ssrf_proof, cloud, cloud_id]
   - name: API consumption and AI
