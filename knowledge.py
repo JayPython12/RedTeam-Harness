@@ -65,6 +65,12 @@ GUIDE = {
         "fix": "Make check-and-act atomic with a lock, unique constraint, or "
                "idempotency key.",
     },
+    "dependency-confusion": {
+        "cwe": "CWE-427",
+        "wstg": ["WSTG-CONF-03", "WSTG-CONF-04"],
+        "fix": "Use a private registry or scoped names, pin and verify package "
+               "ownership, and prefer lockfiles with integrity checks.",
+    },
     "cloud-identity": {
         "cwe": "CWE-200",
         "wstg": ["WSTG-CONF-01", "WSTG-CONF-02"],
@@ -182,6 +188,9 @@ ATTACK = {
     "cloud": [
         ("T1552.005", "Unsecured Credentials: Cloud Instance Metadata API", "Credential Access"),
         ("T1526", "Cloud Service Discovery", "Discovery"),
+    ],
+    "dependency-confusion": [
+        ("T1195.001", "Supply Chain Compromise: Compromise Software Dependencies and Development Tools", "Initial Access"),
     ],
     "cloud-identity": [
         ("T1087", "Account Discovery", "Discovery"),

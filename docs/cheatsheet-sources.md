@@ -9,6 +9,7 @@ copied.
 | [SecLists](https://github.com/danielmiessler/SecLists) | MIT | API endpoint wordlist (`Discovery/Web-Content/api/api-endpoints.txt`) |
 | [EdOverflow/bugbounty-cheatsheet](https://github.com/EdOverflow/bugbounty-cheatsheet) | CC-BY-SA-4.0 | methodology reference only |
 | Brute XSS Cheat Sheet (Brute Logic, 2021) | copyrighted reference | injection-context taxonomy and short XSS vectors; not bundled wholesale |
+| RCE Vulnerability Checklist (attached PDF) | reference | nine RCE classes and escalation mapping; links not bundled |
 
 The harness keeps its own test oracles and confirmation logic; a payload from a
 cheatsheet is never treated as a finding by itself.

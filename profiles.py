@@ -12,7 +12,7 @@ STABLE = [
     "fileupload", "recon", "api_advanced", "business_logic", "deserialization",
     "oauth_sso", "framework", "infra", "cloud", "agent_binding", "desync",
     "objects", "cloud_id", "xss_context", "xss_multi", "dom_xss",
-    "upload_xss", "csp",
+    "upload_xss", "csp", "cmd_injection", "dep_confusion",
 ]
 EXPERIMENTAL = ["defi", "defi_adv", "defi_poc", "protocol", "websocket",
                 "cache_poison", "nextjs_rce", "race_smuggling"]

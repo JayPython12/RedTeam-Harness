@@ -380,6 +380,38 @@ Uploads a filename payload and an SVG with `onload`, then loads the retrieval
 URL in Chrome. Reports HIGH only on execution; otherwise a candidate. Uploads
 require `allow_upload: true`.
 
+### Command injection
+
+```bash
+python3 harness.py -t https://app.example --scope scope.yaml \
+  --cmd-injection cmd.json --modules cmd_injection
+```
+
+Proves injection with a unique `echo`/`printf` canary in the response, then
+falls back to a 5-second timing oracle. LaTeX injection (`\input`, `\write18`)
+is opt-in with `"latex": true`. POST/JSON endpoints require
+`allow_state_change`.
+
+### Dependency confusion
+
+```bash
+python3 harness.py -t https://app.example --scope scope.yaml \
+  --dep-confusion dep.json --modules dep_confusion
+```
+
+Reads exposed `package.json`, `requirements.txt`, `composer.json`, `Pipfile`,
+and `.npmrc`, extracts private-looking package names, and checks the public
+registry. A 404 on a private scoped name is a HIGH candidate. Registry hosts
+must be in scope; the module reports blocked lookups rather than bypassing the
+guard.
+
+### RCE escalation paths
+
+Every report maps observed primitives to the nine checklist classes:
+dependency confusion, upload, SQLi, LFI, SSRF, XXE, command injection,
+deserialization, and SSTI. The section states which class was observed and what
+must be verified next; it does not claim RCE without proof.
+
 ### CSP audit
 
 ```bash
@@ -474,7 +506,7 @@ anonymous JSON-equivalent to the owner baseline is CRITICAL. Public operations
 swagger/health · `cors` · `framework` Spring/Laravel/Django/Rails/WP/Drupal/
 Struts/Log4Shell · `protocol` gRPC/WebDAV/SMTP/JSONP/HTTP2 · `cloud` IMDS/ECS/
 K8s/Docker/GraphQL · `websocket` · `fileupload` · `business_logic` · `injection`
-(XSS/SQLi/XXE/SSTI/traversal/CRLF) · `xss_context` · `xss_multi` · `dom_xss` · `upload_xss` · `csp` · `ssrf` · `idor` · `auth` · `api_advanced` ·
+(XSS/SQLi/XXE/SSTI/traversal/CRLF) · `xss_context` · `xss_multi` · `dom_xss` · `upload_xss` · `csp` · `cmd_injection` · `dep_confusion` · `ssrf` · `idor` · `auth` · `api_advanced` ·
 `infra` · `race` · `deser` · `oauth` · `cache_poison` · `nextjs_rce` ·
 `defi` / `defi_adv` / `defi_poc` (Foundry, gated) · `agent_binding` · `authz` ·
 `objects` ·

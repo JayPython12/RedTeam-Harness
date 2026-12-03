@@ -4,7 +4,7 @@ description: Standard authorized web/API assessment. Ordered by PTES phase and
 frameworks: [OWASP-WSTG, OWASP-API-Top10-2023, MITRE-ATTACK, PTES]
 phases:
   - name: Reconnaissance
-    modules: [recon, discovery, paths, shadow_api, openapi_drive]
+    modules: [recon, discovery, paths, shadow_api, openapi_drive, dep_confusion]
   - name: Authentication
     modules: [auth, jwt_audit, oauth_flow]
   - name: Access control

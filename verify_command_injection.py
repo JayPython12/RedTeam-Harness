@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Behavioural test for command injection canary checks."""
+import contextlib
+import importlib
+import io
+import json
+import sys
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+sys.path.insert(0, ".")
+sys.path.insert(0, "modules")
+import modules.command_injection as C
+importlib.reload(C)
+
+MODE = "vuln"
+REQUESTS = []
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _send(self, body):
+        raw = body.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self):
+        REQUESTS.append(("GET", self.path))
+        q = parse_qs(urlparse(self.path).query).get("host", [""])[0]
+        if MODE == "vuln" and "echo" in q:
+            marker = q.split("echo", 1)[1].strip().split()[0]
+            return self._send(f"<pre>{marker}</pre>")
+        return self._send("<pre>ok</pre>")
+
+    def do_POST(self):
+        REQUESTS.append(("POST", self.path))
+        n = int(self.headers.get("Content-Length", "0"))
+        body = self.rfile.read(n).decode()
+        if MODE == "vuln" and "echo" in body:
+            marker = body.split("echo", 1)[1].strip().strip('"').split()[0]
+            return self._send(f"<pre>{marker}</pre>")
+        return self._send("<pre>ok</pre>")
+
+
+def run_case(name, mode, endpoints, confirm, check):
+    global MODE
+    MODE = mode
+    C.FINDINGS.clear()
+    C._SEEN.clear()
+    REQUESTS.clear()
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    with tempfile.TemporaryDirectory() as d:
+        cfg = f"{d}/cmd.json"
+        scope = f"{d}/scope.yaml"
+        json.dump({"confirm": confirm, "allow_payload": confirm,
+                   "allow_state_change": True, "endpoints": endpoints},
+                  open(cfg, "w"))
+        open(scope, "w").write('engagement: cmd-test\nin_scope: ["127.0.0.1"]\n')
+        from scope import Scope, install_guard
+        install_guard(Scope.load(scope))
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                findings = C.run([base], cmd_injection=cfg)
+        finally:
+            srv.shutdown()
+    ok = check(findings)
+    print(f"[{'PASS' if ok else 'FAIL'}] {name}: {len(findings)} findings")
+    return ok
+
+
+def main():
+    results = [
+        run_case("GET echo canary", "vuln",
+                 [{"method": "GET", "path": "/ping", "param": "host"}], True,
+                 lambda f: any(x["severity"] == "CRITICAL" and "semicolon" in x["title"]
+                               for x in f)),
+        run_case("POST JSON canary", "vuln",
+                 [{"method": "POST", "path": "/ping", "param": "host",
+                   "transport": "json"}], True,
+                 lambda f: any(x["severity"] == "CRITICAL" for x in f)),
+        run_case("fixed echo -> no finding", "fixed",
+                 [{"method": "GET", "path": "/ping", "param": "host"}], True,
+                 lambda f: len(f) == 0),
+        run_case("gate off -> no requests", "vuln",
+                 [{"method": "GET", "path": "/ping", "param": "host"}], False,
+                 lambda f: len(f) == 0 and not REQUESTS),
+    ]
+    print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")
+    return 0 if all(results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

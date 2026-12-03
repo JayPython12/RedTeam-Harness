@@ -77,6 +77,8 @@ import xss_multi as xss_multi_mod
 import dom_xss as dom_xss_mod
 import upload_xss as upload_xss_mod
 import csp_audit as csp_mod
+import command_injection as cmd_mod
+import dependency_confusion as dep_mod
 import wordpress as wordpress_mod
 import findings as findings_mod
 import coverage as coverage_mod
@@ -87,6 +89,7 @@ import oob as oob_mod
 import soft404
 import methodology
 import attack_graph
+import rce_paths
 
 
 BANNER = """
@@ -152,6 +155,8 @@ MODULES = {
     "dom_xss":      ("Runtime DOM XSS: query/hash sinks, innerHTML, browser proof", dom_xss_mod),
     "upload_xss":   ("Stored XSS via upload filename/SVG content with browser proof", upload_xss_mod),
     "csp":          ("Content-Security-Policy parser and weakness report", csp_mod),
+    "cmd_injection":("OS/LaTeX command injection with canary output or timing", cmd_mod),
+    "dep_confusion":("Dependency confusion: private package names missing publicly", dep_mod),
     "sqli":         ("SQLi proof via UNION metadata extraction (version/user/db)", sqli_extract_mod),
     "wordpress":    ("WordPress core/plugin surface: versions, REST, xmlrpc, files", wordpress_mod),
 }
@@ -348,6 +353,8 @@ def run_module(name, mod, targets, args, all_findings):
             "dom_xss": getattr(args, "dom_xss", None),
             "upload_xss": getattr(args, "upload_xss", None),
             "csp": getattr(args, "csp", None),
+            "cmd_injection": getattr(args, "cmd_injection", None),
+            "dep_confusion": getattr(args, "dep_confusion", None),
             "jwt_audit": getattr(args, "jwt_audit", None),
             "discovery": getattr(args, "discovery", None),
             "oauth": getattr(args, "oauth", None),
@@ -530,7 +537,8 @@ def generate_report(findings, output_dir, targets, scope=None,
             lines.append(f"| {sev} | {count} |")
 
     lines += ["", methodology.render_report_section(findings, selected_modules),
-              "", attack_graph.render_report_section(paths), "---", ""]
+              "", attack_graph.render_report_section(paths),
+              "", rce_paths.render_report_section(findings), "---", ""]
 
     for sev in ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]:
         sev_findings = by_sev.get(sev, [])
@@ -701,6 +709,10 @@ def main():
                           help="JSON stored XSS upload config (filename/SVG)")
     auth_grp.add_argument("--csp",
                           help="JSON CSP audit config (optional paths/headers)")
+    auth_grp.add_argument("--cmd-injection",
+                          help="JSON command-injection config (endpoints, canaries)")
+    auth_grp.add_argument("--dep-confusion",
+                          help="JSON dependency-confusion config (manifests, registries)")
 
     # IDOR
     idor_grp = parser.add_argument_group("IDOR")

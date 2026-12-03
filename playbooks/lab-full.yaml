@@ -4,13 +4,13 @@ description: Full module order for an isolated lab. Every module is included,
 frameworks: [OWASP-WSTG, OWASP-API-Top10-2023, MITRE-ATTACK, PTES]
 phases:
   - name: Reconnaissance
-    modules: [recon, discovery, paths, shadow_api, openapi_drive, creds]
+    modules: [recon, discovery, paths, shadow_api, openapi_drive, creds, dep_confusion]
   - name: Authentication
     modules: [auth, jwt_audit, oauth, oauth_flow]
   - name: Access control
     modules: [authz, idor, graphql_authz, objects, api_advanced, openapi_drive]
   - name: Injection and execution
-    modules: [injection, sqli, xss, xss_context, xss_multi, deser, fileupload, upload_xss, dom_xss, nextjs_rce, coverage_fuzz]
+    modules: [injection, sqli, xss, xss_context, xss_multi, cmd_injection, deser, fileupload, upload_xss, dom_xss, nextjs_rce, coverage_fuzz]
   - name: Business logic and concurrency
     modules: [bizlogic, flow_engine, race, race_engine]
   - name: Client and infrastructure
