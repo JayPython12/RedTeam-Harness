@@ -40,6 +40,7 @@ import requests
 
 import identity
 import signing
+import ledger
 
 try:
     from modules._differential import probe_reachable, unreachable_report
@@ -304,6 +305,10 @@ def run(targets: List[str], objects: str = None, identities: str = None,
                 print("[skip] objects: created but no id found", flush=True)
                 continue
             variables["id"] = object_id
+            ledger.record(object_id, kind="object", source="created",
+                          module="objects",
+                          details={"create": create_url,
+                                   "read": str(read.get("path") or "")})
             print(f"[*] objects: created {object_id}", flush=True)
 
             try:
@@ -396,6 +401,7 @@ def run(targets: List[str], objects: str = None, identities: str = None,
                             after_del, _, _ = _request(
                                 owner_sess, read, base, owner, variables)
                         if delete_proof or after_del.status_code in (401, 403, 404):
+                            ledger.mark_deleted(object_id)
                             finding(
                                 "HIGH",
                                 f"Cross-account delete (BOLA-delete): "
@@ -412,7 +418,10 @@ def run(targets: List[str], objects: str = None, identities: str = None,
                 # harmless and keeps the check idempotent.
                 if cleanup and delete:
                     try:
-                        _request(owner_sess, delete, base, owner, variables)
+                        cleanup_resp, _, _ = _request(
+                            owner_sess, delete, base, owner, variables)
+                        if _ok(cleanup_resp):
+                            ledger.mark_deleted(object_id)
                     except Exception:  # noqa: BLE001
                         pass
 

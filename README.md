@@ -405,6 +405,19 @@ registry. A 404 on a private scoped name is a HIGH candidate. Registry hosts
 must be in scope; the module reports blocked lookups rather than bypassing the
 guard.
 
+### Run artifacts
+
+Each run writes, beside the findings:
+
+- `threat_model_<ts>.json` — attacker profiles, trust boundaries, attack
+  surface, severity calibration
+- `test_objects.json` / `test_objects.csv` — every identifier the assessment
+  created on the target, with cleanup status
+- `attack_paths_<ts>.json` — inferred graph paths
+
+The report renders Threat Model, Test Objects, and RCE Escalation Paths
+sections automatically. Secrets are filtered out of the object ledger.
+
 ### RCE escalation paths
 
 Every report maps observed primitives to the nine checklist classes:

@@ -116,6 +116,12 @@ def main():
             p.name.startswith("attack_paths_") for p in reports.glob("*.json"))
         checks["report RCE paths section"] = any(
             "## RCE Escalation Paths" in p.read_text() for p in md)
+        checks["report threat model section"] = any(
+            "## Threat Model" in p.read_text() for p in md)
+        checks["report test objects section"] = any(
+            "## Test Objects" in p.read_text() for p in md)
+        checks["threat model artifact"] = any(
+            p.name.startswith("threat_model_") for p in reports.glob("*.json"))
 
         ok = all(checks.values())
         for name, val in checks.items():

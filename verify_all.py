@@ -28,6 +28,8 @@ SUITES = [
     ("verify_command_injection.py", 240),
     ("verify_dependency_confusion.py", 180),
     ("verify_rce_paths.py", 120),
+    ("verify_threat_model.py", 120),
+    ("verify_ledger.py", 120),
     ("verify_report_empty.py", 180),
     ("verify_src_audit.py", 120),
     ("verify_coverage_ledger.py", 120),

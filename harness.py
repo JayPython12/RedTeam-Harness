@@ -90,6 +90,8 @@ import soft404
 import methodology
 import attack_graph
 import rce_paths
+import ledger
+import threat_model
 
 
 BANNER = """
@@ -483,6 +485,9 @@ def generate_report(findings, output_dir, targets, scope=None,
     paths = graph["paths"]
     graph_path = report_dir / f"attack_paths_{ts}.json"
     graph_path.write_text(json.dumps(graph, indent=2))
+    model = threat_model.build(scope, targets, selected_modules, findings)
+    threat_path = report_dir / f"threat_model_{ts}.json"
+    threat_path.write_text(json.dumps(model, indent=2))
 
     # JSON
     json_path.write_text(json.dumps(findings, indent=2))
@@ -525,6 +530,7 @@ def generate_report(findings, output_dir, targets, scope=None,
                 f"**Methodology:** {', '.join(assessment.get('methodology') or []) or '(unspecified)'}",
                 "",
             ]
+    lines += ["", threat_model.render_section(model), ""]
     lines += [
         "## Summary",
         f"",
@@ -538,7 +544,8 @@ def generate_report(findings, output_dir, targets, scope=None,
 
     lines += ["", methodology.render_report_section(findings, selected_modules),
               "", attack_graph.render_report_section(paths),
-              "", rce_paths.render_report_section(findings), "---", ""]
+              "", rce_paths.render_report_section(findings),
+              "", ledger.render_report_section(), "---", ""]
 
     for sev in ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]:
         sev_findings = by_sev.get(sev, [])
@@ -600,6 +607,7 @@ def generate_report(findings, output_dir, targets, scope=None,
     print(f"  JSON: {json_path}")
     print(f"  MD:   {md_path}")
     print(f"  PATHS: {graph_path} ({len(paths)})")
+    print(f"  THREAT: {threat_path}")
     return md_path, json_path
 
 
@@ -793,6 +801,8 @@ def main():
         limiter = scope_mod.RateLimiter(args.max_rps)
         print(f"[RATE] global cap {args.max_rps} rps")
 
+    ledger.configure(str(Path(args.output) / "test_objects.json"))
+
     cov = coverage_mod.Coverage(
         path=str(Path(args.output) / "coverage.json"),
         engagement=getattr(sc, "engagement", "") if sc else "")
@@ -856,6 +866,7 @@ def main():
                   f"known false positive(s) from {args.noise}")
     cov.mark_findings(all_findings)
     cov.save()
+    ledger.save()
     cov_stats = cov.summary()
     print(f"\n\033[1;32m[COVERAGE]\033[0m {cov_stats['paths']} paths "
           f"({cov_stats['vulnerable']} vulnerable) -> {cov.path}")

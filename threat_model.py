@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""threat_model.py - run-scoped threat model and severity calibration.
+
+Answers the questions a report must make explicit before findings:
+
+  * who is the attacker?
+  * where are the trust boundaries?
+  * what was in scope?
+  * what counts as critical for this engagement?
+
+Derived from the scope, selected modules, and observed finding classes. It is a
+planning/communication artifact, not a vulnerability claim.
+"""
+import json
+from datetime import datetime, timezone
+
+AUTH_MODULES = {"auth", "authz", "idor", "jwt_audit", "oauth", "oauth_flow",
+                "objects", "graphql_authz", "openapi_drive", "flow_engine",
+                "race_engine"}
+TENANT_MODULES = {"authz", "idor", "objects", "graphql_authz",
+                  "openapi_drive"}
+SUPPLY_MODULES = {"dep_confusion"}
+CLOUD_MODULES = {"cloud", "cloud_id", "ssrf", "ssrf_proof"}
+AI_MODULES = {"ai"}
+UPLOAD_MODULES = {"upload_xss", "fileupload"}
+
+CALIBRATION = [
+    ("CRITICAL", "RCE, cross-tenant data access, authentication bypass, "
+                 "or unauthorized fund/asset movement"),
+    ("HIGH", "stored XSS with execution, BOLA/BFLA write, SSRF with "
+             "credentials, or admin-only action as a lower role"),
+    ("MEDIUM", "reflected XSS candidate without browser proof, information "
+               "exposure, missing security control with a plausible chain"),
+    ("LOW", "hardening gap or policy weakness with no demonstrated impact"),
+    ("INFO", "inventory, coverage, or methodology observation"),
+]
+
+
+def _assessment(scope):
+    return getattr(scope, "assessment", {}) or {}
+
+
+def build(scope, targets, selected_modules, findings):
+    modules = set(selected_modules or [])
+    assessment = _assessment(scope)
+    findings = findings or []
+    classes = sorted({str(f.get("class") or f.get("module") or "unknown")
+                      for f in findings})
+
+    profiles = ["Unauthenticated internet attacker"]
+    if modules & AUTH_MODULES:
+        profiles.append("Authenticated low-privilege user")
+    if modules & TENANT_MODULES:
+        profiles.append("Cross-tenant / cross-account user")
+    if modules & SUPPLY_MODULES:
+        profiles.append("Supply-chain attacker (package registry)")
+    if modules & CLOUD_MODULES:
+        profiles.append("Cloud/SSRF attacker with internal network reach")
+    if modules & AI_MODULES:
+        profiles.append("AI tenant user / prompt-injection attacker")
+    if modules & UPLOAD_MODULES:
+        profiles.append("Upload-capable user")
+
+    boundaries = ["Internet -> target"]
+    if modules & (TENANT_MODULES | {"auth"}):
+        boundaries.append("Tenant -> tenant and user -> admin")
+    if modules & {"ssrf", "ssrf_proof", "cloud", "cloud_id", "protocol"}:
+        boundaries.append("Target -> internal services and cloud metadata")
+    if modules & SUPPLY_MODULES:
+        boundaries.append("Build pipeline -> public package registry")
+    if modules & AI_MODULES:
+        boundaries.append("Model -> tools, RAG sources, and tenant data")
+    if modules & UPLOAD_MODULES:
+        boundaries.append("Upload storage -> web execution context")
+    if modules & {"oauth", "oauth_flow", "protocol"}:
+        boundaries.append("Target -> third-party identity/provider")
+
+    in_scope = list(getattr(scope, "in_scope", []) or [])
+    surface = {
+        "targets": list(targets or []),
+        "in_scope": in_scope,
+        "assessment_type": assessment.get("type", "security assessment"),
+        "client": assessment.get("client", "(internal)"),
+        "modules": sorted(modules),
+        "finding_classes": classes,
+    }
+
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "engagement": getattr(scope, "engagement", "") if scope else "",
+        "assessment": assessment,
+        "attacker_profiles": profiles,
+        "trust_boundaries": boundaries,
+        "attack_surface": surface,
+        "severity_calibration": [
+            {"level": level, "meaning": meaning} for level, meaning in CALIBRATION
+        ],
+    }
+
+
+def save(model, directory):
+    path = f"{directory}/threat_model.json"
+    with open(path, "w") as fh:
+        json.dump(model, fh, indent=2)
+    return path
+
+
+def render_section(model):
+    lines = ["## Threat Model", "",
+             f"**Attacker profiles:** {', '.join(model['attacker_profiles'])}",
+             "", "### Trust boundaries", ""]
+    for boundary in model["trust_boundaries"]:
+        lines.append(f"- {boundary}")
+    surface = model["attack_surface"]
+    lines += ["", "### Attack surface", "",
+              f"- **Targets:** {', '.join(surface['targets']) or '(none)'}",
+              f"- **In scope:** {', '.join(surface['in_scope']) or '(none)'}",
+              f"- **Assessment type:** {surface['assessment_type']}",
+              f"- **Modules selected:** {len(surface['modules'])}",
+              f"- **Finding classes:** {', '.join(surface['finding_classes']) or '(none)'}",
+              "", "### Severity calibration", "",
+              "| Level | Meaning |", "|---|---|"]
+    for row in model["severity_calibration"]:
+        lines.append(f"| {row['level']} | {row['meaning']} |")
+    lines.append("")
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    import sys
+    print(render_section(json.loads(open(sys.argv[1]).read())))

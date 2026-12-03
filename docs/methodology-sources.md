@@ -57,6 +57,24 @@ New components:
   graph format consumed by `--graph-input`.
 - `modules/cloud_identity.py` - GET-only Microsoft Graph identity inventory.
 
+## Round 3: agent-harness run artifacts
+
+| Source | License | Adopted |
+|---|---|---|
+| [usestrix/strix](https://github.com/usestrix/strix) | Apache-2.0 | run-scoped threat model, coverage outcomes, test-object registry/cleanup, skills taxonomy |
+| [BitterSecurity/Decepticon](https://github.com/BitterSecurity/Decepticon) | Apache-2.0 | objective-based planning, knowledge-graph attack chains, MCP/coding-agent integration ideas |
+
+New components:
+
+- `threat_model.py` — attacker profiles, trust boundaries, attack surface,
+  severity calibration, written as a report artifact.
+- `ledger.py` — identifiers created on the target, JSON/CSV export, cleanup
+  status, secret filtering.
+- report sections for both, alongside the existing attack-path and RCE maps.
+
+No source code was copied; the Apache-2.0 projects were used for architecture
+and artifact design only.
+
 ## License discipline
 
 AGPL/GPL projects are referenced for **ideas and checklists only**. MIT and

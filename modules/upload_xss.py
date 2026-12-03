@@ -39,6 +39,7 @@ except ImportError:  # direct execution from modules/
     from _differential import probe_reachable, unreachable_report
 
 import scope as scope_mod
+import ledger
 
 requests.packages.urllib3.disable_warnings()
 FINDINGS = []
@@ -280,6 +281,10 @@ def run(targets: List[str], upload_xss: str = None, auth_token: str = None):
                       f"{retrieval}", flush=True)
                 continue
 
+            ledger.record(retrieval, kind="upload", source="created",
+                          module="upload_xss",
+                          details={"upload": upload_url, "label": label,
+                                   "filename": filename[:120]})
             dialog = _browser_dialog(retrieval, targets) if browser else None
             if dialog:
                 finding(
