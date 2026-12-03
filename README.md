@@ -415,8 +415,49 @@ Each run writes, beside the findings:
   created on the target, with cleanup status
 - `attack_paths_<ts>.json` — inferred graph paths
 
-The report renders Threat Model, Test Objects, and RCE Escalation Paths
-sections automatically. Secrets are filtered out of the object ledger.
+The report renders Threat Model, Coverage Outcomes, Test Objects, and RCE
+Escalation Paths sections automatically. Secrets are filtered out of the
+object ledger.
+
+Threat-model overrides live in the scope so the assessor can add business
+context the harness cannot infer:
+
+```yaml
+assessment:
+  threat_model:
+    critical_assets: ["tenant orders", "withdrawal balance"]
+    attacker_profiles: ["Malicious tenant admin"]
+    trust_boundaries: ["Tenant A -> Tenant B"]
+    assumptions: ["tenant id is server-derived"]
+    exclusions: ["no mobile app"]
+    severity_notes: ["BOLA read across tenants is critical"]
+    severity_calibration:
+      HIGH: "client-defined high"
+```
+
+### Coverage outcomes
+
+Negative results need evidence:
+
+```bash
+python3 harness.py -t https://api.example --scope scope.yaml \
+  --outcomes outcomes.json --modules authz
+```
+
+```json
+{"outcomes": [
+  {"surface": "GET /api/orders/1", "risk_area": "BOLA read",
+   "outcome": "ruled_out",
+   "evidence": "tester received 403 on the owner object"},
+  {"surface": "POST /api/upload", "risk_area": "stored XSS",
+   "outcome": "needs_follow_up",
+   "evidence": "retrieval page requires a browser session"}
+]}
+```
+
+Allowed outcomes: `no_issue_found`, `ruled_out`, `not_applicable`,
+`needs_follow_up`. The last three require evidence. Outcomes are saved in
+`coverage.json` and rendered as `## Coverage Outcomes`.
 
 ### RCE escalation paths
 

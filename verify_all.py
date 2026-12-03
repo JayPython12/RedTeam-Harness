@@ -30,6 +30,7 @@ SUITES = [
     ("verify_rce_paths.py", 120),
     ("verify_threat_model.py", 120),
     ("verify_ledger.py", 120),
+    ("verify_coverage_outcomes.py", 180),
     ("verify_report_empty.py", 180),
     ("verify_src_audit.py", 120),
     ("verify_coverage_ledger.py", 120),

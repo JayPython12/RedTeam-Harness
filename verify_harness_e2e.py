@@ -64,6 +64,13 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         cfg_path = Path(tmp) / "cfg.json"
         cfg_path.write_text(json.dumps(cfg))
+        outcomes_path = Path(tmp) / "outcomes.json"
+        outcomes_path.write_text(json.dumps({"outcomes": [{
+            "surface": "GET /v1/orders/1",
+            "risk_area": "BOLA read",
+            "outcome": "ruled_out",
+            "evidence": "tester received 403 on the owner object",
+        }]}))
         pb_path = Path(tmp) / "e2e.yaml"
         pb_path.write_text(
             "name: e2e\n"
@@ -75,6 +82,7 @@ def main():
             [sys.executable, "harness.py",
              "-t", f"http://127.0.0.1:{port}",
              "--playbook", str(pb_path),
+             "--outcomes", str(outcomes_path),
              "--agent-payload", str(cfg_path),
              "--module-timeout", "15",
              "-o", tmp],
@@ -122,6 +130,9 @@ def main():
             "## Test Objects" in p.read_text() for p in md)
         checks["threat model artifact"] = any(
             p.name.startswith("threat_model_") for p in reports.glob("*.json"))
+        checks["report coverage outcomes"] = any(
+            "## Coverage Outcomes" in p.read_text()
+            and "ruled_out" in p.read_text() for p in md)
 
         ok = all(checks.values())
         for name, val in checks.items():

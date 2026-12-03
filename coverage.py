@@ -23,6 +23,11 @@ from datetime import datetime, timezone
 from urllib.parse import parse_qsl, urlparse
 
 
+VALID_OUTCOMES = ("no_issue_found", "ruled_out", "not_applicable",
+                  "needs_follow_up")
+EVIDENCE_REQUIRED = {"ruled_out", "not_applicable", "needs_follow_up"}
+
+
 def _now():
     return datetime.now(timezone.utc).isoformat()
 
@@ -32,13 +37,16 @@ class Coverage:
         self.path = path
         self.engagement = engagement
         self.entries = {}
+        self.outcomes = {}
         if path and os.path.exists(path):
             try:
                 data = json.load(open(path))
                 self.entries = data.get("entries") or {}
+                self.outcomes = data.get("outcomes") or {}
                 self.engagement = self.engagement or data.get("engagement", "")
             except Exception:  # noqa: BLE001
                 self.entries = {}
+                self.outcomes = {}
 
     @staticmethod
     def _key(method, url):
@@ -82,6 +90,80 @@ class Coverage:
             if url:
                 self.record(method, url, f.get("module", ""), status="vulnerable")
 
+    def record_outcome(self, surface, risk_area, outcome, evidence="", module=""):
+        """Record an evidence-backed outcome for a surface/risk pair."""
+        surface = str(surface or "").strip()
+        risk_area = str(risk_area or "").strip()
+        outcome = str(outcome or "").strip().lower().replace("-", "_").replace(" ", "_")
+        if not surface:
+            raise ValueError("surface is required")
+        if not risk_area:
+            raise ValueError("risk_area is required")
+        if outcome not in VALID_OUTCOMES:
+            raise ValueError(f"invalid outcome: {outcome!r}; "
+                             f"use {', '.join(VALID_OUTCOMES)}")
+        if outcome in EVIDENCE_REQUIRED and not str(evidence or "").strip():
+            raise ValueError(f"evidence is required for outcome {outcome!r}")
+        key = f"{surface.lower()}::{risk_area.lower()}"
+        entry = {
+            "surface": surface,
+            "risk_area": risk_area,
+            "outcome": outcome,
+            "evidence": str(evidence or "")[:600],
+            "module": module,
+            "updated": _now(),
+        }
+        self.outcomes[key] = entry
+        return entry
+
+    def load_outcomes(self, path):
+        data = json.load(open(path))
+        rows = data.get("outcomes") if isinstance(data, dict) else data
+        if not isinstance(rows, list):
+            raise ValueError("outcomes file must contain a list or {'outcomes': [...]}")
+        count = 0
+        for index, row in enumerate(rows):
+            if not isinstance(row, dict):
+                raise ValueError(f"outcome {index}: must be an object")
+            try:
+                self.record_outcome(row.get("surface"), row.get("risk_area"),
+                                    row.get("outcome"), row.get("evidence", ""),
+                                    row.get("module", "manual"))
+            except ValueError as exc:
+                raise ValueError(f"outcome {index}: {exc}") from exc
+            count += 1
+        return count
+
+    def outcome_summary(self):
+        counts = {outcome: 0 for outcome in VALID_OUTCOMES}
+        for entry in self.outcomes.values():
+            outcome = entry.get("outcome")
+            counts[outcome] = counts.get(outcome, 0) + 1
+        return counts
+
+    def render_outcome_section(self):
+        lines = ["## Coverage Outcomes", "",
+                 "> Negative-space evidence: what was tested and ruled out, "
+                 "what did not apply, and what still needs follow-up.", ""]
+        if self.outcomes:
+            lines += ["| Surface | Risk area | Outcome | Evidence |",
+                      "|---|---|---|---|"]
+            for entry in sorted(self.outcomes.values(),
+                                key=lambda e: (e.get("surface", ""),
+                                               e.get("risk_area", ""))):
+                evidence = (entry.get("evidence") or "-").replace("|", "\\|")
+                lines.append(f"| `{entry['surface']}` | {entry['risk_area']} | "
+                             f"{entry['outcome']} | {evidence[:180]} |")
+        else:
+            lines.append("No coverage outcomes were recorded.")
+        counts = self.outcome_summary()
+        lines += ["", f"**Outcome summary:** " +
+                  ", ".join(f"{k}={v}" for k, v in counts.items()) + ".", ""]
+        stats = self.summary()
+        lines += [f"**Request coverage:** {stats['paths']} paths, "
+                  f"{stats.get('vulnerable', 0)} vulnerable.", ""]
+        return "\n".join(lines)
+
     def gaps(self, routes):
         """Routes (from routes.json) that have no ledger entry yet."""
         out = []
@@ -109,6 +191,8 @@ class Coverage:
             "engagement": self.engagement,
             "updated": _now(),
             "summary": self.summary(),
+            "outcome_summary": self.outcome_summary(),
+            "outcomes": dict(sorted(self.outcomes.items())),
             "entries": dict(sorted(self.entries.items())),
         }
         with open(self.path, "w") as fh:
@@ -128,13 +212,14 @@ def _main(argv=None):
     if args.routes:
         data = json.load(open(args.routes))
         gaps = cov.gaps(data.get("routes") or [])
-    out = {"summary": cov.summary(), "gaps": gaps}
+    out = {"summary": cov.summary(), "outcomes": cov.outcome_summary(),
+           "gaps": gaps}
     if args.json:
         print(json.dumps(out, indent=2))
     else:
         print(f"paths={out['summary']['paths']} "
               f"vulnerable={out['summary'].get('vulnerable', 0)} "
-              f"gaps={len(gaps)}")
+              f"outcomes={out['outcomes']} gaps={len(gaps)}")
         for g in gaps[:50]:
             print(f"  uncovered: {g['method']} {g['path']}")
     return 0

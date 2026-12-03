@@ -471,7 +471,7 @@ def filter_catchall(findings, targets, identities_path=None):
 
 
 def generate_report(findings, output_dir, targets, scope=None,
-                    selected_modules=None, graph_input=None):
+                    selected_modules=None, graph_input=None, coverage=None):
     """Generate markdown + JSON report."""
     methodology.annotate_findings(findings)
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
@@ -485,7 +485,8 @@ def generate_report(findings, output_dir, targets, scope=None,
     paths = graph["paths"]
     graph_path = report_dir / f"attack_paths_{ts}.json"
     graph_path.write_text(json.dumps(graph, indent=2))
-    model = threat_model.build(scope, targets, selected_modules, findings)
+    model = threat_model.build(scope, targets, selected_modules, findings,
+                               coverage=coverage)
     threat_path = report_dir / f"threat_model_{ts}.json"
     threat_path.write_text(json.dumps(model, indent=2))
 
@@ -531,6 +532,8 @@ def generate_report(findings, output_dir, targets, scope=None,
                 "",
             ]
     lines += ["", threat_model.render_section(model), ""]
+    if coverage is not None:
+        lines += [coverage.render_outcome_section(), ""]
     lines += [
         "## Summary",
         f"",
@@ -684,6 +687,8 @@ def main():
                          help="JSON OAuth flow config (client_id, redirect_uri)")
     mod_grp.add_argument("--coverage",
                          help="JSON coverage-fuzz config (seed, iterations)")
+    mod_grp.add_argument("--outcomes",
+                         help="JSON coverage outcomes (surface, risk_area, outcome, evidence)")
     mod_grp.add_argument("--openapi",
                          help="JSON OpenAPI-drive config (spec, path_params)")
 
@@ -864,6 +869,14 @@ def main():
         if dropped:
             print(f"\n\033[1;33m[NOISE]\033[0m suppressed {len(dropped)} "
                   f"known false positive(s) from {args.noise}")
+    if getattr(args, "outcomes", None):
+        try:
+            count = cov.load_outcomes(args.outcomes)
+            print(f"\n\033[1;32m[OUTCOMES]\033[0m loaded {count} coverage "
+                  f"outcome(s) from {args.outcomes}")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[!] outcomes: {exc}")
+            sys.exit(2)
     cov.mark_findings(all_findings)
     cov.save()
     ledger.save()
@@ -901,7 +914,8 @@ def main():
                        else redact.redact_all(all_findings))
     generate_report(report_findings, args.output, targets, scope=sc,
                     selected_modules=selected,
-                    graph_input=getattr(args, "graph_input", None))
+                    graph_input=getattr(args, "graph_input", None),
+                    coverage=cov)
 
     if getattr(args, "oob_handle", None):
         args.oob_handle.stop()

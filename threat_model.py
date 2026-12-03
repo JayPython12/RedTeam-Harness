@@ -40,9 +40,20 @@ def _assessment(scope):
     return getattr(scope, "assessment", {}) or {}
 
 
-def build(scope, targets, selected_modules, findings):
+def _as_list(value):
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value]
+    return [str(v) for v in value]
+
+
+def build(scope, targets, selected_modules, findings, coverage=None):
     modules = set(selected_modules or [])
     assessment = _assessment(scope)
+    overrides = assessment.get("threat_model") or {}
+    if not isinstance(overrides, dict):
+        overrides = {}
     findings = findings or []
     classes = sorted({str(f.get("class") or f.get("module") or "unknown")
                       for f in findings})
@@ -61,6 +72,9 @@ def build(scope, targets, selected_modules, findings):
     if modules & UPLOAD_MODULES:
         profiles.append("Upload-capable user")
 
+    profiles += _as_list(overrides.get("attacker_profiles"))
+    profiles = list(dict.fromkeys(profiles))
+
     boundaries = ["Internet -> target"]
     if modules & (TENANT_MODULES | {"auth"}):
         boundaries.append("Tenant -> tenant and user -> admin")
@@ -75,6 +89,18 @@ def build(scope, targets, selected_modules, findings):
     if modules & {"oauth", "oauth_flow", "protocol"}:
         boundaries.append("Target -> third-party identity/provider")
 
+    boundaries += _as_list(overrides.get("trust_boundaries"))
+    boundaries = list(dict.fromkeys(boundaries))
+
+    critical_assets = _as_list(overrides.get("critical_assets"))
+    assumptions = _as_list(overrides.get("assumptions"))
+    exclusions = _as_list(overrides.get("exclusions"))
+    severity_notes = _as_list(overrides.get("severity_notes"))
+
+    calibration = {level: meaning for level, meaning in CALIBRATION}
+    for level, meaning in (overrides.get("severity_calibration") or {}).items():
+        calibration[str(level).upper()] = str(meaning)
+
     in_scope = list(getattr(scope, "in_scope", []) or [])
     surface = {
         "targets": list(targets or []),
@@ -84,6 +110,9 @@ def build(scope, targets, selected_modules, findings):
         "modules": sorted(modules),
         "finding_classes": classes,
     }
+    if coverage is not None:
+        surface["coverage_outcomes"] = coverage.outcome_summary()
+        surface["request_coverage"] = coverage.summary()
 
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -92,8 +121,13 @@ def build(scope, targets, selected_modules, findings):
         "attacker_profiles": profiles,
         "trust_boundaries": boundaries,
         "attack_surface": surface,
+        "critical_assets": critical_assets,
+        "assumptions": assumptions,
+        "exclusions": exclusions,
+        "severity_notes": severity_notes,
         "severity_calibration": [
-            {"level": level, "meaning": meaning} for level, meaning in CALIBRATION
+            {"level": level, "meaning": calibration[level]}
+            for level in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO")
         ],
     }
 
@@ -108,9 +142,20 @@ def save(model, directory):
 def render_section(model):
     lines = ["## Threat Model", "",
              f"**Attacker profiles:** {', '.join(model['attacker_profiles'])}",
-             "", "### Trust boundaries", ""]
+             ""]
+    if model.get("critical_assets"):
+        lines += ["### Critical assets", ""]
+        lines += [f"- {asset}" for asset in model["critical_assets"]]
+        lines.append("")
+    lines += ["### Trust boundaries", ""]
     for boundary in model["trust_boundaries"]:
         lines.append(f"- {boundary}")
+    if model.get("assumptions"):
+        lines += ["", "### Assumptions", ""]
+        lines += [f"- {item}" for item in model["assumptions"]]
+    if model.get("exclusions"):
+        lines += ["", "### Exclusions", ""]
+        lines += [f"- {item}" for item in model["exclusions"]]
     surface = model["attack_surface"]
     lines += ["", "### Attack surface", "",
               f"- **Targets:** {', '.join(surface['targets']) or '(none)'}",
@@ -122,6 +167,13 @@ def render_section(model):
               "| Level | Meaning |", "|---|---|"]
     for row in model["severity_calibration"]:
         lines.append(f"| {row['level']} | {row['meaning']} |")
+    if model.get("severity_notes"):
+        lines += ["", "### Client severity notes", ""]
+        lines += [f"- {note}" for note in model["severity_notes"]]
+    if surface.get("coverage_outcomes"):
+        lines += ["", "### Coverage outcomes", ""]
+        lines.append(", ".join(f"{k}={v}" for k, v in
+                               surface["coverage_outcomes"].items()))
     lines.append("")
     return "\n".join(lines)
 
