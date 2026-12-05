@@ -58,6 +58,15 @@ def finding(severity, title, url, detail="", evidence="", confidence="candidate"
 
 
 def _with_param(url, name, value):
+    # SPA hash routes keep their query inside the fragment
+    # (e.g. /#/search?q=). Parameterise that query instead of adding a
+    # server-side query string before the fragment.
+    if "#" in url:
+        base, frag = url.split("#", 1)
+        path, _, frag_query = frag.partition("?")
+        params = dict(parse_qsl(frag_query, keep_blank_values=True))
+        params[name] = value
+        return base + "#" + path + "?" + urlencode(params)
     parsed = urlparse(url)
     query = dict(parse_qsl(parsed.query, keep_blank_values=True))
     query[name] = value
@@ -73,8 +82,11 @@ def _url_for(base, endpoint, payload):
 
 
 def _chrome_launch():
-    launch = {"headless": True,
+    headed = os.environ.get("HARNESS_BROWSER_HEADED") == "1"
+    launch = {"headless": not headed,
               "args": ["--no-sandbox", "--disable-dev-shm-usage"]}
+    if headed:
+        launch["args"] += ["--window-position=-2400,0", "--window-size=1200,800"]
     chrome = os.environ.get("CHROME_PATH") or "/usr/bin/google-chrome"
     if os.path.exists(chrome):
         launch["executable_path"] = chrome
@@ -148,7 +160,10 @@ def run(targets: List[str], dom_xss: str = None, auth_token: str = None):
 
                     def on_dialog(dialog):
                         dialogs.append(dialog.message or "dialog")
-                        dialog.dismiss()
+                        try:
+                            dialog.dismiss()
+                        except Exception:  # noqa: BLE001
+                            pass
 
                     page.on("dialog", on_dialog)
                     try:

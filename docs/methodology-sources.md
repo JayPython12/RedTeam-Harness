@@ -26,6 +26,7 @@ from these projects is copied into the harness.
 | [rebootuser/LinEnum](https://github.com/rebootuser/LinEnum) | 8.1k | MIT | Linux enumeration checklist; not bundled |
 | [samratashok/nishang](https://github.com/samratashok/nishang) | 10.2k | GPL-3.0 | Post-exploitation ideas only; no scripts bundled |
 | [BC-SECURITY/Empire](https://github.com/BC-SECURITY/Empire) | 5.4k | BSD-3-Clause | Agent/session model informing signed-action replay tests |
+| [SagarBiswas-MultiHAT/The-BlackHAT-roadmap](https://github.com/SagarBiswas-MultiHAT/The-BlackHAT-roadmap) | n/a | MIT (code) / CC-BY-SA-4.0 (docs) | Engagement scoping/ROE checklist structure and a coverage cross-check (`docs/engagement-roe.md`) |
 
 ## What changed in the harness
 
@@ -74,6 +75,23 @@ New components:
 
 No source code was copied; the Apache-2.0 projects were used for architecture
 and artifact design only.
+
+## Round 4: engagement discipline
+
+| Source | License | Adopted |
+|---|---|---|
+| [SagarBiswas-MultiHAT/The-BlackHAT-roadmap](https://github.com/SagarBiswas-MultiHAT/The-BlackHAT-roadmap) | MIT (code) / CC-BY-SA-4.0 (docs) | pre-engagement questionnaire, ROE, report/debrief/re-test checklist structure |
+
+New components:
+
+- `docs/engagement-roe.md` — authorization, technical scope, data handling,
+  detection/escalation, stop conditions, close-out and re-test checklist.
+- `docs/blackhat-roadmap-review.md` — what the curriculum covers, overlap with
+  the module registry, and what was deliberately not adopted.
+
+The roadmap is a curriculum, not a scanner. Only its engagement/checklist
+structure was adapted; no text or payload was copied, and its physical/social
+engineering and implant material was excluded. See the review for the mapping.
 
 ## License discipline
 

@@ -27,6 +27,10 @@ class H(BaseHTTPRequestHandler):
         if self.path.split("?")[0] == "/hash":
             js = ("document.getElementById('out').innerHTML="
                   "decodeURIComponent(location.hash.slice(1));")
+        elif self.path.split("?")[0] == "/spa":
+            js = ("const h=location.hash.slice(1);"
+                  "const q=new URLSearchParams((h.split('?')[1]||'')).get('q')||'';"
+                  "document.getElementById('out').innerHTML=q;")
         elif self.path.split("?")[0] == "/safe":
             js = ("document.getElementById('out').textContent="
                   "new URLSearchParams(location.search).get('q')||'';")
@@ -89,6 +93,9 @@ def main():
                  lambda f: any(x["severity"] == "HIGH" and "DOM XSS" in x["title"]
                                for x in f)),
         run_case("hash -> innerHTML", [{"path": "/hash", "hash": True}], True,
+                 lambda f: any(x["severity"] == "HIGH" for x in f)),
+        run_case("hash-route query -> innerHTML",
+                 [{"path": "/spa#/search?q=", "param": "q"}], True,
                  lambda f: any(x["severity"] == "HIGH" for x in f)),
         run_case("textContent is safe", [{"path": "/safe", "param": "q"}], True,
                  lambda f: len(f) == 0),

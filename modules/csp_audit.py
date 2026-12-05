@@ -93,8 +93,15 @@ def _report(url, policy):
                     f"nonce={len(nonces)} hash={len(hashes)}", policy)
 
     if "object-src" not in directives:
-        finding("LOW", "CSP missing object-src", url,
-                "legacy plugin/object injection is not restricted", policy)
+        fallback = directives.get("default-src")
+        if fallback is None:
+            finding("LOW", "CSP missing object-src", url,
+                    "legacy plugin/object injection is not restricted", policy)
+        elif "'none'" not in fallback:
+            # object-src falls back to default-src; this is a hardening note,
+            # not an unrestricted-plugin finding.
+            finding("INFO", "CSP object-src inherits default-src", url,
+                    "set object-src 'none' to block plugins explicitly", policy)
     if "base-uri" not in directives:
         finding("LOW", "CSP missing base-uri", url,
                 "a <base> tag can redirect relative script URLs", policy)

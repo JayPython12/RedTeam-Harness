@@ -19,6 +19,7 @@ POLICIES = {
     "/inline": "default-src 'self'; script-src 'unsafe-inline'",
     "/strict": "default-src 'self'; script-src 'nonce-abc123'",
     "/wild": "script-src *; object-src 'none'",
+    "/default-none": "default-src 'none'; script-src 'nonce-abc123'",
 }
 
 
@@ -67,7 +68,9 @@ def main():
         ("unsafe-inline", has("/inline", "unsafe-inline", "MEDIUM")),
         ("wildcard", has("/wild", "wildcard", "MEDIUM")),
         ("nonce info", has("/strict", "nonce", "INFO")),
-        ("missing object-src", has("/strict", "object-src", "LOW")),
+        ("object-src fallback is INFO", has("/strict", "object-src", "INFO")),
+        ("object-src covered by default-src 'none'", not has(
+            "/default-none", "object-src")),
     ]
     ok = all(v for _n, v in checks)
     for name, value in checks:

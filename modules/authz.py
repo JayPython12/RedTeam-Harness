@@ -19,7 +19,12 @@ Inputs (both JSON files):
        "requests": [
          {"method": "GET", "path": "/api/orders/1", "expect": "owner_only"},
          {"method": "GET", "path": "/api/admin/users", "expect": "admin_only"},
-         {"method": "GET", "path": "/api/me", "expect": "authenticated"}]}
+         {"method": "GET", "path": "/api/me", "expect": "authenticated"},
+         {"method": "GET", "path": "/api/shared/config", "expect": "shared"}]}
+
+`shared` means both identities are legitimately allowed to read the same
+object (team resources, org config). Identical JSON is not a finding; the
+anonymous check still runs.
 
 A finding is only CRITICAL when the response is JSON and matches the baseline
 body. HTML shells that return 200 for everything are downgraded, not flagged
@@ -179,7 +184,7 @@ def run(targets: List[str], auth_token: str = None, identities: str = None,
 
             expect = spec.get("expect", "owner_only")
             baseline = {"owner_only": owner, "admin_only": admin,
-                        "authenticated": owner}.get(expect)
+                        "authenticated": owner, "shared": owner}.get(expect)
             if not baseline:
                 print(f"[SKIP] authz: {label} has no baseline identity for "
                       f"expect={expect}", flush=True)
@@ -191,27 +196,29 @@ def run(targets: List[str], auth_token: str = None, identities: str = None,
                       f"({getattr(base_resp, 'status_code', None)})", flush=True)
                 continue
 
-            # cross-identity access
-            _, t_resp = _call(base, spec, tester)
-            if _ok(t_resp):
-                if _is_json(base_resp) and _json_eq(base_resp, t_resp):
-                    read = method in ("GET", "HEAD", "OPTIONS")
-                    if expect == "owner_only":
-                        title = ("Cross-account access (BOLA)" if read
-                                 else "Cross-account write (BOLA-write)")
+            # cross-identity access. `shared` endpoints are expected to look
+            # identical for both identities, so only the anonymous check runs.
+            if expect != "shared":
+                _, t_resp = _call(base, spec, tester)
+                if _ok(t_resp):
+                    if _is_json(base_resp) and _json_eq(base_resp, t_resp):
+                        read = method in ("GET", "HEAD", "OPTIONS")
+                        if expect == "owner_only":
+                            title = ("Cross-account access (BOLA)" if read
+                                     else "Cross-account write (BOLA-write)")
+                        else:
+                            title = ("Privilege escalation (BFLA)" if read
+                                     else "Privilege escalation write (BFLA-write)")
+                        finding("CRITICAL", f"{title}: {label}", url,
+                                f"tester identity received 2xx with baseline-equivalent JSON",
+                                t_resp.text)
+                        annotate(method, url, "tester", t_resp)
                     else:
-                        title = ("Privilege escalation (BFLA)" if read
-                                 else "Privilege escalation write (BFLA-write)")
-                    finding("CRITICAL", f"{title}: {label}", url,
-                            f"tester identity received 2xx with baseline-equivalent JSON",
-                            t_resp.text)
-                    annotate(method, url, "tester", t_resp)
-                else:
-                    finding("MEDIUM",
-                            f"Cross-identity 2xx without body match: {label}", url,
-                            "verify manually; response differed from the baseline",
-                            t_resp.text)
-                    annotate(method, url, "tester", t_resp, "candidate")
+                        finding("MEDIUM",
+                                f"Cross-identity 2xx without body match: {label}", url,
+                                "verify manually; response differed from the baseline",
+                                t_resp.text)
+                        annotate(method, url, "tester", t_resp, "candidate")
 
             # anonymous bypass
             _, a_resp = _call(base, spec, None)

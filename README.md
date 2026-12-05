@@ -269,6 +269,7 @@ categories; the report adds an ATT&CK tactic table and an API1-API10
 
 Shipped: `web-api`, `cloud-identity`, `network`, `defi-web3`, `lab-full`.
 Sources and license notes: `docs/methodology-sources.md`.
+Engagement scoping / rules of engagement: `docs/engagement-roe.md`.
 
 ### Attack paths and identity graphs
 

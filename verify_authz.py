@@ -50,6 +50,9 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 status = 200 if auth == "Bearer admin" else 403
             body = ADMIN if status == 200 else {"error": "denied"}
+        elif path == "/api/shared/config":
+            status = 200 if auth in ("Bearer alice", "Bearer bob") else 403
+            body = {"setting": "same"} if status == 200 else {"error": "denied"}
         else:
             status, body = 404, {"error": "not found"}
         self._send(status, body)
@@ -92,6 +95,10 @@ WRITE_SPEC = {"allow_state_change": True, "requests": [
      "body": {"secret": "x"}, "expect": "owner_only"},
 ]}
 
+SHARED_SPEC = {"allow_state_change": False, "requests": [
+    {"method": "GET", "path": "/api/shared/config", "expect": "shared"},
+]}
+
 
 def run_case(name, mode, spec, check, want_posts=None):
     global MODE
@@ -126,6 +133,8 @@ def main():
     results = [
         run_case("fixed: owner 200, tester 403, anon 403 -> 0", "fixed",
                  FULL_SPEC, lambda c: len(c) == 0),
+        run_case("shared: owner+tester same JSON -> 0", "fixed",
+                 SHARED_SPEC, lambda c: len(c) == 0),
         run_case("BOLA: tester reads owner object -> CRITICAL", "vulnerable",
                  FULL_SPEC, lambda c: any(s == "CRITICAL" and "BOLA" in t
                                           for s, t, _ in c)),

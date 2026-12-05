@@ -19,6 +19,9 @@ F.finding = lambda sev, title, url, detail="", evidence="": \
 ENV_BODY = (b'{"propertySources":[{"name":"systemEnvironment",'
             b'"properties":{"spring.datasource.password":{"value":"S3cret"},'
             b'"spring.datasource.url":{"value":"jdbc:mysql://db/prod"}}}]}')
+SPA_BODY = (b'<!doctype html><html><head><title>Loading...</title>'
+            b'<script src="/user-panel/js/main.js"></script></head>'
+            b'<body><div id="initial-loader"></div></body></html>')
 
 
 class Server:
@@ -52,7 +55,9 @@ class Server:
                 method = parts[0] if parts else ""
                 path = parts[1].split("?")[0] if len(parts) > 1 else "/"
 
-                if self.mode == "env" and path == "/actuator/env":
+                if self.mode == "spa":
+                    self._send(c, "200 OK", SPA_BODY, "text/html; charset=utf-8")
+                elif self.mode == "env" and path == "/actuator/env":
                     self._send(c, "200 OK", ENV_BODY, "application/json")
                 elif self.mode == "heapdump" and path == "/actuator/heapdump":
                     self._send(c, "200 OK", b"\x00" * 12000,
@@ -93,6 +98,8 @@ def run_case(name, mode, check):
 def main():
     results = [
         run_case("benign: everything 404", "none",
+                 lambda c: len(c) == 0),
+        run_case("spa shell on every path is not a finding", "spa",
                  lambda c: len(c) == 0),
         run_case("actuator/env exposes password", "env",
                  lambda c: any(s == "CRITICAL" and "env" in t.lower()

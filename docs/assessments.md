@@ -43,3 +43,7 @@ authorization reference, classification and methodology.
 - “Out of scope for a bounty” does not mean authorized.
 - Do not use credentials or data you do not own.
 - Keep rate limits and stop conditions from the engagement.
+
+Fill in `docs/engagement-roe.md` before the first request. `scope.yaml` is the
+enforced boundary; the ROE records authorization, data handling, escalation
+and stop conditions that the tool cannot infer.

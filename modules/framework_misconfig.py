@@ -48,10 +48,29 @@ def finding(severity, title, url, detail="", evidence=""):
 
 def probe(session, url, method="GET", **kwargs):
     try:
-        return session.request(method, url, verify=False, timeout=8,
-                               allow_redirects=False, **kwargs)
+        r = session.request(method, url, verify=False, timeout=8,
+                            allow_redirects=False, **kwargs)
     except Exception:
         return None
+    # A single-page app answers many paths with the same 200 shell. That is
+    # not evidence that the path exists; treat it like a 404 for existence
+    # checks. Confirmed markers (config, stack traces, JSON) still work.
+    if _is_spa_shell(r):
+        return None
+    return r
+
+
+SPA_SHELL_MARKERS = (
+    "<title>loading...</title>",
+    'id="initial-loader"',
+    "/user-panel/js/",
+    "/account/setup/js/",
+)
+
+
+def _is_spa_shell(resp):
+    body = (resp.text or "")[:6000].lower()
+    return any(marker in body for marker in SPA_SHELL_MARKERS)
 
 
 # ─────────────────────────────────────────────────────────
