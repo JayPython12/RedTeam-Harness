@@ -15,6 +15,7 @@ import os
 import sys
 from collections import Counter
 
+import case_ledger
 from redact import redact_finding
 
 SEV_ORDER = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]
@@ -75,6 +76,33 @@ def select(findings, confirmed_only=False, require_retest=False):
         out = [f for f in out
                if str((f.get("retest") or {}).get("status")) == "confirmed"]
     return out
+
+
+def verify_report(case_dir="case", findings=None):
+    """Run the case-ledger exit gate. Returns (ok, errors, warnings).
+
+    When `findings` is provided, every confirmed finding in that list must be
+    covered by a confirmed hypothesis in the ledger (matched by finding id).
+    """
+    try:
+        case = case_ledger.Case(case_dir)
+        ok, errors, warnings = case.verify(report=True)
+        if findings is not None:
+            covered = case.confirmed_findings()
+            missing = []
+            for finding in findings:
+                if str(finding.get("confidence", "candidate")) != "confirmed":
+                    continue
+                fid = str(finding.get("id") or finding.get("fingerprint") or "")
+                if not fid or fid not in covered:
+                    missing.append(fid or str(finding.get("title") or "?"))
+            if missing:
+                errors.append("confirmed findings not covered by case ledger: "
+                              + ", ".join(missing[:10]))
+                ok = False
+        return ok, errors, warnings
+    except Exception as exc:  # noqa: BLE001
+        return False, [f"cannot verify case ledger: {exc}"], []
 
 
 def render(f, idx):
@@ -139,11 +167,27 @@ def main():
                     help="drop candidate findings (e.g. raw scanner output)")
     ap.add_argument("--require-retest", action="store_true",
                     help="only include findings with retest.status=confirmed")
+    ap.add_argument("--verify-report", action="store_true",
+                    help="require a passing case-ledger report gate")
+    ap.add_argument("--case", default="case",
+                    help="case ledger directory for --verify-report")
     args = ap.parse_args()
 
     findings = dedupe(load(args.findings))
     raw_count = len(findings)
     findings = select(findings, args.confirmed_only, args.require_retest)
+
+    if args.verify_report:
+        ok, errors, warnings = verify_report(args.case, findings)
+        if not ok:
+            print("[FAIL] case ledger report gate:")
+            for error in errors:
+                print(f"  - {error}")
+            return 2
+        for warning in warnings:
+            print(f"[WARN] {warning}")
+        print("[ok] case ledger report gate passed")
+
     os.makedirs(args.output, exist_ok=True)
 
     counts = Counter(str(f.get("severity", "INFO")).upper() for f in findings)

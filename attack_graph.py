@@ -85,13 +85,17 @@ def _node(nodes, node_id, kind, label, **extra):
 
 
 def _edge(edges, src, dst, action, finding, severity, confidence,
-          inferred=False):
+          inferred=False, status=None):
+    if status is None:
+        status = ("inferred" if inferred else
+                  "observed" if str(confidence) == "confirmed" else
+                  "theoretical")
     edges.append({
         "from": src, "to": dst, "action": action,
         "finding": finding.get("id") or finding.get("fingerprint") or "",
         "title": finding.get("title", ""),
         "severity": severity, "confidence": confidence,
-        "inferred": inferred,
+        "inferred": inferred, "status": status,
     })
 
 
@@ -179,9 +183,17 @@ def build(findings, external=None):
         for edge in external.get("edges") or []:
             if edge.get("from") not in nodes or edge.get("to") not in nodes:
                 raise ValueError(f"external edge references unknown node: {edge}")
+            confidence = str(edge.get("confidence") or "candidate")
+            status = edge.get("status") or (
+                "inferred" if edge.get("inferred") else
+                "observed" if confidence == "confirmed" else
+                "theoretical")
+            if status not in ("observed", "theoretical", "inferred"):
+                raise ValueError(f"invalid edge status: {status}")
             edges.append({**edge,
                           "severity": str(edge.get("severity") or "INFO").upper(),
-                          "confidence": str(edge.get("confidence") or "candidate")})
+                          "confidence": confidence,
+                          "status": status})
         entries = list(dict.fromkeys(
             list(external.get("entries") or []) + entries))
 
@@ -202,7 +214,7 @@ def _connectors(nodes, edges):
                               "action": "use credential to read data",
                               "finding": "inferred", "title": "Inferred connector",
                               "severity": "INFO", "confidence": "candidate",
-                              "inferred": True})
+                              "inferred": True, "status": "inferred"})
     for host in hosts[:10]:
         for cred in creds[:10]:
             if not _has_edge(edges, host, cred):
@@ -210,7 +222,7 @@ def _connectors(nodes, edges):
                               "action": "harvest credentials from host",
                               "finding": "inferred", "title": "Inferred connector",
                               "severity": "INFO", "confidence": "candidate",
-                              "inferred": True})
+                              "inferred": True, "status": "inferred"})
     for role in roles[:5]:
         for res in resources[:10]:
             if not _has_edge(edges, role, res):
@@ -218,7 +230,7 @@ def _connectors(nodes, edges):
                               "action": "use privileged role",
                               "finding": "inferred", "title": "Inferred connector",
                               "severity": "INFO", "confidence": "candidate",
-                              "inferred": True})
+                              "inferred": True, "status": "inferred"})
 
 
 def _has_edge(edges, src, dst):
@@ -270,6 +282,10 @@ def find_paths(graph, max_depth=7, limit=25):
         confidence = ("confirmed"
                       if all(e.get("confidence") == "confirmed" for e in trail)
                       else "candidate")
+        edge_statuses = {e.get("status") for e in trail}
+        path_status = ("inferred" if "inferred" in edge_statuses
+                       else "observed" if edge_statuses == {"observed"}
+                       else "theoretical")
         start = trail[0]["from"]
         end = trail[-1]["to"]
         results.append({
@@ -280,6 +296,7 @@ def find_paths(graph, max_depth=7, limit=25):
             "edges": trail,
             "severity": sev,
             "confidence": confidence,
+            "status": path_status,
             "findings": sorted({e.get("finding") for e in trail
                                 if e.get("finding") and e.get("finding") != "inferred"}),
             "length": len(trail),
@@ -307,20 +324,22 @@ def render_report_section(paths):
     if not paths:
         lines += ["No multi-step paths were inferred.", ""]
         return "\n".join(lines)
-    lines += ["| # | Path | Worst severity | Confidence |",
-              "|---|---|---|---|"]
+    lines += ["| # | Path | Worst severity | Confidence | Status |",
+              "|---|---|---|---|---|"]
     for i, path in enumerate(paths, 1):
         chain = " -> ".join(n["label"] for n in path["nodes"])
         lines.append(f"| {i} | {chain} | {path['severity']} "
-                     f"| {path['confidence']} |")
+                     f"| {path['confidence']} | {path.get('status', 'theoretical')} |")
     lines += ["", "### Path evidence", ""]
     for i, path in enumerate(paths[:10], 1):
         lines.append(f"**Path {i}:** {path['severity']} / "
                      f"{path['confidence']}")
         for edge in path["edges"]:
-            tag = "inferred" if edge.get("inferred") else edge.get("finding")
+            status = edge.get("status") or (
+                "inferred" if edge.get("inferred") else "theoretical")
+            source = "inferred" if edge.get("inferred") else edge.get("finding")
             lines.append(f"- `{edge['from']}` -> `{edge['to']}` "
-                         f"({edge['action']}; {tag})")
+                         f"({edge['action']}; {status}; {source})")
         lines.append("")
     return "\n".join(lines)
 

@@ -750,6 +750,12 @@ def main():
     safety_grp.add_argument("--scope",
                             help="Engagement scope file (YAML/JSON); every "
                                  "request host must match in_scope and not exclude")
+    safety_grp.add_argument("--require-lock", action="store_true",
+                            help="Refuse to run unless the scope file matches "
+                                 "its SHA-256 lock (<scope>.lock)")
+    safety_grp.add_argument("--scope-lock",
+                            help="Lock file path for --require-lock "
+                                 "(default: <scope>.lock)")
     safety_grp.add_argument("--max-rps", type=float, default=0,
                             help="Global request rate cap in requests/sec "
                                  "(0 = unlimited)")
@@ -757,6 +763,10 @@ def main():
                             help="do not mask tokens/cookies in report evidence")
 
     args = parser.parse_args()
+
+    if args.require_lock and not args.scope:
+        print("[SCOPE] --require-lock needs --scope")
+        sys.exit(2)
 
     if not args.target and not args.file:
         parser.print_help()
@@ -790,6 +800,12 @@ def main():
         except Exception as e:  # noqa: BLE001
             print(f"[SCOPE] cannot load {args.scope}: {e}")
             sys.exit(2)
+        if getattr(args, "require_lock", False):
+            ok, reason = scope_mod.verify_lock(args.scope, args.scope_lock)
+            if not ok:
+                print(f"[SCOPE] {reason}")
+                sys.exit(2)
+            print(f"[SCOPE] {reason}")
         bad = [t for t in targets if not sc.permits_url(t)]
         if bad:
             print(f"[SCOPE] refusing out-of-scope targets: {bad}")

@@ -31,6 +31,7 @@ The harness applies both automatically; headers are only added to requests
 that already passed the scope check.
 """
 import argparse
+import hashlib
 import ipaddress
 import json
 import sys
@@ -40,6 +41,7 @@ import contextlib
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from datetime import datetime, timezone
+from pathlib import Path
 from urllib.parse import urlparse
 
 try:
@@ -164,6 +166,7 @@ class Scope:
 
     @classmethod
     def load(cls, path):
+        path = str(path)
         with open(path) as fh:
             text = fh.read()
         if path.endswith((".yaml", ".yml")):
@@ -226,6 +229,95 @@ class Scope:
                 f"window={self.window or '(unbounded)'} "
                 f"headers={hdrs} max_rps={self.max_rps or '(cli)'} "
                 f"assessment={self.assessment.get('type', '(unspecified)')}")
+
+
+def _sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def lock_path_for(scope_path, lock_path=None):
+    """Return the lock path; default is <scope file>.lock."""
+    return Path(lock_path) if lock_path else Path(str(scope_path) + ".lock")
+
+
+def create_lock(scope_path, lock_path=None):
+    """Write a JSON lock binding the scope file bytes to its SHA-256."""
+    sc = Scope.load(scope_path)
+    path = lock_path_for(scope_path, lock_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "scope": str(scope_path),
+        "sha256": _sha256_file(scope_path),
+        "engagement": sc.engagement,
+        "in_scope": sc.in_scope,
+        "exclude": sc.exclude,
+        "window": sc.window,
+        "assessment": sc.assessment,
+        "locked_at": datetime.now(timezone.utc).isoformat(),
+    }
+    path.write_text(json.dumps(payload, indent=2) + "\n")
+    try:
+        path.chmod(0o600)
+    except OSError:
+        pass
+    return path, payload
+
+
+def verify_lock(scope_path, lock_path=None):
+    """Return (ok, reason) for a scope file against its lock."""
+    path = lock_path_for(scope_path, lock_path)
+    if not path.is_file():
+        return False, f"scope lock missing: {path}"
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        return False, f"scope lock unreadable: {exc}"
+    if not isinstance(data, dict) or not data.get("sha256"):
+        return False, f"scope lock invalid: {path}"
+    actual = _sha256_file(scope_path)
+    if data["sha256"] != actual:
+        return False, ("scope file changed since lock; create a new lock or "
+                       "run scope.py --amend after operator confirmation")
+    return True, "scope lock verified"
+
+
+def require_lock(scope_path, lock_path=None):
+    """Raise ScopeViolation unless the scope file matches its lock."""
+    ok, reason = verify_lock(scope_path, lock_path)
+    if not ok:
+        raise ScopeViolation(reason)
+    return reason
+
+
+def amend_lock(scope_path, lock_path=None, reason=""):
+    """Record an operator-confirmed amendment, then re-lock the scope."""
+    reason = str(reason or "").strip()
+    if not reason:
+        raise ValueError("amendment reason is required")
+    path = lock_path_for(scope_path, lock_path)
+    old = {}
+    if path.is_file():
+        try:
+            old = json.loads(path.read_text())
+        except (OSError, json.JSONDecodeError):
+            old = {}
+    record = {
+        "at": datetime.now(timezone.utc).isoformat(),
+        "scope": str(scope_path),
+        "reason": reason[:1000],
+        "old_sha256": old.get("sha256"),
+        "new_sha256": _sha256_file(scope_path),
+    }
+    log_path = Path(str(scope_path) + ".amendments.jsonl")
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(log_path, "a") as fh:
+        fh.write(json.dumps(record, sort_keys=True) + "\n")
+    create_lock(scope_path, lock_path)
+    return record
 
 
 class RateLimiter:
@@ -322,12 +414,54 @@ def burst_mode():
 
 def _main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Check URLs against an engagement scope before scanning.")
+        description="Check URLs against an engagement scope, or manage its lock.")
     parser.add_argument("--scope", required=True, help="scope YAML/JSON file")
-    parser.add_argument("--check", nargs="+", required=True,
+    parser.add_argument("--check", nargs="+",
                         help="one or more URLs or hosts to evaluate")
+    parser.add_argument("--lock", action="store_true",
+                        help="create/update <scope>.lock with the current hash")
+    parser.add_argument("--verify-lock", action="store_true",
+                        help="verify the scope file against its lock")
+    parser.add_argument("--amend", action="store_true",
+                        help="record a confirmed amendment and re-lock")
+    parser.add_argument("--lock-file", help="lock path (default: <scope>.lock)")
+    parser.add_argument("--reason", default="", help="amendment reason")
+    parser.add_argument("--confirm", action="store_true",
+                        help="required with --amend")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     args = parser.parse_args(argv)
+
+    actions = [args.check is not None, args.lock, args.verify_lock, args.amend]
+    if sum(bool(a) for a in actions) != 1:
+        parser.error("choose exactly one of --check, --lock, --verify-lock, --amend")
+
+    if args.lock:
+        try:
+            path, payload = create_lock(args.scope, args.lock_file)
+        except Exception as e:  # noqa: BLE001
+            print(f"cannot lock scope: {e}", file=sys.stderr)
+            return 2
+        print(f"[ok] locked {payload['scope']} -> {path}")
+        print(f"     sha256={payload['sha256']}")
+        return 0
+
+    if args.verify_lock:
+        ok, reason = verify_lock(args.scope, args.lock_file)
+        print(f"[{'PASS' if ok else 'FAIL'}] {reason}")
+        return 0 if ok else 1
+
+    if args.amend:
+        if not args.confirm:
+            print("[!] --amend requires --confirm", file=sys.stderr)
+            return 2
+        try:
+            record = amend_lock(args.scope, args.lock_file, args.reason)
+        except ValueError as e:
+            print(f"[!] {e}", file=sys.stderr)
+            return 2
+        print(f"[ok] amendment recorded: {record['old_sha256']} -> "
+              f"{record['new_sha256']}")
+        return 0
 
     try:
         sc = Scope.load(args.scope)

@@ -63,7 +63,7 @@ python3 harness.py -t https://api.example --scope scope.yaml \
 python3 retest.py output/reports/findings_*.json --scope scope.yaml \
   --identities identities.json -o retest/
 python3 triage.py retest/findings_confirmed.json -o triage/ --program acme \
-  --confirmed-only --require-retest
+  --confirmed-only --require-retest --verify-report --case case/
 ```
 
 `auth_bootstrap.py` reads passwords from env (`{"env": "OWNER_PASS"}`), writes
@@ -73,6 +73,68 @@ OTP-gated logins, drive a real browser instead:
 ```bash
 python3 auth_browser.py -c auth-browser.json -o identities.json --scope scope.yaml
 ```
+
+### Evidence ledger and report gate
+
+A finding is not reportable until it has observation + reproduction + impact
+evidence. The case ledger is an append-only JSONL file with SHA-256 artifacts;
+`triage.py --verify-report` refuses to emit reports if the gate fails.
+
+```bash
+python3 case_ledger.py init case/
+python3 case_ledger.py hypothesis case/ --text "IDOR on /orders/{id}" \
+  --revisit "needs a second account"
+python3 case_ledger.py evidence case/ --hypothesis H-... \
+  --role observation --file raw/owner-vs-tester.txt
+python3 case_ledger.py evidence case/ --hypothesis H-... \
+  --role reproduction --file raw/replay.sh
+python3 case_ledger.py evidence case/ --hypothesis H-... \
+  --role impact --file raw/impact.txt
+python3 case_ledger.py verdict case/ --hypothesis H-... \
+  --status confirmed --finding F-... --rationale "replayed from a clean session"
+python3 case_ledger.py verify case/ --report
+python3 case_ledger.py render case/      # case/evidence-validation.md
+python3 case_ledger.py context case/     # short blackboard summary
+
+python3 triage.py output/reports/findings_*.json -o triage/ \
+  --confirmed-only --verify-report --case case/
+```
+
+A confirmed hypothesis with a missing role fails the gate; `provisional`
+verdicts also block the report. Evidence files are copied to `case/artifacts/`
+and their hashes are re-checked on every `verify`.
+
+### Scope lock (entry gate)
+
+The scope file can be locked to its SHA-256 before an engagement. With
+`--require-lock`, the harness refuses to start if the file changed.
+
+```bash
+python3 scope.py --scope scope.yaml --lock
+python3 scope.py --scope scope.yaml --verify-lock
+
+python3 harness.py -t https://app.example --scope scope.yaml \
+  --require-lock --modules authz,cors -o output/
+
+# after operator confirmation only:
+python3 scope.py --scope scope.yaml --amend --reason "add test host" --confirm
+```
+
+Amendments are appended to `scope.yaml.amendments.jsonl`, then the lock is
+refreshed.
+
+### Curated RedCat skills
+
+`skills/redcat/` contains a small, licensed slice of the RedCat library:
+10 MIT/Apache skills copied with notices and 10 reference-only skills replaced
+by our own checklists. It is not auto-loaded.
+
+```bash
+python3 skills/redcat/route.py --hint "GraphQL BOLA on mutations"
+python3 verify_redcat_adoption.py
+```
+
+See `skills/redcat/README.md` and `docs/adopted-from.md`.
 
 ### State-changing tests (explicit opt-in)
 

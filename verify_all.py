@@ -5,6 +5,7 @@ import sys
 
 SUITES = [
     ("verify_scope.py", 120),
+    ("verify_scope_lock.py", 120),
     ("verify_profiles.py", 60),
     ("verify_identity.py", 120),
     ("verify_auth_bootstrap.py", 120),
@@ -30,6 +31,8 @@ SUITES = [
     ("verify_rce_paths.py", 120),
     ("verify_threat_model.py", 120),
     ("verify_ledger.py", 120),
+    ("verify_case_ledger.py", 120),
+    ("verify_redcat_adoption.py", 120),
     ("verify_coverage_outcomes.py", 180),
     ("verify_report_empty.py", 180),
     ("verify_src_audit.py", 120),
@@ -90,7 +93,9 @@ SUITES = [
     ("verify_wordpress.py", 120),
     ("verify_runtime.py", 180),
     ("verify_harness_e2e.py", 150),
-    ("verify_reachability.py", 300),
+    # 21 modules x dead/live isolated subprocesses, each with a 60s cap
+    # (infra gets 90s). The suite total routinely exceeds 300s.
+    ("verify_reachability.py", 900),
 ]
 
 

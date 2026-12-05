@@ -48,6 +48,18 @@ def main():
     results.append(ok)
     print(f"[{'PASS' if ok else 'FAIL'}] confidence propagation")
 
+    # Every edge and path carries an explicit observed/theoretical/inferred
+    # status. Confirmed findings are observed; candidates are theoretical;
+    # connector edges are inferred.
+    allowed = {"observed", "theoretical", "inferred"}
+    statuses = {e.get("status") for e in graph["edges"]}
+    ok = statuses <= allowed and {"observed", "theoretical", "inferred"} <= statuses
+    results.append(ok)
+    print(f"[{'PASS' if ok else 'FAIL'}] edge statuses: {sorted(statuses)}")
+    ok = all(p.get("status") in allowed for p in graph["paths"])
+    results.append(ok)
+    print(f"[{'PASS' if ok else 'FAIL'}] path statuses present")
+
     # External identity graph (BloodHound-style) is merged and entered from
     # the owned identity, not from the internet.
     external = {
@@ -96,6 +108,7 @@ def main():
     section = A.render_report_section(graph["paths"])
     ok = ("## Inferred Attack Paths" in section
           and "Path evidence" in section
+          and "Status" in section
           and "API key leaked" in section)
     results.append(ok)
     print(f"[{'PASS' if ok else 'FAIL'}] report section renders")
