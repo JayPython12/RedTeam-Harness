@@ -156,10 +156,12 @@ def analyze_cors_response(r: requests.Response, payload: Dict, url: str):
             finding("MEDIUM", f"CORS: arbitrary origin reflected (no credentials) ({label})",
                     url, origin, f"ACAO: {acao}")
 
-    # Overly permissive methods
-    if "DELETE" in acam or "PUT" in acam:
-        finding("LOW", "CORS allows dangerous methods",
-                url, origin, f"ACAM: {acam}")
+    # Overly permissive methods are only meaningful when CORS actually allows
+    # the origin. A bare ACAM header with no ACAO is not a CORS policy.
+    if acao and (acao == origin or acao == "*"):
+        if "DELETE" in acam or "PUT" in acam:
+            finding("INFO", "CORS preflight advertises write methods",
+                    url, origin, f"ACAO: {acao} | ACAM: {acam}")
 
 
 def test_cors_on_endpoint(url: str, session: requests.Session, with_credentials: bool = True):
