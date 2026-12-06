@@ -24,6 +24,114 @@ CONF_RANK = {"confirmed": 0, "candidate": 1}
 HIGH_VALUE = {"credential", "host", "role"}
 MEDIUM_VALUE = {"resource", "session"}
 
+PHASES = (
+    "recon", "discovery", "initial_access", "execution", "persistence",
+    "privilege_escalation", "credential_access", "lateral_movement",
+    "collection", "exfiltration", "impact",
+)
+OPERATOR_BY_PHASE = {
+    "recon": "Recon",
+    "discovery": "Scanner",
+    "initial_access": "Exploiter",
+    "execution": "Exploiter",
+    "persistence": "Ghost",
+    "privilege_escalation": "Infiltrator",
+    "credential_access": "Infiltrator",
+    "lateral_movement": "Infiltrator",
+    "collection": "Exfiltrator",
+    "exfiltration": "Exfiltrator",
+    "impact": "Analyst",
+}
+MODULE_PHASE = {
+    "recon": "recon",
+    "infra": "recon",
+    "cloud": "recon",
+    "framework": "recon",
+    "protocol": "recon",
+    "wordpress": "recon",
+    "paths": "recon",
+    "csp": "recon",
+    "openapi_drive": "discovery",
+    "coverage_fuzz": "discovery",
+    "discovery": "discovery",
+    "shadow_api": "discovery",
+    "api_advanced": "initial_access",
+    "injection": "initial_access",
+    "auth": "initial_access",
+    "authz": "initial_access",
+    "idor": "initial_access",
+    "graphql_authz": "initial_access",
+    "business_logic": "initial_access",
+    "bizlogic": "initial_access",
+    "flow_engine": "initial_access",
+    "race_engine": "initial_access",
+    "race": "initial_access",
+    "csrf": "initial_access",
+    "captcha": "initial_access",
+    "waf": "initial_access",
+    "websocket": "initial_access",
+    "desync": "initial_access",
+    "cache_poison": "initial_access",
+    "dep_confusion": "initial_access",
+    "agent_binding": "initial_access",
+    "ai": "initial_access",
+    "xss": "execution",
+    "dom_xss": "execution",
+    "xss_context": "execution",
+    "xss_multi": "execution",
+    "upload_xss": "execution",
+    "fileupload": "execution",
+    "sqli": "collection",
+    "cmd_injection": "execution",
+    "deser": "execution",
+    "nextjs_rce": "execution",
+    "objects": "execution",
+    "creds": "credential_access",
+    "jwt_audit": "credential_access",
+    "oauth": "credential_access",
+    "oauth_flow": "credential_access",
+    "cloud_id": "credential_access",
+    "ssrf": "lateral_movement",
+    "ssrf_proof": "lateral_movement",
+    "defi": "impact",
+    "defi_adv": "impact",
+    "defi_poc": "impact",
+}
+CLASS_PHASE = {
+    "auth-bypass": "initial_access",
+    "misconfig": "initial_access",
+    "vulnerable-component": "initial_access",
+    "open-redirect": "initial_access",
+    "exposure": "collection",
+    "creds": "credential_access",
+    "ssrf": "lateral_movement",
+    "cloud": "credential_access",
+    "access-control": "collection",
+    "cors": "collection",
+    "jwt": "credential_access",
+    "xss": "collection",
+    "file-upload": "execution",
+    "command-injection": "execution",
+    "deserialization": "execution",
+    "race": "initial_access",
+    "mass-assignment": "privilege_escalation",
+    "path-traversal": "collection",
+    "crlf": "initial_access",
+    "sqli": "collection",
+    "nmap": "recon",
+    "recon": "recon",
+    "shadow_api": "discovery",
+    "captcha": "initial_access",
+}
+
+
+def phase_for(finding):
+    """Return (phase, operator) for a finding, defaulting conservatively."""
+    module = str((finding or {}).get("module") or "").lower()
+    cls = str((finding or {}).get("class") or "").lower()
+    phase = MODULE_PHASE.get(module) or CLASS_PHASE.get(cls) or "initial_access"
+    return phase, OPERATOR_BY_PHASE.get(phase, "Exploiter")
+
 # class/module -> (source kind, destination kind, action)
 RULES = {
     "auth-bypass": ("internet", "endpoint", "reach without authentication"),
@@ -57,6 +165,9 @@ MODULE_RULES = {
     "recon": RULES["recon"],
     "shadow_api": RULES["shadow_api"],
     "captcha": RULES["captcha"],
+    "defi": ("endpoint", "resource", "manipulate financial state"),
+    "defi_adv": ("endpoint", "resource", "manipulate financial state"),
+    "defi_poc": ("endpoint", "resource", "manipulate financial state"),
 }
 
 
@@ -85,17 +196,22 @@ def _node(nodes, node_id, kind, label, **extra):
 
 
 def _edge(edges, src, dst, action, finding, severity, confidence,
-          inferred=False, status=None):
+          inferred=False, status=None, phase=None, operator=None):
     if status is None:
         status = ("inferred" if inferred else
                   "observed" if str(confidence) == "confirmed" else
                   "theoretical")
+    if phase is None or operator is None:
+        inferred_phase, inferred_operator = phase_for(finding)
+        phase = phase or inferred_phase
+        operator = operator or inferred_operator
     edges.append({
         "from": src, "to": dst, "action": action,
         "finding": finding.get("id") or finding.get("fingerprint") or "",
         "title": finding.get("title", ""),
         "severity": severity, "confidence": confidence,
         "inferred": inferred, "status": status,
+        "phase": phase, "operator": operator,
     })
 
 
@@ -123,7 +239,8 @@ def build(findings, external=None):
         # the entry edge that lets later edges (SSRF, leak, upload) form paths.
         if not _has_edge(edges, "internet", ep_id):
             _edge(edges, "internet", ep_id, "reach endpoint", finding,
-                  "INFO", str(finding.get("confidence") or "candidate"))
+                  "INFO", str(finding.get("confidence") or "candidate"),
+                  phase="recon", operator="Recon")
         cls = str(finding.get("class") or "")
         module = str(finding.get("module") or "")
         rule = RULES.get(cls) or MODULE_RULES.get(module)
@@ -190,10 +307,13 @@ def build(findings, external=None):
                 "theoretical")
             if status not in ("observed", "theoretical", "inferred"):
                 raise ValueError(f"invalid edge status: {status}")
+            phase, operator = phase_for(edge)
             edges.append({**edge,
                           "severity": str(edge.get("severity") or "INFO").upper(),
                           "confidence": confidence,
-                          "status": status})
+                          "status": status,
+                          "phase": edge.get("phase") or phase,
+                          "operator": edge.get("operator") or operator})
         entries = list(dict.fromkeys(
             list(external.get("entries") or []) + entries))
 
@@ -214,7 +334,8 @@ def _connectors(nodes, edges):
                               "action": "use credential to read data",
                               "finding": "inferred", "title": "Inferred connector",
                               "severity": "INFO", "confidence": "candidate",
-                              "inferred": True, "status": "inferred"})
+                              "inferred": True, "status": "inferred",
+                              "phase": "collection", "operator": "Exfiltrator"})
     for host in hosts[:10]:
         for cred in creds[:10]:
             if not _has_edge(edges, host, cred):
@@ -222,7 +343,8 @@ def _connectors(nodes, edges):
                               "action": "harvest credentials from host",
                               "finding": "inferred", "title": "Inferred connector",
                               "severity": "INFO", "confidence": "candidate",
-                              "inferred": True, "status": "inferred"})
+                              "inferred": True, "status": "inferred",
+                              "phase": "credential_access", "operator": "Infiltrator"})
     for role in roles[:5]:
         for res in resources[:10]:
             if not _has_edge(edges, role, res):
@@ -230,7 +352,9 @@ def _connectors(nodes, edges):
                               "action": "use privileged role",
                               "finding": "inferred", "title": "Inferred connector",
                               "severity": "INFO", "confidence": "candidate",
-                              "inferred": True, "status": "inferred"})
+                              "inferred": True, "status": "inferred",
+                              "phase": "privilege_escalation",
+                              "operator": "Infiltrator"})
 
 
 def _has_edge(edges, src, dst):
@@ -314,6 +438,60 @@ def analyze(findings, external=None):
     graph = build(findings, external)
     graph["paths"] = find_paths(graph)
     return graph
+
+
+def phase_coverage(graph, selected_modules=None):
+    """Return per-phase coverage rows for the graph and selected modules."""
+    selected_phases = set()
+    for module in selected_modules or []:
+        selected_phases.add(MODULE_PHASE.get(str(module).lower(), "initial_access"))
+    rows = []
+    for phase in PHASES:
+        edges = [e for e in graph.get("edges", []) if e.get("phase") == phase]
+        observed = sum(1 for e in edges if e.get("status") == "observed")
+        theoretical = sum(1 for e in edges if e.get("status") == "theoretical")
+        inferred = sum(1 for e in edges if e.get("status") == "inferred")
+        selected = phase in selected_phases
+        if observed:
+            status = "covered"
+        elif selected:
+            status = "gap"
+        elif edges:
+            status = "theory-only"
+        else:
+            status = "untested"
+        rows.append({
+            "phase": phase,
+            "operator": OPERATOR_BY_PHASE.get(phase, "Exploiter"),
+            "selected": selected,
+            "observed": observed,
+            "theoretical": theoretical,
+            "inferred": inferred,
+            "status": status,
+        })
+    return rows
+
+
+def render_phase_section(graph, selected_modules=None):
+    rows = phase_coverage(graph, selected_modules)
+    lines = ["## Phase Coverage", "",
+             "> Kill-chain phase coverage from selected modules and graph "
+             "evidence. `gap` means a selected module maps to the phase but "
+             "there is no observed edge; `theory-only` means only inferred/"
+             "theoretical edges exist.", "",
+             "| Phase | Operator | Selected | Observed | Theoretical | Inferred | Status |",
+             "|---|---|---|---|---|---|---|"]
+    for row in rows:
+        lines.append(
+            f"| {row['phase']} | {row['operator']} | "
+            f"{'yes' if row['selected'] else 'no'} | {row['observed']} | "
+            f"{row['theoretical']} | {row['inferred']} | {row['status']} |")
+    counts = {}
+    for row in rows:
+        counts[row["status"]] = counts.get(row["status"], 0) + 1
+    lines += ["", "**Phase summary:** " + ", ".join(
+        f"{key}={value}" for key, value in sorted(counts.items())), ""]
+    return "\n".join(lines)
 
 
 def render_report_section(paths):

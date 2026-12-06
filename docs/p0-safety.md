@@ -123,3 +123,12 @@ mission file hash, and the scope file hash. Any mismatch or broken chain
 refuses report generation and exits non-zero. The report includes an
 `## Audit` section with chain status, event count, run IDs, and the mission and
 scope hashes.
+
+## P2.1 phase/operator coverage
+
+Attack-graph edges carry a kill-chain `phase` and an operator label
+(`Recon`, `Scanner`, `Exploiter`, `Infiltrator`, `Exfiltrator`, `Ghost`,
+`Analyst`). `attack_graph.phase_coverage()` compares selected modules against
+observed/theoretical/inferred edges and the report renders a `## Phase
+Coverage` table. `gap` highlights a selected phase with no observed evidence;
+`theory-only` highlights inferred-only phases; `untested` means neither.

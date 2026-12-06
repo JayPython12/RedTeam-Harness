@@ -612,6 +612,7 @@ def generate_report(findings, output_dir, targets, scope=None,
 
     lines += ["", methodology.render_report_section(findings, selected_modules),
               "", attack_graph.render_report_section(paths),
+              "", attack_graph.render_phase_section(graph, selected_modules),
               "", rce_paths.render_report_section(findings),
               "", ledger.render_report_section(), "---", ""]
 

@@ -251,6 +251,19 @@ The report includes an `## Audit` section with the chain result, event count,
 run IDs, and mission/scope hashes. On failure the harness refuses to generate a
 report and exits non-zero.
 
+### Phase and operator coverage (P2.1)
+
+Attack-graph edges carry a kill-chain `phase` and a T3MP3ST-style `operator`
+(`Recon`, `Scanner`, `Exploiter`, `Infiltrator`, `Exfiltrator`, `Ghost`,
+`Analyst`). The report includes a `## Phase Coverage` table with selected,
+observed, theoretical, and inferred counts per phase.
+
+Status meanings:
+- `covered` — at least one observed edge.
+- `gap` — a selected module maps to the phase, but no observed edge exists.
+- `theory-only` — only theoretical/inferred edges exist and the phase was not selected.
+- `untested` — no selected module and no graph evidence.
+
 ### Curated RedCat skills
 
 `skills/redcat/` contains a small, licensed slice of the RedCat library:
@@ -992,7 +1005,7 @@ findings.
 python3 verify_all.py
 ```
 
-102 behavioural and integration suites: every module has a positive fixture and
+103 behavioural and integration suites: every module has a positive fixture and
 a negative control. Includes CLI → dispatch → finding → report end-to-end,
 scope/egress enforcement, mission/risk/audit gates, executable reproduction,
 claims verification, and independent EIP-712 signature recovery.
@@ -1021,7 +1034,7 @@ identity.py       shared identity contract (headers/cookies/path/query)
 scope.py          scope guard + rate limiter
 modules/          one file per attack class
 profiles/         EIP-712 protocol profiles
-verify_*.py       behavioural/integration suites (102 in verify_all.py)
+verify_*.py       behavioural/integration suites (103 in verify_all.py)
 verify_all.py     the gate
 claims.json       re-derived headline counts
 verify_claims.py  claims gate

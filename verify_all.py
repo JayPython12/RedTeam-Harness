@@ -29,6 +29,7 @@ SUITES = [
     ("verify_findings.py", 120),
     ("verify_methodology.py", 150),
     ("verify_attack_graph.py", 120),
+    ("verify_phase_coverage.py", 60),
     ("verify_bloodhound_ingest.py", 120),
     ("verify_cloud_identity.py", 150),
     ("verify_object_factory.py", 180),
