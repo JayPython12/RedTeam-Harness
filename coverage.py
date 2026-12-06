@@ -22,6 +22,8 @@ import os
 from datetime import datetime, timezone
 from urllib.parse import parse_qsl, urlparse
 
+import corpus
+
 
 VALID_OUTCOMES = ("no_issue_found", "ruled_out", "not_applicable",
                   "needs_follow_up")
@@ -63,6 +65,7 @@ class Coverage:
             entry = {
                 "method": (method or "GET").upper(),
                 "path": parsed.path or "/",
+                "origin": f"{parsed.scheme}://{parsed.netloc}",
                 "status": status,
                 "count": 0,
                 "modules": [],
@@ -180,6 +183,89 @@ class Coverage:
         for entry in self.entries.values():
             counts[entry["status"]] = counts.get(entry["status"], 0) + 1
         return {"paths": len(self.entries), **counts}
+
+    def transactions(self, findings=None):
+        """Build corpus transactions from the ledger and known findings."""
+        out = []
+        for key, entry in self.entries.items():
+            origin = entry.get("origin") or ""
+            url = f"{origin}{entry.get('path') or '/'}"
+            out.append({
+                "id": key,
+                "source": "coverage",
+                "request": {"method": entry.get("method") or "GET",
+                            "url": url},
+            })
+        for finding in findings or []:
+            request = dict(finding.get("request") or {})
+            url = request.get("url") or finding.get("url")
+            if not url:
+                continue
+            request["method"] = (request.get("method")
+                                 or finding.get("method") or "GET").upper()
+            request["url"] = url
+            out.append({
+                "id": finding.get("id") or finding.get("fingerprint") or "",
+                "source": finding.get("module") or "finding",
+                "identity": (request.get("identity")
+                             or finding.get("identity")),
+                "request": request,
+            })
+        return out
+
+    def corpus_view(self, discovered=None, findings=None):
+        """Corpus inventory plus discovered-but-never-requested endpoints."""
+        transactions = self.transactions(findings=findings)
+        view = {
+            "transactions": len(transactions),
+            "inventory": corpus.inventory(transactions),
+            "untested_endpoints": [],
+        }
+        if discovered:
+            view["untested_endpoints"] = corpus.untested_endpoints(
+                transactions, discovered)
+        return view
+
+    @staticmethod
+    def render_corpus_section(view):
+        lines = ["## Corpus Coverage", ""]
+        if not view:
+            return "\n".join(lines + ["_Not computed._"])
+        inventory = view.get("inventory") or {}
+        untested = view.get("untested_endpoints") or []
+        lines += [
+            f"**Transactions analyzed:** {view.get('transactions', 0)}",
+            f"**Discovered but never requested:** {len(untested)}",
+            "",
+        ]
+        if untested:
+            lines += ["> Endpoints observed during crawl/JS discovery with no "
+                      "recorded request. These are untested surface, not "
+                      "negative results.", ""]
+            lines += [f"- `{item}`" for item in untested[:40]]
+            if len(untested) > 40:
+                lines.append(f"- ... and {len(untested) - 40} more")
+            lines.append("")
+
+        cross_objects = inventory.get("cross_role_objects") or {}
+        cross_functions = inventory.get("cross_role_functions") or {}
+        lines.append(f"**Cross-role objects:** {len(cross_objects)} · "
+                     f"**cross-role functions:** {len(cross_functions)}")
+        lines.append("")
+        if cross_objects:
+            lines += ["| Object | Roles |", "|---|---|"]
+            for name, roles in sorted(cross_objects.items())[:25]:
+                lines.append(f"| `{name}` | {', '.join(roles)} |")
+            lines.append("")
+        if cross_functions:
+            lines += ["| Function | Roles |", "|---|---|"]
+            for name, roles in sorted(cross_functions.items())[:25]:
+                lines.append(f"| `{name}` | {', '.join(roles)} |")
+            lines.append("")
+        if not cross_objects and not cross_functions and not untested:
+            lines += ["No cross-role inventory or untested endpoints to "
+                      "report.", ""]
+        return "\n".join(lines).rstrip()
 
     def save(self):
         if not self.path:

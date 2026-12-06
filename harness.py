@@ -20,6 +20,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urljoin
 
 import requests
 
@@ -527,7 +528,7 @@ def verify_run_integrity(audit_path, mission_obj, mission_hash_start,
 
 def generate_report(findings, output_dir, targets, scope=None,
                     selected_modules=None, graph_input=None, coverage=None,
-                    audit_info=None, exposure=None, cve=None):
+                    audit_info=None, exposure=None, cve=None, corpus=None):
     """Generate markdown + JSON report."""
     methodology.annotate_findings(findings)
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
@@ -605,6 +606,7 @@ def generate_report(findings, output_dir, targets, scope=None,
     lines += ["", threat_model.render_section(model), ""]
     if coverage is not None:
         lines += [coverage.render_outcome_section(), ""]
+        lines += [coverage_mod.Coverage.render_corpus_section(corpus), ""]
     lines += [
         "## Summary",
         f"",
@@ -743,6 +745,9 @@ def main():
     mod_grp.add_argument("--endpoints",
                          help="File of extra endpoint paths/URLs (one per line) "
                               "for modules that accept seeding (cors)")
+    mod_grp.add_argument("--routes",
+                         help="routes.json from discover_http.py; drives the "
+                              "discovered-but-untested corpus section")
     mod_grp.add_argument("--identities",
                          help="JSON identities for the authz module "
                               "(owner/tester/admin headers)")
@@ -937,6 +942,35 @@ def main():
     args.endpoints_list = load_endpoints(args.endpoints) if args.endpoints else []
     if args.endpoints_list:
         print(f"[*] Seeded endpoints: {len(args.endpoints_list)}")
+
+    discovered_routes = []
+    if getattr(args, "routes", None):
+        try:
+            route_data = json.load(open(args.routes))
+            base = route_data.get("target") or (targets[0] if targets else "")
+            if isinstance(route_data, list):
+                rows = route_data
+            else:
+                rows = (route_data.get("routes")
+                        or route_data.get("endpoints") or [])
+            for row in rows:
+                if isinstance(row, str):
+                    method, path = "GET", row
+                else:
+                    method = row.get("method") or "GET"
+                    path = row.get("path") or row.get("url")
+                if not path:
+                    continue
+                url = (path if str(path).startswith(("http://", "https://"))
+                       else urljoin(base, str(path)))
+                discovered_routes.append(f"{method.upper()} {url}")
+            print(f"[ROUTES] {len(discovered_routes)} discovered endpoint(s)")
+        except (OSError, ValueError) as exc:
+            print(f"[ROUTES] cannot read {args.routes}: {exc}")
+    for endpoint in args.endpoints_list:
+        url = (endpoint if endpoint.startswith(("http://", "https://"))
+               else urljoin(targets[0] if targets else "", endpoint))
+        discovered_routes.append(f"GET {url}")
 
     # ── Optional OOB listener ───────────────────────────────────
     if args.oob_auto:
@@ -1282,6 +1316,15 @@ def main():
     # deliverable with methodology coverage and an empty attack-path set.
     report_findings = (all_findings if args.no_redact
                        else redact.redact_all(all_findings))
+    corpus_view = cov.corpus_view(discovered_routes,
+                                  findings=report_findings)
+    corpus_path = Path(args.output) / "corpus_inventory.json"
+    corpus_path.write_text(json.dumps(corpus_view, indent=2, sort_keys=True))
+    print(f"[CORPUS] {corpus_view['transactions']} transaction(s), "
+          f"{len(corpus_view['untested_endpoints'])} discovered-but-untested, "
+          f"{len(corpus_view['inventory'].get('cross_role_objects') or {})} "
+          "cross-role object(s)")
+
     exposure_context = {}
     if getattr(args, "exposure_context", None):
         try:
@@ -1340,7 +1383,8 @@ def main():
                     selected_modules=selected,
                     graph_input=getattr(args, "graph_input", None),
                     coverage=cov, audit_info=audit_info,
-                    exposure=exposure_result, cve=cve_result)
+                    exposure=exposure_result, cve=cve_result,
+                    corpus=corpus_view)
 
     if getattr(args, "oob_handle", None):
         args.oob_handle.stop()

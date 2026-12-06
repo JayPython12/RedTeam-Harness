@@ -9,6 +9,7 @@ SUITES = [
     ("verify_targets.py", 60),
     ("verify_target_manifest_harness.py", 180),
     ("verify_corpus.py", 60),
+    ("verify_corpus_coverage.py", 90),
     ("verify_risk.py", 60),
     ("verify_audit.py", 60),
     ("verify_mission.py", 60),

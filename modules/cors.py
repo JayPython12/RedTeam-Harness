@@ -15,6 +15,7 @@ Covers:
 
 import requests
 import json
+import os
 import sys
 import re
 from urllib.parse import urlparse, urljoin
@@ -174,12 +175,13 @@ def test_cors_on_endpoint(url: str, session: requests.Session, with_credentials:
             }
 
             # Preflight
-            r_opt = session.options(url, headers=headers, verify=False, timeout=8)
+            r_opt = session.options(url, headers=headers, verify=False,
+                                    timeout=8, allow_redirects=False)
             analyze_cors_response(r_opt, payload, url)
 
             # Actual request
             r_get = session.get(url, headers={"Origin": payload["origin"]},
-                                verify=False, timeout=8)
+                                verify=False, timeout=8, allow_redirects=False)
             analyze_cors_response(r_get, payload, url)
 
         except Exception:
@@ -190,7 +192,7 @@ def discover_api_endpoints(url: str, session: requests.Session) -> List[str]:
     """Crawl for API endpoints to test CORS on."""
     endpoints = set([url])
     try:
-        r = session.get(url, verify=False, timeout=10)
+        r = session.get(url, verify=False, timeout=10, allow_redirects=False)
         # Find API paths in body
         api_patterns = re.findall(r'["\'](/api/[a-zA-Z0-9/_\-]+)["\']', r.text)
         for path in api_patterns:
@@ -206,8 +208,11 @@ def discover_api_endpoints(url: str, session: requests.Session) -> List[str]:
 
 def check_cors_policy(url: str, session: requests.Session):
     """Get the existing CORS policy details."""
-    r = session.options(url, headers={"Origin": "https://test.com"},
-                        verify=False, timeout=10)
+    try:
+        r = session.options(url, headers={"Origin": "https://test.com"},
+                            verify=False, timeout=10, allow_redirects=False)
+    except Exception:
+        return
     print(f"\n  CORS headers on {url}:")
     for h in ["Access-Control-Allow-Origin", "Access-Control-Allow-Credentials",
               "Access-Control-Allow-Methods", "Access-Control-Allow-Headers",
@@ -240,7 +245,7 @@ def test_defi_cors(base_url: str, session: requests.Session):
         url = urljoin(base_url, path)
         try:
             # Quick check: does it respond?
-            r = session.get(url, verify=False, timeout=5)
+            r = session.get(url, verify=False, timeout=5, allow_redirects=False)
             if r.status_code not in [404, 410]:
                 check_cors_policy(url, session)
                 test_cors_on_endpoint(url, session)
@@ -260,7 +265,7 @@ def test_cors_csrf_chain(url: str, session: requests.Session):
                          headers={"Origin": evil_origin,
                                   "Content-Type": "application/json"},
                          json={"test": "cors_csrf"},
-                         verify=False, timeout=10)
+                         verify=False, timeout=10, allow_redirects=False)
         acao = r.headers.get("Access-Control-Allow-Origin", "")
         acac = r.headers.get("Access-Control-Allow-Credentials", "").lower()
         csrf_token = r.headers.get("X-CSRF-Token", "")
@@ -307,8 +312,10 @@ def run(targets: List[str], auth_token: str = None, deep: bool = False,
             test_cors_on_endpoint(ep_url, session)
 
         if not endpoints:
-            test_cors_csrf_chain(target, session)
-            test_defi_cors(target, session)
+            if os.environ.get("CORS_ALLOW_STATE_CHANGE") == "1":
+                test_cors_csrf_chain(target, session)
+            if os.environ.get("CORS_DEFI") == "1":
+                test_defi_cors(target, session)
 
         if deep:
             discovered = discover_api_endpoints(target, session)

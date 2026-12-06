@@ -90,6 +90,10 @@ def main():
             "records": [{
                 "cveID": "CVE-2021-44228", "vendorProject": "Apache",
                 "product": "Log4j", "vulnerabilityName": "Log4Shell"}]}))
+        routes_path = Path(tmp) / "routes.json"
+        routes_path.write_text(json.dumps({
+            "target": f"http://127.0.0.1:{port}",
+            "routes": [{"method": "GET", "path": "/v1/orders/999"}]}))
 
         proc = subprocess.run(
             [sys.executable, "harness.py",
@@ -100,6 +104,7 @@ def main():
              "--exposure-context", str(context_path),
              "--technologies", str(tech_path),
              "--kev-feed", str(kev_path),
+             "--routes", str(routes_path),
              "--module-timeout", "15",
              "-o", tmp],
             capture_output=True, text=True, timeout=120, cwd=".")
@@ -149,6 +154,11 @@ def main():
         checks["report coverage outcomes"] = any(
             "## Coverage Outcomes" in p.read_text()
             and "ruled_out" in p.read_text() for p in md)
+        checks["report corpus coverage"] = any(
+            "## Corpus Coverage" in p.read_text()
+            and "v1/orders" in p.read_text() for p in md)
+        checks["corpus inventory artifact"] = (
+            Path(tmp) / "corpus_inventory.json").is_file()
         checks["report exposure section"] = any(
             "## Exposure" in p.read_text() and
             "Score:" in p.read_text() for p in md)

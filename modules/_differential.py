@@ -70,13 +70,13 @@ def probe_reachable(session, target_url, timeout=10):
     probe_url = target_url.rstrip("/")
     try:
         r = session.head(probe_url, timeout=timeout,
-                         allow_redirects=True, verify=False)
+                         allow_redirects=False, verify=False)
         return True, f"HEAD {r.status_code}"
     except requests.exceptions.RequestException as e:
         # HEAD may be rejected; try GET
         try:
             r = session.get(probe_url, timeout=timeout,
-                            allow_redirects=True, verify=False,
+                            allow_redirects=False, verify=False,
                             stream=True)
             r.close()
             return True, f"GET {r.status_code}"
