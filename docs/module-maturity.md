@@ -32,8 +32,8 @@ Useful, but either protocol-specific, environment-dependent, or noisier:
 | `defi`, `defi_adv`, `defi_poc` | RPC/ABI probes, not a protocol auditor |
 | `protocol` | gRPC/WebDAV/SMTP checks are heuristic |
 | `websocket` | origin/replay checks, no full message fuzzing |
-| `cache_poison` | canary-based, not full cache-key analysis |
-| `nextjs_rce` | one CVE probe, not a Next.js audit |
+| `cache_poison` | key/parameter/header/deception probes; still not a CDN-specific cache-config auditor |
+| `nextjs_rce` | React2Shell, middleware bypass, image optimizer, Server Action/RSC surfaces; still not a full App Router audit |
 | `oauth_flow` | redirect/state/PKCE checks, not full IdP testing |
 
 ## Why this matters

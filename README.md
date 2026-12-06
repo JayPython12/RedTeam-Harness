@@ -1005,7 +1005,7 @@ findings.
 python3 verify_all.py
 ```
 
-103 behavioural and integration suites: every module has a positive fixture and
+105 behavioural and integration suites: every module has a positive fixture and
 a negative control. Includes CLI → dispatch → finding → report end-to-end,
 scope/egress enforcement, mission/risk/audit gates, executable reproduction,
 claims verification, and independent EIP-712 signature recovery.
@@ -1034,7 +1034,7 @@ identity.py       shared identity contract (headers/cookies/path/query)
 scope.py          scope guard + rate limiter
 modules/          one file per attack class
 profiles/         EIP-712 protocol profiles
-verify_*.py       behavioural/integration suites (103 in verify_all.py)
+verify_*.py       behavioural/integration suites (105 in verify_all.py)
 verify_all.py     the gate
 claims.json       re-derived headline counts
 verify_claims.py  claims gate

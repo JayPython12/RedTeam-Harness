@@ -60,6 +60,8 @@ SUITES = [
     ("verify_discovery.py", 150),
     ("verify_oauth.py", 150),
     ("verify_coverage.py", 180),
+    ("verify_cache_poison.py", 120),
+    ("verify_nextjs_rce.py", 120),
     ("verify_openapi.py", 150),
     ("verify_differential.py", 120),
     ("verify_idor.py", 120),
