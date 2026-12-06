@@ -350,6 +350,7 @@ def run_module(name, mod, targets, args, all_findings):
             "ai": getattr(args, "ai", None),
             "xss": getattr(args, "xss", None),
             "ws": getattr(args, "ws", None),
+            "protocol": getattr(args, "protocol", None),
             "wordlist": getattr(args, "api_wordlist", None),
             "csrf": getattr(args, "csrf", None),
             "waf": getattr(args, "waf", None),
@@ -751,6 +752,9 @@ def main():
     mod_grp.add_argument("--ws",
                          help="JSON WebSocket config (endpoints, owner/tester "
                               "headers, messages, allow_state_change, allow_ssrf)")
+    mod_grp.add_argument("--protocol",
+                         help="JSON protocol config (allow_write, allow_email, "
+                              "grpc_ports); writes and email are opt-in")
     mod_grp.add_argument("--noise",
                          help="noise profile JSON; suppress known false positives")
     mod_grp.add_argument("--jwt-audit",

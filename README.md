@@ -209,6 +209,24 @@ It provides:
 Finding fingerprints now use the normalized path, so `/orders/1` and `/orders/2`
 collapse to one finding; identities that triggered it are merged as a list.
 
+### Protocol and on-chain depth
+
+`protocol` now sends a correct gRPC reflection request (`list_services` is field
+7) over real HTTP/2 with `h2`, and over gRPC-Web in binary/base64 text modes. It
+parses the protobuf service list and reports reflection exposure; nothing is
+invoked. WebDAV does OPTIONS/PROPFIND plus an anonymous-vs-authenticated
+comparison; `PUT`/`MKCOL`/`COPY` stay behind `--protocol
+'{"allow_write":true}'`. SMTP CRLF is opt-in (`allow_email`) and only ever uses
+reserved `.invalid` recipients.
+
+`defi_adv` now calls a read-only on-chain audit: EIP-1967 implementation/admin/
+beacon slots with code checks, `latestRoundData()` health (non-positive answer,
+never-updated, stale, unanswered round), `owner()`/`paused()`/`pendingOwner()`/
+multisig owners+threshold, discovered `oracle()`/`aggregator()` targets, and
+`allowance(holder,spender)` when `DEFI_HOLDER`/`DEFI_SPENDER` are set. It also
+flags exposed JSON-RPC (`eth_accounts`, privileged namespaces). Every call is
+`eth_call`/`eth_getStorageAt`/`eth_getCode`; no transaction is signed or sent.
+
 ### Cleanup and credential gates (P1)
 
 Local evidence is protected from accidental cleanup. The defaults cover
@@ -1048,7 +1066,7 @@ findings.
 python3 verify_all.py
 ```
 
-109 behavioural and integration suites: every module has a positive fixture and
+111 behavioural and integration suites: every module has a positive fixture and
 a negative control. Includes CLI → dispatch → finding → report end-to-end,
 scope/egress enforcement, mission/risk/audit gates, executable reproduction,
 claims verification, and independent EIP-712 signature recovery.
@@ -1077,7 +1095,7 @@ identity.py       shared identity contract (headers/cookies/path/query)
 scope.py          scope guard + rate limiter
 modules/          one file per attack class
 profiles/         EIP-712 protocol profiles
-verify_*.py       behavioural/integration suites (109 in verify_all.py)
+verify_*.py       behavioural/integration suites (111 in verify_all.py)
 verify_all.py     the gate
 claims.json       re-derived headline counts
 verify_claims.py  claims gate

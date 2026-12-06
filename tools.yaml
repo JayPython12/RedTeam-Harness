@@ -126,11 +126,13 @@ tools:
     requires_scope: true
     tier: standard
   protocol:
-    description: gRPC, WebDAV, SMTP injection, JSONP, JSON interop, HTTP/2
+    description: gRPC reflection/gRPC-Web, WebDAV authz, SMTP CRLF (opt-in), JSONP, HTTP/2
     risk: state_change
     maturity: experimental
     requires_scope: true
     tier: standard
+    params:
+      config: protocol
   defi_poc:
     description: Foundry fork-based DeFi PoC runner (needs FORK_RPC+ALLOW_FOUNDRY)
     risk: financial

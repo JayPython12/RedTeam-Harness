@@ -31,6 +31,11 @@ try:
 except ImportError:  # direct execution from modules/
     from _differential import probe_reachable, unreachable_report
 
+try:
+    from modules import protocol_depth as depth
+except ImportError:  # direct execution from modules/
+    import protocol_depth as depth
+
 requests.packages.urllib3.disable_warnings()
 
 FINDINGS = []
@@ -129,8 +134,8 @@ WEBDAV_PROBE_PATHS = [
 WEBDAV_TEST_FILE = "/_webdav_test_{}.txt"
 
 
-def test_webdav(base_url: str, session):
-    """Test for WebDAV method support."""
+def test_webdav(base_url: str, session, allow_write: bool = False):
+    """Test for WebDAV method support. Writes require allow_write=True."""
     print(f"\033[1;35m[*] WebDAV: {base_url}\033[0m")
 
     for path in WEBDAV_PROBE_PATHS:
@@ -160,32 +165,34 @@ def test_webdav(base_url: str, session):
             finding("HIGH", f"WebDAV PROPFIND: directory listing at {path}",
                     url, "Directory contents exposed via PROPFIND", r2.text[:400])
 
-        # MKCOL — create directory
+        # MKCOL — create directory (state-changing, opt-in only)
         import uuid
-        test_dir = f"/_wdtest_{uuid.uuid4().hex[:8]}/"
-        mkcol_url = urljoin(base_url, test_dir)
-        r3 = probe(session, mkcol_url, method="MKCOL")
-        if r3 and r3.status_code in [201]:
-            finding("HIGH", "WebDAV MKCOL: directory creation allowed",
-                    mkcol_url, "MKCOL returned 201 Created", "")
-            # Try to upload a file
-            test_file_url = urljoin(base_url, test_dir + "test.php")
-            r4 = probe(session, test_file_url, method="PUT",
-                       data=b"<?php phpinfo(); ?>",
-                       headers={"Content-Type": "application/octet-stream"})
-            if r4 and r4.status_code in [200, 201, 204]:
-                finding("CRITICAL",
-                        "WebDAV PUT: PHP file upload via MKCOL+PUT",
-                        test_file_url, "PUT of .php file succeeded", "")
+        if allow_write:
+            test_dir = f"/_wdtest_{uuid.uuid4().hex[:8]}/"
+            mkcol_url = urljoin(base_url, test_dir)
+            r3 = probe(session, mkcol_url, method="MKCOL")
+            if r3 and r3.status_code in [201]:
+                finding("HIGH", "WebDAV MKCOL: directory creation allowed",
+                        mkcol_url, "MKCOL returned 201 Created", "")
+                # Try to upload a file
+                test_file_url = urljoin(base_url, test_dir + "test.php")
+                r4 = probe(session, test_file_url, method="PUT",
+                           data=b"<?php phpinfo(); ?>",
+                           headers={"Content-Type": "application/octet-stream"})
+                if r4 and r4.status_code in [200, 201, 204]:
+                    finding("CRITICAL",
+                            "WebDAV PUT: PHP file upload via MKCOL+PUT",
+                            test_file_url, "PUT of .php file succeeded", "")
 
-        # COPY / MOVE traversal
-        for method in ["COPY", "MOVE"]:
-            r5 = probe(session, url, method=method,
-                       headers={"Destination": urljoin(base_url, "/../../../tmp/traversal"),
-                                "Depth": "infinity"})
-            if r5 and r5.status_code in [201, 204]:
-                finding("HIGH", f"WebDAV {method}: path traversal in Destination header",
-                        url, f"{method} with /../ Destination", "")
+        # COPY / MOVE traversal (state-changing, opt-in only)
+        if allow_write:
+            for method in ["COPY", "MOVE"]:
+                r5 = probe(session, url, method=method,
+                           headers={"Destination": urljoin(base_url, "/../../../tmp/traversal"),
+                                    "Depth": "infinity"})
+                if r5 and r5.status_code in [201, 204]:
+                    finding("HIGH", f"WebDAV {method}: path traversal in Destination header",
+                            url, f"{method} with /../ Destination", "")
 
 
 # ─────────────────────────────────────────────────────────
@@ -212,8 +219,15 @@ SMTP_INJECTION_PAYLOADS = [
 ]
 
 
-def test_smtp_injection(base_url: str, session):
-    """Test contact forms for SMTP header injection."""
+def test_smtp_injection(base_url: str, session, allow_email: bool = False):
+    """Test contact forms for SMTP header injection.
+
+    Opt-in only, and recipients use the reserved ``.invalid`` TLD so no real
+    third party can receive test mail.
+    """
+    if not allow_email:
+        print(f"\033[1;35m[*] SMTP injection skipped (opt-in): {base_url}\033[0m")
+        return
     print(f"\033[1;35m[*] SMTP injection: {base_url}\033[0m")
 
     for path in CONTACT_FORM_PATHS:
@@ -223,6 +237,8 @@ def test_smtp_injection(base_url: str, session):
             continue
 
         for payload in SMTP_INJECTION_PAYLOADS[:3]:
+            payload = payload.replace("victim@example.com", "probe@example.invalid")
+            payload = payload.replace("attacker@evil.com", "probe@example.invalid")
             # Try as form fields
             for field_set in [
                 {"email": payload, "name": "Test", "message": "Test message"},
@@ -560,7 +576,14 @@ def test_https_downgrade(base_url: str, session):
 # Main runner
 # ─────────────────────────────────────────────────────────
 
-def run(targets: List[str], auth_token: str = None):
+def run(targets: List[str], auth_token: str = None, protocol=None, **_):
+    FINDINGS.clear()
+    depth.FINDINGS.clear()
+    config = protocol if isinstance(protocol, dict) else {}
+    allow_write = bool(config.get("allow_write"))
+    allow_email = bool(config.get("allow_email"))
+    grpc_ports = config.get("grpc_ports")
+
     session = requests.Session()
     session.headers.update({"User-Agent": "Mozilla/5.0 (Pentest; RedTeam/1.0)"})
     if auth_token:
@@ -573,16 +596,25 @@ def run(targets: List[str], auth_token: str = None):
             continue
 
         print(f"\n\033[1;35m[*] Protocol Attacks → {base_url}\033[0m")
-        test_grpc_reflection(base_url, session)
-        test_webdav(base_url, session)
-        test_smtp_injection(base_url, session)
+        # Real framing: correct reflection request over HTTP/2 and gRPC-Web.
+        depth.test_grpc_web(base_url, session)
+        depth.test_grpc_h2(base_url, grpc_ports)
+        # Read-only WebDAV; write probes only with explicit config.
+        depth.probe_webdav_authz(base_url, session, allow_write=allow_write)
+        # Opt-in form probe; reserved .invalid recipients only.
+        depth.probe_smtp_injection(base_url, session, allow_email=allow_email)
+        depth.probe_http2_surface(base_url, session)
+
         test_jsonp(base_url, session)
         test_json_interop(base_url, session)
         test_content_type_confusion(base_url, session)
-        test_http2_rapid_reset_surface(base_url, session)
         test_dns_rebinding_surface(base_url, session)
         test_https_downgrade(base_url, session)
 
+    for item in depth.FINDINGS:
+        finding(item.get("severity", "INFO"), item.get("title", ""),
+                item.get("url", ""), item.get("detail", ""),
+                item.get("evidence", ""))
     return FINDINGS
 
 

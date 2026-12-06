@@ -32,6 +32,11 @@ try:
 except ImportError:  # direct execution from modules/
     from _differential import probe_reachable, unreachable_report
 
+try:
+    from modules import defi_depth as onchain_depth
+except ImportError:  # direct execution from modules/
+    import defi_depth as onchain_depth
+
 requests.packages.urllib3.disable_warnings()
 
 FINDINGS = []
@@ -84,37 +89,33 @@ MAX_UINT256 = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
 
 def analyze_abi_for_approve_griefing(abi: list, contract_address: str, rpc_url: str):
     """
-    Check ABI for unlimited approve patterns and transferFrom without allowance check.
+    Record ERC-20/721 approval surfaces as review leads.
+
+    Presence of approve()/transferFrom() alone is not a vulnerability, so these
+    stay INFO; the concrete allowance read lives in defi_depth.
     """
     function_names = [f.get("name", "") for f in abi if f.get("type") == "function"]
 
-    # Check for approve with no max check
     if "approve" in function_names:
-        approve_fn = next((f for f in abi if f.get("name") == "approve"), None)
-        if approve_fn:
-            # Look for modifier that caps allowance
-            # (can't do statically without source, flag for review)
-            finding("MEDIUM",
-                    f"ERC-20 approve() present — verify no unlimited approval griefing",
-                    contract_address,
-                    "approve(address,uint256) with no onchain cap check detected in ABI",
-                    "Test: approve(attacker, MAX_UINT256) and drain via transferFrom")
+        finding("INFO",
+                "ERC-20 approve() surface present",
+                contract_address,
+                "approve(address,uint256) is standard; no on-chain cap detected in ABI",
+                "Review allowance limits and approval UX")
 
-    # Check for transferFrom
     if "transferFrom" in function_names:
-        finding("LOW",
-                "ERC-20 transferFrom() present — verify allowance check in implementation",
+        finding("INFO",
+                "ERC-20 transferFrom() surface present",
                 contract_address,
-                "transferFrom should revert if allowance < amount",
-                "Classic ERC-20 approval griefing if allowance not checked properly")
+                "allowance behaviour requires source review",
+                "Not a finding on its own")
 
-    # ERC-721/1155 setApprovalForAll
     if "setApprovalForAll" in function_names:
-        finding("MEDIUM",
-                "ERC-721/1155 setApprovalForAll() — high-value NFT approval",
+        finding("INFO",
+                "ERC-721/1155 setApprovalForAll() surface present",
                 contract_address,
-                "Phishing attacks often use setApprovalForAll(attacker, true)",
-                "Verify frontend shows clear warning for operator approval")
+                "operator approvals are a phishing target",
+                "Review approval warning UX")
 
 
 # ─────────────────────────────────────────────────────────
@@ -242,9 +243,12 @@ def test_multicall_reentrancy(abi: list, contract_address: str, rpc_url: str, se
 
         is_payable = fn.get("stateMutability") == "payable"
         inputs = fn.get("inputs", [])
+        if not is_payable:
+            # Non-payable multicall is standard plumbing; do not flag it.
+            continue
 
-        finding("HIGH" if is_payable else "MEDIUM",
-                f"{'Payable' if is_payable else ''} multicall() detected: {name}",
+        finding("MEDIUM",
+                f"Payable multicall() detected: {name}",
                 contract_address,
                 f"stateMutability: {fn.get('stateMutability')} — inputs: {len(inputs)}",
                 "Payable multicall can forward ETH to arbitrary calls; "
@@ -609,7 +613,8 @@ def fetch_abi_from_rpc(contract_address: str, rpc_url: str, session) -> Optional
 # ─────────────────────────────────────────────────────────
 
 def audit_contract(contract_address: str, rpc_url: str, session,
-                   etherscan_api_key: str = None):
+                   etherscan_api_key: str = None, holder: str = None,
+                   spender: str = None):
     """Full audit of a single contract."""
     print(f"\033[1;35m[*] Contract audit: {contract_address}\033[0m")
 
@@ -653,7 +658,6 @@ def audit_contract(contract_address: str, rpc_url: str, session,
 
     # Run all checks
     analyze_abi_for_approve_griefing(abi, contract_address, rpc_url)
-    test_proxy_vulnerabilities(contract_address, rpc_url, session)
     test_permit_phishing_surface(abi, contract_address, rpc_url, session)
     test_multicall_reentrancy(abi, contract_address, rpc_url, session)
     test_nft_metadata_centralization(abi, contract_address, rpc_url, session)
@@ -663,6 +667,10 @@ def audit_contract(contract_address: str, rpc_url: str, session,
     test_erc1271_domain_separation(contract_address, rpc_url, session)
     identify_frontrun_surface(abi, contract_address)
     analyze_dangerous_abi_patterns(abi, contract_address)
+    # Deterministic on-chain state: EIP-1967 slots, Chainlink health, access
+    # control, and configured allowance checks. Read-only eth_call/storage.
+    onchain_depth.audit_onchain(contract_address, rpc_url, session,
+                                holder=holder, spender=spender)
 
 
 # ─────────────────────────────────────────────────────────
@@ -735,8 +743,11 @@ def scan_js_for_contracts(base_url: str, session) -> List[str]:
 def run(targets: List[str], auth_token: str = None,
         rpc_url: str = "https://cloudflare-eth.com",
         contract_addresses: List[str] = None,
-        etherscan_api_key: str = None):
+        etherscan_api_key: str = None, holder: str = None,
+        spender: str = None, **_):
 
+    FINDINGS.clear()
+    onchain_depth.FINDINGS.clear()
     session = requests.Session()
     session.headers.update({"User-Agent": "Mozilla/5.0 (Pentest; RedTeam/1.0)"})
     if auth_token:
@@ -773,8 +784,13 @@ def run(targets: List[str], auth_token: str = None,
 
         # Audit each contract
         for addr in all_addresses[:10]:
-            audit_contract(addr, primary_rpc, session, etherscan_api_key)
+            audit_contract(addr, primary_rpc, session, etherscan_api_key,
+                           holder=holder, spender=spender)
 
+    for item in onchain_depth.FINDINGS:
+        finding(item.get("severity", "INFO"), item.get("title", ""),
+                item.get("url", ""), item.get("detail", ""),
+                item.get("evidence", ""))
     return FINDINGS
 
 
