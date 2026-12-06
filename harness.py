@@ -12,6 +12,7 @@ Usage:
 
 import argparse
 import concurrent.futures
+import hashlib
 import json
 import os
 import re
@@ -26,6 +27,7 @@ import scope as scope_mod
 import audit
 import mission as mission_mod
 import risk
+import tools as tools_mod
 
 # Ensure modules dir is in path
 sys.path.insert(0, str(Path(__file__).parent / "modules"))
@@ -473,8 +475,53 @@ def filter_catchall(findings, targets, identities_path=None):
     return kept, dropped
 
 
+def verify_run_integrity(audit_path, mission_obj, mission_hash_start,
+                         scope_path, scope_hash_start):
+    """Verify audit chain and mission/scope integrity before reporting.
+
+    Returns (ok, errors, audit_info). The audit chain is checked after the
+    run_end event is written, so a missing or tampered log blocks the report.
+    """
+    errors = []
+    info = None
+    if audit_path:
+        ok, reason, count = audit.verify(audit_path)
+        if not ok:
+            errors.append(f"audit chain failed: {reason}")
+        try:
+            summary = audit.summary(audit_path)
+        except Exception as exc:  # noqa: BLE001
+            summary = {"error": str(exc)}
+        info = {
+            "path": str(audit_path),
+            "chain_ok": ok,
+            "chain_reason": reason,
+            "events": count,
+            "summary": summary,
+            "mission_hash": mission_hash_start,
+            "scope_hash": scope_hash_start,
+        }
+    if mission_obj is not None and mission_hash_start:
+        current = mission_obj.hash()
+        if current != mission_hash_start:
+            errors.append("mission file changed during the run")
+        if info is not None:
+            info["mission_hash_end"] = current
+    if scope_path and scope_hash_start:
+        try:
+            current = hashlib.sha256(Path(scope_path).read_bytes()).hexdigest()
+        except OSError:
+            current = None
+        if current != scope_hash_start:
+            errors.append("scope file changed during the run")
+        if info is not None:
+            info["scope_hash_end"] = current
+    return (not errors), errors, info
+
+
 def generate_report(findings, output_dir, targets, scope=None,
-                    selected_modules=None, graph_input=None, coverage=None):
+                    selected_modules=None, graph_input=None, coverage=None,
+                    audit_info=None):
     """Generate markdown + JSON report."""
     methodology.annotate_findings(findings)
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
@@ -534,6 +581,21 @@ def generate_report(findings, output_dir, targets, scope=None,
                 f"**Methodology:** {', '.join(assessment.get('methodology') or []) or '(unspecified)'}",
                 "",
             ]
+    if audit_info is not None:
+        summary = audit_info.get("summary") or {}
+        runs = summary.get("runs") or []
+        lines += [
+            "## Audit",
+            "",
+            f"**Audit log:** `{audit_info.get('path', '')}`",
+            f"**Chain:** {'PASS' if audit_info.get('chain_ok') else 'FAIL'} "
+            f"({audit_info.get('chain_reason', '')})",
+            f"**Events:** {audit_info.get('events', 0)}",
+            f"**Run(s):** {', '.join(runs) if runs else '(none)'}",
+            f"**Mission hash:** `{str(audit_info.get('mission_hash') or '-')[:16]}...`",
+            f"**Scope hash:** `{str(audit_info.get('scope_hash') or '-')[:16]}...`",
+            "",
+        ]
     lines += ["", threat_model.render_section(model), ""]
     if coverage is not None:
         lines += [coverage.render_outcome_section(), ""]
@@ -771,6 +833,8 @@ def main():
     safety_grp.add_argument("--allow-risk", default="",
                             help="comma-separated risk classes to approve from the "
                                  "CLI (audited; mission approvals still apply)")
+    safety_grp.add_argument("--tools",
+                            help="tool registry YAML (default: tools.yaml if present)")
     safety_grp.add_argument("--no-redact", action="store_true",
                             help="do not mask tokens/cookies in report evidence")
 
@@ -859,6 +923,15 @@ def main():
         limiter = scope_mod.RateLimiter(args.max_rps)
         print(f"[RATE] global cap {args.max_rps} rps")
 
+    mission_hash_start = mission_obj.hash() if mission_obj is not None else None
+    scope_hash_start = None
+    if args.scope:
+        try:
+            scope_hash_start = hashlib.sha256(
+                Path(args.scope).read_bytes()).hexdigest()
+        except OSError:
+            scope_hash_start = None
+
     ledger.configure(str(Path(args.output) / "test_objects.json"))
 
     cov = coverage_mod.Coverage(
@@ -878,8 +951,9 @@ def main():
             risk="read", scope_decision="allowed", status="started",
             metadata={
                 "mission": str(mission_obj.path) if mission_obj else None,
-                "mission_hash": mission_obj.hash() if mission_obj else None,
+                "mission_hash": mission_hash_start,
                 "scope": sc.summary() if sc else None,
+                "scope_hash": scope_hash_start,
                 "audit_path": str(audit_path),
             })
         print(f"[AUDIT] {audit_path}")
@@ -927,6 +1001,40 @@ def main():
         print("[!] profile selected no modules")
         sys.exit(1)
 
+    tool_registry = None
+    tools_path = args.tools
+    if tools_path is None:
+        candidate = Path("tools.yaml")
+        if candidate.is_file():
+            tools_path = str(candidate)
+    if tools_path:
+        try:
+            tool_registry = tools_mod.Registry.load(tools_path)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[TOOLS] {exc}")
+            sys.exit(2)
+        missing, unknown = tool_registry.validate(selected, known=MODULES)
+        if missing or unknown:
+            print("[TOOLS] registry mismatch:")
+            if missing:
+                print(f"  missing entries: {', '.join(missing)}")
+            if unknown:
+                print(f"  unknown entries: {', '.join(unknown)}")
+            sys.exit(2)
+        summary = tool_registry.summary()
+        print(f"[TOOLS] {summary['tools']} tools "
+              f"({summary['dangerous']} dangerous) "
+              f"sha256={summary['hash'][:16]}...")
+        no_scope = [name for name in selected
+                    if tool_registry.get(name).get("requires_scope") and sc is None]
+        if no_scope:
+            print(f"[TOOLS] warning: scope-required tools without --scope: "
+                  f"{', '.join(no_scope)}")
+
+    def tool_risk(name):
+        return (tool_registry.risk_for(name, args) if tool_registry is not None
+                else risk.risk_for_module(name, args))
+
     selected_risks = {}
     if mission_obj is not None:
         try:
@@ -944,7 +1052,7 @@ def main():
         allowed_risk = set(mission_obj.allowed_risk) | cli_allowed
         denied = []
         for name in selected:
-            r = risk.risk_for_module(name, args)
+            r = tool_risk(name)
             selected_risks[name] = r
             ok, reason = mission_obj.permits_module(
                 name, r, extra_allowed=allowed_risk)
@@ -966,9 +1074,11 @@ def main():
             action="mission_start", tool="harness", target=",".join(targets),
             risk="read", scope_decision="allowed", status="started",
             metadata={"modules": selected_risks,
-                      "allowed_risk": sorted(allowed_risk)})
+                      "allowed_risk": sorted(allowed_risk),
+                      "tools": tool_registry.summary()
+                      if tool_registry is not None else None})
     else:
-        selected_risks = {name: risk.risk_for_module(name, args) for name in selected}
+        selected_risks = {name: tool_risk(name) for name in selected}
 
     print(f"\033[1;32m[*] Targets:\033[0m {', '.join(targets)}")
     print(f"\033[1;32m[*] Modules:\033[0m {', '.join(selected)}")
@@ -979,8 +1089,7 @@ def main():
     start = time.time()
 
     for mod_name in selected:
-        mod_risk = selected_risks.get(
-            mod_name, risk.risk_for_module(mod_name, args))
+        mod_risk = selected_risks.get(mod_name, tool_risk(mod_name))
         if mission_obj is not None:
             try:
                 mission_obj.check_stop()
@@ -1069,6 +1178,7 @@ def main():
         print(f"\n\033[1;33m[SCOPE]\033[0m blocked "
               f"{len(scope_mod.BLOCKED)} out-of-scope request(s)")
 
+    audit_info = None
     if audit.enabled():
         audit.record(
             action="run_end", tool="harness", target=",".join(targets),
@@ -1077,9 +1187,18 @@ def main():
                       "blocked": len(scope_mod.BLOCKED),
                       "mission_requests": mission_obj.request_count
                       if mission_obj is not None else None})
-        if audit_path:
-            ok, reason, _ = audit.verify(audit_path)
-            print(f"[AUDIT] {'PASS' if ok else 'FAIL'}: {reason}")
+        integrity_ok, integrity_errors, audit_info = verify_run_integrity(
+            audit_path, mission_obj, mission_hash_start,
+            args.scope, scope_hash_start)
+        if not integrity_ok:
+            print("[AUDIT] report gate failed:")
+            for error in integrity_errors:
+                print(f"  - {error}")
+            print("[AUDIT] refusing to generate a report from an unverified run")
+            if getattr(args, "oob_handle", None):
+                args.oob_handle.stop()
+            return 1
+        print(f"[AUDIT] report gate PASS: {audit_info.get('chain_reason')}")
 
     # Always produce a report: a clean result is still an assessment
     # deliverable with methodology coverage and an empty attack-path set.
@@ -1088,11 +1207,12 @@ def main():
     generate_report(report_findings, args.output, targets, scope=sc,
                     selected_modules=selected,
                     graph_input=getattr(args, "graph_input", None),
-                    coverage=cov)
+                    coverage=cov, audit_info=audit_info)
 
     if getattr(args, "oob_handle", None):
         args.oob_handle.stop()
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

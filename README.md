@@ -226,7 +226,30 @@ python3 verify_claims.py --update   # maintainer only
 ```
 
 `claims.json` currently covers module count, stable-profile count, risk
-classes, case roles, and the number of verify suites.
+classes, case roles, tool count, dangerous-tool count, and the number of verify
+suites.
+
+### Tool registry and audit-in-report gate (P1.4/P1.5)
+
+`tools.yaml` is the typed catalogue for every module: risk, maturity, scope
+requirement, tier, params metadata, and description. The harness refuses a
+selected module that is missing from the registry and never dispatches an
+unknown tool.
+
+```bash
+python3 tools.py --validate
+python3 tools.py --tool fileupload
+python3 tools.py --mission mission.yaml
+```
+
+When a mission or audit log is active, the report is generated only after:
+- the audit JSONL hash chain verifies;
+- the mission file hash is unchanged;
+- the scope file hash is unchanged.
+
+The report includes an `## Audit` section with the chain result, event count,
+run IDs, and mission/scope hashes. On failure the harness refuses to generate a
+report and exits non-zero.
 
 ### Curated RedCat skills
 
@@ -969,7 +992,7 @@ findings.
 python3 verify_all.py
 ```
 
-100 behavioural and integration suites: every module has a positive fixture and
+102 behavioural and integration suites: every module has a positive fixture and
 a negative control. Includes CLI → dispatch → finding → report end-to-end,
 scope/egress enforcement, mission/risk/audit gates, executable reproduction,
 claims verification, and independent EIP-712 signature recovery.
@@ -998,9 +1021,12 @@ identity.py       shared identity contract (headers/cookies/path/query)
 scope.py          scope guard + rate limiter
 modules/          one file per attack class
 profiles/         EIP-712 protocol profiles
-verify_*.py       behavioural/integration suites (100 in verify_all.py)
+verify_*.py       behavioural/integration suites (102 in verify_all.py)
 verify_all.py     the gate
 claims.json       re-derived headline counts
 verify_claims.py  claims gate
+tools.py/tools.yaml typed tool registry + capability tiers
+protected.py/cleanup.py  protected artifacts + safe cleanup
+credentials.py    non-secret credential lifecycle ledger
 scope.example.yaml
 ```

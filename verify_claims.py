@@ -16,17 +16,22 @@ import case_ledger
 import harness
 import profiles
 import risk
+import tools
 import verify_all
 
 DEFAULT_PATH = Path(__file__).resolve().with_name("claims.json")
 
 
 def compute():
+    registry = tools.Registry.load()
     return {
         "modules": len(harness.MODULES),
         "stable_modules": len(set(profiles.STABLE)),
         "risk_classes": len(risk.RISK_ORDER),
         "case_roles": len(case_ledger.ROLES),
+        "tools": len(registry.tools),
+        "dangerous_tools": sum(1 for tool in registry.tools.values()
+                               if tool["tier"] == "dangerous"),
         "verify_suites": len(verify_all.SUITES),
     }
 

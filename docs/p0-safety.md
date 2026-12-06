@@ -104,5 +104,22 @@ the artifact directory with a wall-clock timeout and reports stdout/stderr
 hashes. It is explicit because it executes evidence.
 
 `verify_claims.py` re-derives module, stable-profile, risk-class, case-role,
-and verify-suite counts from code and compares them with `claims.json`.
-`claims.json` is tracked; `--update` is the maintainer path.
+tool, dangerous-tool, and verify-suite counts from code and compares them with
+`claims.json`. `claims.json` is tracked; `--update` is the maintainer path.
+
+## P1.4 typed tool registry
+
+`tools.yaml` covers every module in `harness.MODULES` with risk, maturity,
+scope requirement, tier, params metadata, and description. `tools.py
+--validate` fails if a harness module is missing or an unknown tool is present.
+The harness loads `tools.yaml` by default when present, rejects registry
+mismatches, and uses the registry risk (never lower than the config-aware
+module risk) for mission approval.
+
+## P1.5 audit-in-report gate
+
+Before generating a report, the harness verifies the audit hash chain, the
+mission file hash, and the scope file hash. Any mismatch or broken chain
+refuses report generation and exits non-zero. The report includes an
+`## Audit` section with chain status, event count, run IDs, and the mission and
+scope hashes.

@@ -1,7 +1,9 @@
 {
   "case_roles": 5,
+  "dangerous_tools": 6,
   "modules": 53,
   "risk_classes": 7,
   "stable_modules": 37,
-  "verify_suites": 100
+  "tools": 53,
+  "verify_suites": 102
 }

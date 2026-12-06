@@ -1,0 +1,347 @@
+version: 1
+note: Generated from harness.MODULES/risk.MODULE_RISK/profiles; edit deliberately.
+tools:
+  desync:
+    description: 'HTTP desync: CL.TE / TE.CL / CL.0 / TE.TE raw sockets'
+    risk: state_change
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  defi:
+    description: 'DeFi/Web3: RPC, secrets, ABI, oracle, replay, flash loan'
+    risk: financial
+    maturity: experimental
+    requires_scope: true
+    tier: dangerous
+  defi_adv:
+    description: Proxy vulns, permit phishing, multicall reentrancy, bridge, RPC key
+    risk: financial
+    maturity: experimental
+    requires_scope: true
+    tier: dangerous
+  creds:
+    description: Git exposure, .env, backups, admin panels, source maps, Swagger
+    risk: credential
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  ssrf:
+    description: 'SSRF: metadata endpoints, localhost bypass, protocol smuggling'
+    risk: oob
+    maturity: standard
+    requires_scope: true
+    tier: standard
+  idor:
+    description: 'IDOR: ID enum, horizontal privesc, encoded IDs, GraphQL, DeFi'
+    risk: read
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  injection:
+    description: XSS, SQLi, XXE, SSTI, path traversal, CRLF, host header
+    risk: state_change
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  recon:
+    description: Subdomain enum, live host probe, port scan, tech fingerprint
+    risk: read
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  auth:
+    description: 'API auth bypass: JWT, method override, mass assignment, OAuth'
+    risk: credential
+    maturity: standard
+    requires_scope: true
+    tier: standard
+  cors:
+    description: 'CORS: reflected origin, null, subdomain bypass, CSRF chain'
+    risk: read
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  api_advanced:
+    description: GraphQL introspection/batch, BOPLA, rate limit, JWT kid, HPP
+    risk: state_change
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  infra:
+    description: Subdomain takeover, S3/GCS, exposed files, headers, TLS, DNS
+    risk: read
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  race:
+    description: Race conditions (TOCTOU), HTTP smuggling (CL.TE/TE.CL), cache
+    risk: state_change
+    maturity: standard
+    requires_scope: true
+    tier: standard
+  bizlogic:
+    description: Neg amounts, price tamper, workflow skip, OTP, session, ATO
+    risk: state_change
+    maturity: standard
+    requires_scope: true
+    tier: standard
+  deser:
+    description: Java/Python pickle/PHP/Node.js deserialization, ViewState
+    risk: destructive
+    maturity: standard
+    requires_scope: true
+    tier: dangerous
+  oauth:
+    description: PKCE downgrade, state fixation, SAML XSW, SSO linking bypass
+    risk: credential
+    maturity: standard
+    requires_scope: true
+    tier: standard
+  fileupload:
+    description: MIME bypass, polyglot, zip slip, ImageTragick, SVG XXE
+    risk: read
+    maturity: stable
+    requires_scope: true
+    tier: standard
+    params:
+      config: upload
+  cloud:
+    description: IMDSv2 SSRF, ECS/Lambda/K8s/Docker, container escape, GQL
+    risk: state_change
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  websocket:
+    description: WS origin bypass, unauth upgrade, replay, SSRF, CSWSH, DoS
+    risk: state_change
+    maturity: experimental
+    requires_scope: true
+    tier: standard
+  framework:
+    description: Spring Actuator, Laravel, Django, WP, Drupal, Log4Shell, Struts
+    risk: state_change
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  protocol:
+    description: gRPC, WebDAV, SMTP injection, JSONP, JSON interop, HTTP/2
+    risk: state_change
+    maturity: experimental
+    requires_scope: true
+    tier: standard
+  defi_poc:
+    description: Foundry fork-based DeFi PoC runner (needs FORK_RPC+ALLOW_FOUNDRY)
+    risk: financial
+    maturity: experimental
+    requires_scope: true
+    tier: dangerous
+  cache_poison:
+    description: Cache poisoning canary, Host-header, cache deception
+    risk: state_change
+    maturity: experimental
+    requires_scope: true
+    tier: standard
+  nextjs_rce:
+    description: React2Shell CVE-2025-55182 Next.js Server Action probe
+    risk: destructive
+    maturity: experimental
+    requires_scope: true
+    tier: dangerous
+  agent_binding:
+    description: "Agent/session signer\u2194target binding + replay (payload-driven, owned-only)"
+    risk: read
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  authz:
+    description: Multi-identity BOLA/BFLA/auth-bypass differential (owner/tester/anonymous)
+    risk: read
+    maturity: stable
+    requires_scope: true
+    tier: standard
+    params:
+      config: authz
+  race_engine:
+    description: Concurrency TOCTOU/double-spend (barrier burst, success invariant)
+    risk: read
+    maturity: stable
+    requires_scope: true
+    tier: standard
+    params:
+      config: race
+  graphql_authz:
+    description: GraphQL introspection + field-level BOLA/BFLA differential
+    risk: read
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  flow_engine:
+    description: 'Stateful business-logic flows: skip/mutate/replay invariants'
+    risk: read
+    maturity: stable
+    requires_scope: true
+    tier: standard
+    params:
+      config: flow
+  ssrf_proof:
+    description: 'SSRF proof: cloud metadata credential extraction (AWS/GCP/Azure)'
+    risk: oob
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  jwt_audit:
+    description: 'JWT acceptance: alg=none, strip, expiry/claim tamper, kid/jku'
+    risk: credential
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  discovery:
+    description: Mutation fuzzing + differential anomaly (novel candidate finder)
+    risk: read
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  oauth_flow:
+    description: OAuth redirect_uri/state/PKCE downgrade checks
+    risk: credential
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  coverage_fuzz:
+    description: Coverage-guided mutation fuzzing (signature corpus)
+    risk: read
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  openapi_drive:
+    description: Schema-driven OpenAPI authz (path/query/body from spec)
+    risk: read
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  shadow_api:
+    description: 'Shadow/zombie API inventory: spec diff + legacy auth regression'
+    risk: read
+    maturity: stable
+    requires_scope: true
+    tier: standard
+    params:
+      config: shadow
+  ai:
+    description: 'LLM/RAG: model listing, reproducible prompt-leak anchor, sources'
+    risk: read
+    maturity: standard
+    requires_scope: true
+    tier: standard
+    params:
+      config: ai
+  xss:
+    description: Stored/blind XSS confirmed by an OOB callback
+    risk: read
+    maturity: standard
+    requires_scope: true
+    tier: standard
+    params:
+      config: xss
+  paths:
+    description: Wordlist API path discovery (read-only, soft-404 aware)
+    risk: read
+    maturity: standard
+    requires_scope: true
+    tier: standard
+  csrf:
+    description: 'CSRF: missing form tokens + forged-origin state changes'
+    risk: read
+    maturity: standard
+    requires_scope: true
+    tier: standard
+    params:
+      config: csrf
+  waf:
+    description: WAF-aware payload retries with an application oracle
+    risk: read
+    maturity: standard
+    requires_scope: true
+    tier: standard
+    params:
+      config: waf
+  captcha:
+    description: CAPTCHA enforcement audit (missing/empty/replay tokens)
+    risk: read
+    maturity: standard
+    requires_scope: true
+    tier: standard
+    params:
+      config: captcha
+  cloud_id:
+    description: Read-only Entra/Graph identity inventory and over-permission
+    risk: credential
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  objects:
+    description: 'Object factory: create as owner, test read/write/delete as tester'
+    risk: state_change
+    maturity: stable
+    requires_scope: true
+    tier: standard
+    params:
+      config: objects
+  xss_context:
+    description: 'Context-aware XSS: classify reflection, context payloads, browser proof'
+    risk: read
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  xss_multi:
+    description: Multi-reflection / HPP XSS with browser proof
+    risk: read
+    maturity: stable
+    requires_scope: true
+    tier: standard
+    params:
+      config: xss_multi
+  dom_xss:
+    description: 'Runtime DOM XSS: query/hash sinks, innerHTML, browser proof'
+    risk: read
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  upload_xss:
+    description: Stored XSS via upload filename/SVG content with browser proof
+    risk: state_change
+    maturity: stable
+    requires_scope: true
+    tier: standard
+    params:
+      config: upload_xss
+  csp:
+    description: Content-Security-Policy parser and weakness report
+    risk: read
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  cmd_injection:
+    description: OS/LaTeX command injection with canary output or timing
+    risk: destructive
+    maturity: stable
+    requires_scope: true
+    tier: dangerous
+  dep_confusion:
+    description: 'Dependency confusion: private package names missing publicly'
+    risk: read
+    maturity: stable
+    requires_scope: true
+    tier: standard
+  sqli:
+    description: SQLi proof via UNION metadata extraction (version/user/db)
+    risk: read
+    maturity: standard
+    requires_scope: true
+    tier: standard
+  wordpress:
+    description: 'WordPress core/plugin surface: versions, REST, xmlrpc, files'
+    risk: state_change
+    maturity: stable
+    requires_scope: true
+    tier: standard
