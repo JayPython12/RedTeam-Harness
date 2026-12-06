@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""retest.py - replay findings and mark them confirmed / stale.
+"""retest.py - replay findings and record an explicit disposition.
 
 A finding is only worth reporting if it still reproduces. This tool takes a
 findings JSON produced by harness.py, replays each confirmed finding against
 the same scope, and records:
 
   confirmed      2xx and the original evidence marker is still present
-  stale          401/403/404/410 (authz fixed, object gone, endpoint removed)
-  unverified     2xx but the marker is missing (inspect manually)
+  endpoint_gone  404/410 - the endpoint or object is gone
+  authz_changed  401/403 - access denied, but that alone is not "fixed"
+  inconclusive   2xx without the marker, 5xx, timeout, or network error
   skipped        state-changing finding and --allow-state-change was not set
   out-of-scope   target no longer inside the engagement scope
+
+Absence of a finding is never proof of remediation. ``fixed`` is deliberately
+not emitted from a negative response; it needs tool-backed negative evidence.
 
 Usage:
   python3 retest.py output/reports/findings_*.json \
@@ -112,21 +116,23 @@ def retest(findings, scope_path, identities_path=None, allow_state_change=False,
             resp = session.request(method, url, **kwargs)
             elapsed = time.monotonic() - t0
         except Exception as e:  # noqa: BLE001
-            record.update(status="error", note=f"{type(e).__name__}: {e}")
+            record.update(status="inconclusive",
+                          note=f"{type(e).__name__}: {e}")
             results.append(record)
             continue
 
         text = re.sub(r"\s+", " ", resp.text or "")
         marker_hit = bool(marker) and marker in text
-        if resp.status_code in (401, 403, 404, 410):
-            status, note = "stale", f"HTTP {resp.status_code}"
-        elif 200 <= resp.status_code < 300 and (marker_hit or not marker):
-            status = "confirmed"
-            note = "marker present" if marker_hit else "2xx (no marker recorded)"
+        if resp.status_code in (404, 410):
+            status, note = "endpoint_gone", f"HTTP {resp.status_code}"
+        elif resp.status_code in (401, 403):
+            status, note = "authz_changed", f"HTTP {resp.status_code}"
+        elif 200 <= resp.status_code < 300 and marker_hit:
+            status, note = "confirmed", "marker present"
         elif 200 <= resp.status_code < 300:
-            status, note = "unverified", "2xx but evidence marker missing"
+            status, note = "inconclusive", "2xx but evidence marker missing"
         else:
-            status, note = "unverified", f"HTTP {resp.status_code}"
+            status, note = "inconclusive", f"HTTP {resp.status_code}"
 
         record.update(status=status, http=resp.status_code, note=note,
                       elapsed=round(elapsed, 3),

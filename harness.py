@@ -98,6 +98,9 @@ import attack_graph
 import rce_paths
 import ledger
 import threat_model
+import provenance as provenance_mod
+import exposure as exposure_mod
+import cve_correlate as cve_mod
 
 
 BANNER = """
@@ -524,7 +527,7 @@ def verify_run_integrity(audit_path, mission_obj, mission_hash_start,
 
 def generate_report(findings, output_dir, targets, scope=None,
                     selected_modules=None, graph_input=None, coverage=None,
-                    audit_info=None):
+                    audit_info=None, exposure=None, cve=None):
     """Generate markdown + JSON report."""
     methodology.annotate_findings(findings)
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
@@ -617,6 +620,8 @@ def generate_report(findings, output_dir, targets, scope=None,
               "", attack_graph.render_report_section(paths),
               "", attack_graph.render_phase_section(graph, selected_modules),
               "", rce_paths.render_report_section(findings),
+              "", exposure_mod.render_report_section(exposure),
+              "", cve_mod.render_report_section(cve),
               "", ledger.render_report_section(), "---", ""]
 
     for sev in ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]:
@@ -632,6 +637,8 @@ def generate_report(findings, output_dir, targets, scope=None,
                 f"- **ID:** `{f.get('id', '')}` (fingerprint `{f.get('fingerprint', '')}`)",
                 f"- **Module:** `{f.get('module', '')}`",
                 f"- **Confidence:** **{f.get('confidence', 'candidate')}**",
+                f"- **Provenance:** `{f.get('provenance', 'none')}` — "
+                f"{provenance_mod.label(f)}",
                 f"- **URL:** `{f.get('url', '')}`",
                 f"- **CWE:** {f.get('cwe', 'n/a')}",
                 f"- **WSTG:** {', '.join(f.get('wstg') or []) or 'n/a'}",
@@ -697,6 +704,15 @@ def main():
     target_grp.add_argument("--target-manifest",
                             help="targets.yaml with multiple URLs, auth modes, "
                                  "and named role identities")
+    target_grp.add_argument("--exposure-context",
+                            help="JSON with internet_exposure (0-1), "
+                                 "business_criticality (0-1), credentials")
+    target_grp.add_argument("--technologies",
+                            help="JSON list of {name, version?} for CVE correlation")
+    target_grp.add_argument("--kev-feed",
+                            help="local CISA KEV JSON snapshot; no remote fetch")
+    target_grp.add_argument("--epss-feed",
+                            help="optional local FIRST EPSS JSON snapshot")
 
     # Modules
     mod_grp = parser.add_argument_group("Modules")
@@ -963,19 +979,20 @@ def main():
         limiter = scope_mod.RateLimiter(args.max_rps)
         print(f"[RATE] global cap {args.max_rps} rps")
 
-    if target_manifest is not None and sc is not None:
-        sc.headers.update(target_manifest.default_headers())
+    scoped_headers = []
+    if target_manifest is not None:
+        if sc is not None:
+            sc.headers.update(target_manifest.default_headers())
+        scoped_headers = target_manifest.scoped_headers()
         if len(target_manifest.targets) == 1:
             target = target_manifest.targets[0]
-            sc.headers.update(target.headers_for())
             if not args.jwt:
                 manifest_token = target.auth_token()
                 if manifest_token:
                     args.jwt = manifest_token
-        elif any(target.roles for target in target_manifest.targets):
-            print("[TARGETS] warning: multiple targets with roles; generated "
-                  "identities use the first target. Run targets separately "
-                  "for different auth contexts.")
+        elif scoped_headers:
+            print("[TARGETS] origin-bound headers installed for "
+                  f"{len(scoped_headers)} target origin(s)")
         identities = target_manifest.identities().get("identities") or {}
         if identities and not args.identities:
             identities_path = Path(args.output) / "identities.json"
@@ -1024,7 +1041,8 @@ def main():
         scope_mod.set_stop_checker(mission_obj.check_stop)
         scope_mod.set_request_hook(mission_obj.on_request)
 
-    scope_mod.install_guard(sc, limiter, coverage=cov)
+    scope_mod.install_guard(sc, limiter, coverage=cov,
+                            scoped_headers=scoped_headers)
 
     # Determine which modules to run
     playbook_data = None
@@ -1264,10 +1282,65 @@ def main():
     # deliverable with methodology coverage and an empty attack-path set.
     report_findings = (all_findings if args.no_redact
                        else redact.redact_all(all_findings))
+    exposure_context = {}
+    if getattr(args, "exposure_context", None):
+        try:
+            exposure_context = json.load(open(args.exposure_context))
+        except (OSError, ValueError) as exc:
+            print(f"[EXPOSURE] cannot read context: {exc}")
+            exposure_context = {}
+    exposure_result = exposure_mod.score(exposure_mod.signals_from_findings(
+        report_findings,
+        internet_exposure=exposure_context.get("internet_exposure"),
+        business_criticality=exposure_context.get("business_criticality"),
+        credentials=exposure_context.get("credentials")))
+    exposure_path = Path(args.output) / "exposure.json"
+    exposure_path.write_text(json.dumps(exposure_result, indent=2,
+                                        sort_keys=True))
+    if exposure_result.get("status") == "scored":
+        print(f"[EXPOSURE] {exposure_result['score']}/100 "
+              f"({exposure_result['band']}), coverage "
+              f"{exposure_result['coverage']:.0%}")
+    else:
+        print(f"[EXPOSURE] not scored: {exposure_result.get('reason')}")
+
+    cve_result = None
+    if getattr(args, "kev_feed", None):
+        technologies = []
+        if getattr(args, "technologies", None):
+            try:
+                technologies = json.load(open(args.technologies))
+            except (OSError, ValueError) as exc:
+                print(f"[CVE] cannot read technologies: {exc}")
+        else:
+            seen = set()
+            for finding in report_findings:
+                name = finding.get("technology") or finding.get("product")
+                if name and name not in seen:
+                    seen.add(name)
+                    technologies.append({
+                        "name": name,
+                        "version": finding.get("technology_version")})
+        if technologies:
+            try:
+                kev = json.load(open(args.kev_feed))
+                epss = (json.load(open(args.epss_feed))
+                        if getattr(args, "epss_feed", None) else None)
+                cve_result = cve_mod.correlate(technologies, kev, epss)
+                (Path(args.output) / "cve_correlation.json").write_text(
+                    json.dumps(cve_result, indent=2, sort_keys=True))
+                print(f"[CVE] {cve_result['count']} unverified candidate(s) "
+                      f"from {cve_result['status']} KEV snapshot")
+            except (OSError, ValueError, TypeError) as exc:
+                print(f"[CVE] correlation skipped: {exc}")
+        else:
+            print("[CVE] no technologies supplied or derived; skipping")
+
     generate_report(report_findings, args.output, targets, scope=sc,
                     selected_modules=selected,
                     graph_input=getattr(args, "graph_input", None),
-                    coverage=cov, audit_info=audit_info)
+                    coverage=cov, audit_info=audit_info,
+                    exposure=exposure_result, cve=cve_result)
 
     if getattr(args, "oob_handle", None):
         args.oob_handle.stop()

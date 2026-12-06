@@ -66,6 +66,7 @@ _STATE = {
     "scope": None,
     "limiter": None,
     "headers": None,
+    "scoped_headers": [],
     "coverage": None,
     "event_sink": None,
     "stop_check": None,
@@ -73,6 +74,7 @@ _STATE = {
     "allowed_ips": set(),
 }
 _PATCHED = False
+_PATCHED_SEND = False
 _EGRESS_PATCHED = False
 _ORIG_GETADDRINFO = socket.getaddrinfo
 _ORIG_CONNECT = socket.socket.connect
@@ -85,6 +87,22 @@ def _host(url):
     if "://" not in url:
         url = "http://" + url
     return (urlparse(url).hostname or "").lower()
+
+
+def _origin_parts(url):
+    if "://" not in url:
+        url = "http://" + url
+    parsed = urlparse(url)
+    scheme = (parsed.scheme or "https").lower()
+    return (scheme, (parsed.hostname or "").lower(),
+            parsed.port or (443 if scheme == "https" else 80))
+
+
+def _same_origin(url, origin):
+    try:
+        return _origin_parts(url) == tuple(origin)
+    except (TypeError, ValueError):
+        return False
 
 
 def _parse_ts(value):
@@ -760,7 +778,40 @@ def _guarded_request(self, method, url, *args, **kwargs):
         headers = dict(kwargs.get("headers") or {})
         headers.update(extra)  # program headers win
         kwargs["headers"] = headers
+    scoped = _STATE.get("scoped_headers") or []
+    if scoped:
+        if requests is not None and hasattr(requests, "structures"):
+            headers = requests.structures.CaseInsensitiveDict(
+                kwargs.get("headers") or {})
+        else:  # pragma: no cover
+            headers = dict(kwargs.get("headers") or {})
+        for entry in scoped:
+            if not _same_origin(url, entry.get("origin")):
+                continue
+            for name, value in (entry.get("headers") or {}).items():
+                headers.setdefault(name, str(value))  # explicit caller wins
+        kwargs["headers"] = headers
     return self._original_request(method, url, *args, **kwargs)
+
+
+def _guarded_send(self, request, **kwargs):
+    """Scope-check every hop and strip origin-bound headers on redirects."""
+    _tick()
+    _check_stop()
+    scope = _STATE["scope"]
+    if scope is not None and not scope.permits_url(request.url):
+        allowed, reason = scope.explain(request.url)
+        _block(request.method, request.url, reason)
+        raise ScopeViolation(
+            f"redirect out of scope: {_host(request.url)} ({request.url}) — {reason}")
+    for entry in _STATE.get("scoped_headers") or []:
+        if _same_origin(request.url, entry.get("origin")):
+            continue
+        for name in entry.get("names") or ():
+            for header in list(request.headers):
+                if str(header).lower() == name:
+                    request.headers.pop(header, None)
+    return self._original_send(request, **kwargs)
 
 
 def current_scope():
@@ -768,20 +819,26 @@ def current_scope():
     return _STATE.get("scope")
 
 
-def install_guard(scope, limiter=None, headers=None, coverage=None):
+def install_guard(scope, limiter=None, headers=None, coverage=None,
+                  scoped_headers=None):
     """Install (or reconfigure) the request, DNS, and socket guards. Idempotent."""
-    global _PATCHED
+    global _PATCHED, _PATCHED_SEND
     _STATE["scope"] = scope
     _STATE["limiter"] = limiter
     if headers is None and scope is not None:
         headers = scope.headers
     _STATE["headers"] = dict(headers or {})
+    _STATE["scoped_headers"] = list(scoped_headers or [])
     _STATE["coverage"] = coverage
     _STATE["allowed_ips"] = set()
     if not _PATCHED and requests is not None:
         requests.Session._original_request = requests.Session.request
         requests.Session.request = _guarded_request
         _PATCHED = True
+    if not _PATCHED_SEND and requests is not None:
+        requests.Session._original_send = requests.Session.send
+        requests.Session.send = _guarded_send
+        _PATCHED_SEND = True
     if scope is not None:
         _install_egress_guard()
     else:
@@ -789,14 +846,18 @@ def install_guard(scope, limiter=None, headers=None, coverage=None):
 
 
 def uninstall_guard():
-    global _PATCHED
+    global _PATCHED, _PATCHED_SEND
     if _PATCHED and requests is not None:
         requests.Session.request = requests.Session._original_request
         _PATCHED = False
+    if _PATCHED_SEND and requests is not None:
+        requests.Session.send = requests.Session._original_send
+        _PATCHED_SEND = False
     _uninstall_egress_guard()
     _STATE["scope"] = None
     _STATE["limiter"] = None
     _STATE["headers"] = None
+    _STATE["scoped_headers"] = []
     _STATE["coverage"] = None
     _STATE["event_sink"] = None
     _STATE["stop_check"] = None

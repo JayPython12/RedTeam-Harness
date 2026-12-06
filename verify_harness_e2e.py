@@ -77,6 +77,19 @@ def main():
             "phases:\n"
             "  - name: Agent binding\n"
             "    modules: [agent_binding]\n")
+        context_path = Path(tmp) / "context.json"
+        context_path.write_text(json.dumps({
+            "internet_exposure": 1.0, "business_criticality": 0.5,
+            "credentials": 1}))
+        tech_path = Path(tmp) / "technologies.json"
+        tech_path.write_text(json.dumps([{
+            "name": "Apache Log4j", "version": "2.14.1"}]))
+        kev_path = Path(tmp) / "kev.json"
+        kev_path.write_text(json.dumps({
+            "source": "test-kev", "generatedAt": "2026-12-01T00:00:00Z",
+            "records": [{
+                "cveID": "CVE-2021-44228", "vendorProject": "Apache",
+                "product": "Log4j", "vulnerabilityName": "Log4Shell"}]}))
 
         proc = subprocess.run(
             [sys.executable, "harness.py",
@@ -84,6 +97,9 @@ def main():
              "--playbook", str(pb_path),
              "--outcomes", str(outcomes_path),
              "--agent-payload", str(cfg_path),
+             "--exposure-context", str(context_path),
+             "--technologies", str(tech_path),
+             "--kev-feed", str(kev_path),
              "--module-timeout", "15",
              "-o", tmp],
             capture_output=True, text=True, timeout=120, cwd=".")
@@ -133,6 +149,15 @@ def main():
         checks["report coverage outcomes"] = any(
             "## Coverage Outcomes" in p.read_text()
             and "ruled_out" in p.read_text() for p in md)
+        checks["report exposure section"] = any(
+            "## Exposure" in p.read_text() and
+            "Score:" in p.read_text() for p in md)
+        checks["exposure artifact"] = (Path(tmp) / "exposure.json").is_file()
+        checks["report CVE correlation section"] = any(
+            "## CVE Correlation" in p.read_text() and
+            "CVE-2021-44228" in p.read_text() for p in md)
+        checks["cve correlation artifact"] = (
+            Path(tmp) / "cve_correlation.json").is_file()
 
         ok = all(checks.values())
         for name, val in checks.items():

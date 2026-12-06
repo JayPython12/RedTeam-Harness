@@ -5,10 +5,101 @@ import os
 import stat
 import sys
 import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+import requests
 
 sys.path.insert(0, ".")
 import targets as T
+
+SEEN = []
+OTHER_URL = ""
+
+
+class Recorder(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        SEEN.append({
+            "port": self.server.server_address[1],
+            "path": self.path,
+            "x-api-key": self.headers.get("X-API-Key"),
+            "authorization": self.headers.get("Authorization"),
+        })
+        if self.path == "/redirect":
+            self.send_response(302)
+            self.send_header("Location", OTHER_URL)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        body = b"ok"
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def origin_checks(check):
+    global OTHER_URL
+    srv_a = ThreadingHTTPServer(("127.0.0.1", 0), Recorder)
+    srv_b = ThreadingHTTPServer(("127.0.0.1", 0), Recorder)
+    for srv in (srv_a, srv_b):
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port_a = srv_a.server_address[1]
+    port_b = srv_b.server_address[1]
+    OTHER_URL = f"http://127.0.0.1:{port_b}/other"
+
+    try:
+        check("same origin",
+              T.same_origin("https://a.test/x", "https://a.test:443/y"))
+        check("different port is a different origin",
+              not T.same_origin("https://a.test", "https://a.test:8443"))
+        check("different scheme is a different origin",
+              not T.same_origin("http://a.test", "https://a.test"))
+
+        target = T.Target(
+            "local", f"http://127.0.0.1:{port_a}",
+            headers={"X-API-Key": "secret"},
+            auth={"type": "bearer", "token": "tok"})
+        session = requests.Session()
+        check("origin guard installs once", target.install(session) and
+              not target.install(session))
+
+        SEEN.clear()
+        session.get(f"http://127.0.0.1:{port_a}/same")
+        check("headers applied same-origin",
+              SEEN[0]["x-api-key"] == "secret" and
+              SEEN[0]["authorization"] == "Bearer tok")
+
+        SEEN.clear()
+        session.get(f"http://127.0.0.1:{port_b}/other")
+        check("headers not applied cross-origin",
+              SEEN[0]["x-api-key"] is None and
+              SEEN[0]["authorization"] is None)
+
+        SEEN.clear()
+        session.get(f"http://127.0.0.1:{port_a}/override",
+                    headers={"X-API-Key": "explicit"})
+        check("explicit header overrides configured",
+              SEEN[0]["x-api-key"] == "explicit")
+
+        SEEN.clear()
+        session.get(f"http://127.0.0.1:{port_a}/redirect",
+                    allow_redirects=True)
+        first = next(item for item in SEEN if item["port"] == port_a)
+        second = next(item for item in SEEN if item["port"] == port_b)
+        check("headers present on first hop",
+              first["x-api-key"] == "secret" and
+              first["authorization"] == "Bearer tok")
+        check("headers stripped on cross-origin redirect",
+              second["x-api-key"] is None and
+              second["authorization"] is None)
+    finally:
+        srv_a.shutdown()
+        srv_b.shutdown()
 
 
 MANIFEST = """\
@@ -93,12 +184,23 @@ def main():
             errors3, warnings3 = mm.validate()
             check("multi-auth warning",
                   not errors3 and any("different auth" in w for w in warnings3))
+
+            bad = d / "bad.yaml"
+            bad.write_text(
+                "version: 1\ntargets:\n"
+                "  - name: bad\n    url: https://bad.example.test\n"
+                "    headers:\n      Host: evil.example\n")
+            errors4, _ = T.Manifest.load(bad).validate()
+            check("transport header rejected",
+                  any("transport header not allowed" in e for e in errors4))
     finally:
         for key, value in old.items():
             if value is None:
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
+
+    origin_checks(check)
 
     print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")
     return 0 if all(results) else 1

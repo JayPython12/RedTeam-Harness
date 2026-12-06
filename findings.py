@@ -20,6 +20,7 @@ import re
 
 import corpus
 import knowledge
+import provenance
 from datetime import datetime, timezone
 from urllib.parse import parse_qsl, urlparse
 
@@ -142,6 +143,7 @@ def normalize(f):
         out["method"], out.get("url") or out["path"])
     out["param"] = _param(out)
     out["confidence"] = _confidence(out)
+    out["provenance"] = provenance.classify(out)
     knowledge.annotate(out)
 
     request = dict(out.get("request") or {})
@@ -166,6 +168,8 @@ def _merge(a, b):
         a["severity"] = b["severity"]
     if b["confidence"] == "confirmed":
         a["confidence"] = "confirmed"
+    a["provenance"] = provenance.strongest(a.get("provenance"),
+                                          b.get("provenance"))
     evidence = [str(a.get("evidence") or "").strip(),
                 str(b.get("evidence") or "").strip()]
     unique = []

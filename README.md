@@ -182,9 +182,14 @@ python3 harness.py --target-manifest targets.yaml \
   --mission mission.yaml --modules cors,authz -o output
 ```
 
-v1 uses one shared HTTP session per run: a single target gets its manifest
-auth headers/token applied automatically; multiple targets with different auth
-modes are warned and should be run separately. There is no program-name or
+v1 uses one shared HTTP session per run. Configured auth/headers are applied by
+an origin-bound request guard: only the exact scheme/host/port receives them,
+explicit caller headers win case-insensitively, and they are stripped before a
+cross-origin redirect is sent. Transport headers (`Host`, `Content-Length`,
+`Connection`, `Transfer-Encoding`, `Proxy-Authorization`, ...) are rejected at
+validation time. A single target's bearer/basic token is also exposed to modules
+as `--jwt`; with multiple targets no global token is set. Named-role
+`identities.json` still uses the first target. There is no program-name or
 vendor-specific logic.
 
 ### Corpus normalization and cross-identity inventory
@@ -226,6 +231,42 @@ multisig owners+threshold, discovered `oracle()`/`aggregator()` targets, and
 `allowance(holder,spender)` when `DEFI_HOLDER`/`DEFI_SPENDER` are set. It also
 flags exposed JSON-RPC (`eth_accounts`, privileged namespaces). Every call is
 `eth_call`/`eth_getStorageAt`/`eth_getCode`; no transaction is signed or sent.
+
+### Provenance, exposure, and CVE candidates
+
+Every finding carries a provenance label, separate from confidence:
+`tool` (harness request/replay), `import` (nuclei/bbot), `model` (prose only),
+or `none` (no request/evidence). Merging a tool-backed replay into an imported
+finding keeps `tool`.
+
+`exposure.py` scores internet exposure (30 %), exploitable evidence (30 %),
+credential exposure (25 %), and business criticality (15 %). Missing inputs are
+reported as coverage, not as safety: the score is renormalized over known
+weights and refuses to produce a number when less than 50 % of the total weight
+is known.
+
+```bash
+python3 exposure.py --findings output/reports/findings_*.json \
+  --context exposure-context.json -o output/exposure.json
+```
+
+`cve_correlate.py` joins technology observations to a **caller-supplied** CISA
+KEV snapshot, with optional FIRST EPSS records. It never fetches feeds. Exact
+matches score 0.95, multi-token subsets 0.80, aliases 0.75, and broad
+single-token matches 0.45; stale feeds cap confidence at 0.50. Versions are
+preserved but not evaluated, so every result stays `unverified-candidate`.
+
+```bash
+python3 cve_correlate.py --technologies tech.json --kev kev.json \
+  --epss epss.json -o output/cve_correlation.json
+
+python3 harness.py -t https://app.example --kev-feed kev.json \
+  --technologies tech.json --exposure-context exposure-context.json -o output
+```
+
+Retest dispositions are explicit: `confirmed`, `endpoint_gone`,
+`authz_changed`, `inconclusive`, `skipped`, `out-of-scope`. A negative response
+is never reported as `fixed`; that requires tool-backed negative evidence.
 
 ### Cleanup and credential gates (P1)
 
@@ -1066,7 +1107,7 @@ findings.
 python3 verify_all.py
 ```
 
-111 behavioural and integration suites: every module has a positive fixture and
+114 behavioural and integration suites: every module has a positive fixture and
 a negative control. Includes CLI → dispatch → finding → report end-to-end,
 scope/egress enforcement, mission/risk/audit gates, executable reproduction,
 claims verification, and independent EIP-712 signature recovery.
@@ -1092,10 +1133,15 @@ auth_bootstrap.py log in, emit identities.json
 discover_http.py  endpoints/OpenAPI/GraphQL -> seed configs
 triage.py         dedupe findings -> candidate reports
 identity.py       shared identity contract (headers/cookies/path/query)
-scope.py          scope guard + rate limiter
+scope.py          scope guard + origin-bound headers + rate limiter
+targets.py        generic target/auth manifest
+corpus.py         transaction normalization + cross-identity inventory
+provenance.py     tool/import/model/none evidence labels
+exposure.py       exposure score with coverage floor
+cve_correlate.py  KEV/EPSS technology correlation
 modules/          one file per attack class
 profiles/         EIP-712 protocol profiles
-verify_*.py       behavioural/integration suites (111 in verify_all.py)
+verify_*.py       behavioural/integration suites (114 in verify_all.py)
 verify_all.py     the gate
 claims.json       re-derived headline counts
 verify_claims.py  claims gate

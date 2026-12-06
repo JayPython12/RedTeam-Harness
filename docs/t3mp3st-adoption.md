@@ -24,29 +24,23 @@ source: the entries below are design patterns reimplemented in this harness.
 | Request signing (HMAC, EIP-712) | `signing.py` |
 | Redaction | `redact.py`, `audit.py` |
 
-## Worth adopting next
+## Adopted in the latest batch
 
-1. **Provenance labels.** Add `provenance` to every finding:
-   `tool` (harness request/replay), `import` (nuclei/bbot), `model` (none here),
-   `none`. A finding without a reproducible request is not confirmed. Low
-   effort, makes the existing `confidence` field honest.
-2. **Exposure score with known-weight floor.** Normalize internet exposure,
-   exploitable evidence, credential exposure, and business criticality to 0–1;
-   report coverage and confidence separately; refuse to score below 50 % known
-   weight. Prevents missing evidence from looking like safety. Medium effort.
-3. **Retest dispositions.** Replace the single `stale` bucket with explicit
-   `confirmed`, `fixed` (tool-backed negative only), `endpoint_gone`,
-   `authz_changed`, and `inconclusive` (timeout / marker missing / ambiguous).
-   Absence of a finding must never be reported as remediation. Low effort.
-4. **Target-header origin binding.** Apply manifest auth headers only to the
-   exact scheme/host/port origin, strip them on cross-origin redirects, and
-   reject transport-level headers (`Host`, `Content-Length`, `Connection`,
-   `Transfer-Encoding`). High safety value, low effort.
-5. **CVE/KEV/EPSS correlation.** Join technology observations to a
-   caller-supplied CISA KEV snapshot and optional EPSS records, with
-   `unverified-candidate` status and `not-evaluated` version ranges. Never
-   present a KEV match as a verified vulnerability. Medium effort; feeds must
-   be ingested, not fetched at scan time.
+1. **Provenance labels** — `provenance.py`, written into every normalized
+   finding (`tool` / `import` / `model` / `none`) and rendered in the report.
+   Merging prefers the strongest source.
+2. **Exposure score with a known-weight floor** — `exposure.py`, with coverage
+   and confidence reported separately and no score below 50 % known weight.
+3. **Retest dispositions** — `retest.py` now emits `confirmed`,
+   `endpoint_gone`, `authz_changed`, `inconclusive`, `skipped`, and
+   `out-of-scope`; absence is never `fixed`.
+4. **Target-header origin binding** — `targets.py` + `scope.py` apply auth only
+   to the exact scheme/host/port, let explicit headers win, strip them on
+   cross-origin redirects, reject transport headers, and scope-check every
+   redirect hop.
+5. **CVE/KEV/EPSS correlation** — `cve_correlate.py` with a caller-supplied
+   snapshot, confidence tiers, staleness cap, dedupe, and
+   `unverified-candidate` status.
 
 ## Deliberately not adopted
 

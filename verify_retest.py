@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Behavioural tests for retest.py (replay, confirm, stale, state-change gate)."""
+"""Behavioural tests for retest.py (replay, dispositions, state-change gate)."""
 import json
 import os
 import sys
@@ -37,6 +37,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, '{"email":"owner@lab.test","role":"customer"}')
         elif self.path.startswith("/api/gone"):
             self._send(404, '{"error":"not found"}')
+        elif self.path.startswith("/api/forbidden"):
+            self._send(401, '{"error":"unauthorized"}')
+        elif self.path.startswith("/api/changed"):
+            self._send(200, '{"ok":true}')
         else:
             self._send(200, '{"ok":true}')
 
@@ -82,6 +86,18 @@ def main():
             {"id": "F-4", "module": "creds", "severity": "LOW",
              "title": "candidate", "url": base + "/api/user",
              "confidence": "candidate", "evidence": "maybe"},
+            {"id": "F-6", "module": "authz", "severity": "HIGH",
+             "title": "Auth denied after change: GET /api/forbidden",
+             "url": base + "/api/forbidden", "confidence": "confirmed",
+             "request": {"method": "GET", "url": base + "/api/forbidden",
+                         "identity": "tester"},
+             "evidence": "forbidden"},
+            {"id": "F-7", "module": "sqli", "severity": "HIGH",
+             "title": "Marker missing: GET /api/changed",
+             "url": base + "/api/changed", "confidence": "confirmed",
+             "request": {"method": "GET", "url": base + "/api/changed",
+                         "identity": "tester"},
+             "response": {"excerpt": "old-marker-xyz"}},
         ]
 
         try:
@@ -95,16 +111,19 @@ def main():
         got = {r["id"]: r for r in payload["results"]}
         checks = [
             got["F-1"]["status"] == "confirmed",
-            got["F-2"]["status"] == "stale",
+            got["F-2"]["status"] == "endpoint_gone",
             got["F-3"]["status"] == "skipped",
             "F-4" not in got,
+            got["F-6"]["status"] == "authz_changed",
+            got["F-7"]["status"] == "inconclusive",
             len(confirmed) == 1 and confirmed[0]["id"] == "F-1",
             any(m == "GET" and path.startswith("/api/user")
                 and header == "tester" for m, path, header in SEEN),
             os.path.exists(os.path.join(d, "retest.json")),
             os.path.exists(os.path.join(d, "findings_confirmed.json")),
         ]
-        print(f"[{'PASS' if all(checks) else 'FAIL'}] replay/stale/gate: {checks}")
+        print(f"[{'PASS' if all(checks) else 'FAIL'}] "
+              f"replay/dispositions/gate: {checks}")
 
         SEEN.clear()
         try:

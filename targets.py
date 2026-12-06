@@ -23,6 +23,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from urllib.parse import urlparse
 
 try:
     import yaml
@@ -30,6 +31,24 @@ except Exception:  # pragma: no cover
     yaml = None
 
 AUTH_TYPES = ("none", "bearer", "basic", "cookie", "header", "api_key")
+FORBIDDEN_HEADERS = {
+    "host", "content-length", "connection", "transfer-encoding",
+    "proxy-authorization", "proxy-authenticate", "te", "trailer",
+    "upgrade", "keep-alive",
+}
+
+
+def origin(url):
+    """Return (scheme, host, port) with scheme-default ports filled in."""
+    parsed = urlparse(str(url or ""))
+    scheme = (parsed.scheme or "https").lower()
+    host = (parsed.hostname or "").lower()
+    port = parsed.port or (443 if scheme == "https" else 80)
+    return scheme, host, port
+
+
+def same_origin(left, right):
+    return origin(left) == origin(right)
 
 
 class TargetError(Exception):
@@ -116,6 +135,54 @@ class Target:
 
     def headers_for(self, role=None):
         return self._merge_role(role)[0]
+
+    def origin_headers(self, url, role=None):
+        """Return configured headers only for this target's exact origin."""
+        if not same_origin(url, self.url):
+            return {}
+        headers, cookies = self._merge_role(role)
+        if cookies:
+            headers.setdefault(
+                "Cookie", "; ".join(f"{k}={v}" for k, v in cookies.items()))
+        return headers
+
+    def install(self, session, role=None):
+        """Bind headers/cookies to this target's origin on every hop.
+
+        Applies configured auth/headers only to same-origin requests, and strips
+        them from any cross-origin redirect before it is sent. Explicit request
+        headers win case-insensitively.
+        """
+        if getattr(session, "_rt_origin_target", None) is not None:
+            return False
+        headers = self.origin_headers(self.url, role)
+        names = {str(name).lower() for name in headers}
+        original_request = session.request
+        original_send = session.send
+
+        def scoped_request(method, url, **kwargs):
+            if same_origin(url, self.url):
+                try:
+                    from requests.structures import CaseInsensitiveDict
+                    provided = CaseInsensitiveDict(kwargs.get("headers") or {})
+                except ImportError:  # pragma: no cover
+                    provided = dict(kwargs.get("headers") or {})
+                for name, value in headers.items():
+                    provided.setdefault(name, str(value))
+                kwargs["headers"] = provided
+            return original_request(method, url, **kwargs)
+
+        def scoped_send(request, **kwargs):
+            if not same_origin(request.url, self.url):
+                for name in list(request.headers):
+                    if str(name).lower() in names:
+                        request.headers.pop(name, None)
+            return original_send(request, **kwargs)
+
+        session.request = scoped_request
+        session.send = scoped_send
+        session._rt_origin_target = self.url
+        return True
 
     def identity(self, role):
         headers, cookies = self._merge_role(role)
@@ -230,6 +297,25 @@ class Manifest:
             return values[0]
         return None
 
+    def install(self, session, role=None):
+        """Install origin-bound headers for the single-target case."""
+        if len(self.targets) != 1:
+            return False
+        return self.targets[0].install(session, role=role)
+
+    def scoped_headers(self, role=None):
+        """Origin-bound header entries for the global request guard."""
+        entries = []
+        for target in self.targets:
+            headers = target.origin_headers(target.url, role)
+            if headers:
+                entries.append({
+                    "origin": origin(target.url),
+                    "names": sorted({str(name).lower() for name in headers}),
+                    "headers": headers,
+                })
+        return entries
+
     def validate(self):
         errors, warnings = [], []
         names, urls = set(), set()
@@ -246,6 +332,13 @@ class Manifest:
                 _headers_from_auth(target.auth)
                 for role in target.roles:
                     target.identity(role)
+                merged_headers = target.headers_for()
+                for role in target.roles:
+                    merged_headers.update(target.headers_for(role))
+                for name in merged_headers:
+                    if str(name).lower() in FORBIDDEN_HEADERS:
+                        errors.append(
+                            f"{target.name}: transport header not allowed: {name}")
             except TargetError as exc:
                 errors.append(f"{target.name}: {exc}")
         auth_types = {str(t.auth.get("type") or "none").lower() for t in self.targets}
@@ -255,6 +348,14 @@ class Manifest:
         if self.scope_path and not self.scope_path.is_file():
             errors.append(f"scope file not found: {self.scope_path}")
         return errors, warnings
+
+    def has_credentials(self):
+        for target in self.targets:
+            if str(target.auth.get("type") or "none").lower() != "none":
+                return True
+            if target.headers or target.cookies or target.roles:
+                return True
+        return False
 
     def summary(self):
         return {
