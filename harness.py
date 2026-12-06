@@ -28,6 +28,7 @@ import audit
 import mission as mission_mod
 import risk
 import tools as tools_mod
+import targets as targets_mod
 
 # Ensure modules dir is in path
 sys.path.insert(0, str(Path(__file__).parent / "modules"))
@@ -348,6 +349,7 @@ def run_module(name, mod, targets, args, all_findings):
             "shadow": getattr(args, "shadow", None),
             "ai": getattr(args, "ai", None),
             "xss": getattr(args, "xss", None),
+            "ws": getattr(args, "ws", None),
             "wordlist": getattr(args, "api_wordlist", None),
             "csrf": getattr(args, "csrf", None),
             "waf": getattr(args, "waf", None),
@@ -691,6 +693,9 @@ def main():
     target_grp = parser.add_argument_group("Target")
     target_grp.add_argument("-t", "--target", help="Single target domain or URL")
     target_grp.add_argument("-f", "--file", help="File with list of targets (one per line)")
+    target_grp.add_argument("--target-manifest",
+                            help="targets.yaml with multiple URLs, auth modes, "
+                                 "and named role identities")
 
     # Modules
     mod_grp = parser.add_argument_group("Modules")
@@ -743,6 +748,9 @@ def main():
                          help="JSON LLM/RAG config (confirm, allow_prompt, chat, rag)")
     mod_grp.add_argument("--xss",
                          help="JSON stored/blind XSS config (confirm, allow_state_change, endpoints)")
+    mod_grp.add_argument("--ws",
+                         help="JSON WebSocket config (endpoints, owner/tester "
+                              "headers, messages, allow_state_change, allow_ssrf)")
     mod_grp.add_argument("--noise",
                          help="noise profile JSON; suppress known false positives")
     mod_grp.add_argument("--jwt-audit",
@@ -841,6 +849,31 @@ def main():
 
     args = parser.parse_args()
 
+    target_manifest = None
+    if args.target_manifest:
+        try:
+            target_manifest = targets_mod.Manifest.load(args.target_manifest)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[TARGETS] {exc}")
+            sys.exit(2)
+        errors, warnings = target_manifest.validate()
+        if errors:
+            print("[TARGETS] manifest validation failed:")
+            for error in errors:
+                print(f"  - {error}")
+            sys.exit(2)
+        for warning in warnings:
+            print(f"[TARGETS] warning: {warning}")
+        if target_manifest.scope_path:
+            if args.scope and Path(args.scope).resolve() != \
+                    target_manifest.scope_path.resolve():
+                print("[TARGETS] --scope does not match manifest scope")
+                sys.exit(2)
+            if not args.scope:
+                args.scope = str(target_manifest.scope_path)
+        print(f"[TARGETS] {len(target_manifest.targets)} target(s) from "
+              f"{target_manifest.path}")
+
     mission_obj = None
     if args.mission:
         try:
@@ -870,11 +903,13 @@ def main():
         print("[SCOPE] --require-lock needs --scope")
         sys.exit(2)
 
-    if not args.target and not args.file:
+    if not args.target and not args.file and target_manifest is None:
         parser.print_help()
         sys.exit(1)
 
     targets = parse_targets(args)
+    if target_manifest is not None:
+        targets = list(dict.fromkeys(target_manifest.urls() + targets))
     if not targets:
         print("[!] No valid targets found")
         sys.exit(1)
@@ -923,6 +958,26 @@ def main():
     elif args.max_rps:
         limiter = scope_mod.RateLimiter(args.max_rps)
         print(f"[RATE] global cap {args.max_rps} rps")
+
+    if target_manifest is not None and sc is not None:
+        sc.headers.update(target_manifest.default_headers())
+        if len(target_manifest.targets) == 1:
+            target = target_manifest.targets[0]
+            sc.headers.update(target.headers_for())
+            if not args.jwt:
+                manifest_token = target.auth_token()
+                if manifest_token:
+                    args.jwt = manifest_token
+        elif any(target.roles for target in target_manifest.targets):
+            print("[TARGETS] warning: multiple targets with roles; generated "
+                  "identities use the first target. Run targets separately "
+                  "for different auth contexts.")
+        identities = target_manifest.identities().get("identities") or {}
+        if identities and not args.identities:
+            identities_path = Path(args.output) / "identities.json"
+            target_manifest.write_identities(identities_path)
+            args.identities = str(identities_path)
+            print(f"[TARGETS] wrote role identities: {identities_path}")
 
     mission_hash_start = mission_obj.hash() if mission_obj is not None else None
     scope_hash_start = None

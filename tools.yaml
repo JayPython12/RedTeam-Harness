@@ -112,11 +112,13 @@ tools:
     requires_scope: true
     tier: standard
   websocket:
-    description: WS origin bypass, unauth upgrade, replay, SSRF, CSWSH, DoS
+    description: WS authz, origin/CSWSH, replay, schema fuzz, frame validation, SSRF
     risk: state_change
     maturity: experimental
     requires_scope: true
     tier: standard
+    params:
+      config: ws
   framework:
     description: Spring Actuator, Laravel, Django, WP, Drupal, Log4Shell, Struts
     risk: state_change

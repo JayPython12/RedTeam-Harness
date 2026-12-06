@@ -1,0 +1,34 @@
+# Generic, program-agnostic target/auth manifest.
+# Secrets are environment references by default; literal values are for local labs.
+version: 1
+engagement: example-engagement
+scope: scope.example.yaml
+defaults:
+  headers:
+    User-Agent: "Mozilla/5.0 (Pentest; RedTeam/1.0)"
+  auth:
+    type: none
+  verify_tls: false
+  timeout: 15
+
+targets:
+  - name: api
+    url: https://api.example.test
+    environment: staging
+    auth:
+      type: bearer
+      token_env: API_TOKEN
+    roles:
+      owner:
+        auth:
+          type: cookie
+          cookie_env: OWNER_COOKIE
+      tester:
+        auth:
+          type: bearer
+          token_env: TESTER_TOKEN
+
+  - name: web
+    url: https://app.example.test
+    auth:
+      type: none

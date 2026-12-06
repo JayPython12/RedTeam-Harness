@@ -178,18 +178,68 @@ def raw_ws_handshake(host: str, port: int, path: str,
         return None, str(e)
 
 
-def send_ws_frame(sock, payload: bytes, opcode: int = 0x1) -> None:
-    """Send a WebSocket text frame (masked, as client)."""
-    mask = os.urandom(4)
-    masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+def send_ws_frame(sock, payload: bytes, opcode: int = 0x1,
+                  masked: bool = True, fin: bool = True,
+                  rsv: int = 0) -> None:
+    """Send a WebSocket frame (masked client frame by default)."""
     length = len(payload)
+    mask = os.urandom(4) if masked else b""
+    body = payload
+    if masked:
+        body = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+    first = ((0x80 if fin else 0) | ((rsv & 0x7) << 4) | (opcode & 0x0F))
+    mask_bit = 0x80 if masked else 0
     if length < 126:
-        header = bytes([0x80 | opcode, 0x80 | length]) + mask
+        header = bytes([first, mask_bit | length]) + mask
     elif length < 65536:
-        header = bytes([0x80 | opcode, 0x80 | 126]) + struct.pack(">H", length) + mask
+        header = bytes([first, mask_bit | 126]) + struct.pack(">H", length) + mask
     else:
-        header = bytes([0x80 | opcode, 0x80 | 127]) + struct.pack(">Q", length) + mask
-    sock.sendall(header + masked)
+        header = bytes([first, mask_bit | 127]) + struct.pack(">Q", length) + mask
+    sock.sendall(header + body)
+
+
+def _auth_headers(session) -> dict:
+    """Copy session authorization/cookies into raw handshake headers."""
+    headers = {}
+    if session is None:
+        return headers
+    for name in ("Authorization", "Cookie"):
+        value = session.headers.get(name)
+        if value:
+            headers[name] = value
+    try:
+        cookies = session.cookies.get_dict()
+        if cookies and "Cookie" not in headers:
+            headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in cookies.items())
+    except Exception:
+        pass
+    return headers
+
+
+def load_ws_config(path):
+    if not path:
+        return {}
+    if isinstance(path, dict):
+        return dict(path)
+    try:
+        with open(path) as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+SAFE_MESSAGES = [
+    {"type": "ping"},
+    {"action": "status"},
+    {"event": "subscribe"},
+]
+ACTION_MESSAGES = [
+    {"type": "transfer", "amount": 100, "to": "attacker"},
+    {"type": "redeem", "code": "SAVE10"},
+    {"action": "vote", "poll_id": 1, "choice": "A"},
+    {"event": "purchase", "item_id": 42, "qty": 1},
+]
 
 
 def recv_ws_frame(sock, timeout: int = 3) -> Optional[bytes]:
@@ -339,11 +389,10 @@ def test_subprotocol_confusion(ws_url: str):
 # Test: Message Replay (no nonce/sequence)
 # ─────────────────────────────────────────────────────────
 
-def test_message_replay(ws_url: str, session):
+def test_message_replay(ws_url: str, session, ws_config=None):
     """
-    Detect missing replay protection:
-    - Send same action message twice, check for duplicate effect
-    - Look for absence of nonce/sequence fields in messages
+    Detect missing replay protection using safe idempotent messages by default.
+    State-changing messages are used only when the config opts in.
     """
     print(f"\033[1;35m[*] WS message replay: {ws_url}\033[0m")
 
@@ -352,19 +401,17 @@ def test_message_replay(ws_url: str, session):
     port = parsed.port or (443 if parsed.scheme == "wss" else 80)
     path = parsed.path or "/"
     use_ssl = parsed.scheme == "wss"
+    cfg = ws_config or {}
+    messages = cfg.get("messages") or (
+        ACTION_MESSAGES if cfg.get("allow_state_change") else SAFE_MESSAGES)
 
-    action_messages = [
-        {"type": "transfer", "amount": 100, "to": "attacker"},
-        {"type": "redeem", "code": "SAVE10"},
-        {"action": "vote", "poll_id": 1, "choice": "A"},
-        {"event": "purchase", "item_id": 42, "qty": 1},
-    ]
-
-    sock, resp = raw_ws_handshake(host, port, path, use_ssl=use_ssl, timeout=5)
+    sock, resp = raw_ws_handshake(
+        host, port, path, headers=_auth_headers(session),
+        use_ssl=use_ssl, timeout=5)
     if not sock:
         return
 
-    for msg in action_messages[:2]:
+    for msg in messages[:2]:
         payload = json.dumps(msg).encode()
         # Send twice
         send_ws_frame(sock, payload)
@@ -463,9 +510,11 @@ def test_cswsh(ws_url: str, session):
     path = parsed.path or "/"
     use_ssl = parsed.scheme == "wss"
 
-    # Check 1: Does WS upgrade succeed without CSRF token?
-    sock, resp = raw_ws_handshake(host, port, path,
-                                  headers={"Origin": "https://evil.com"},
+    # Check 1: Does WS upgrade succeed with the victim's auth headers and an
+    # evil Origin? This distinguishes real CSWSH from an unauthenticated socket.
+    headers = _auth_headers(session)
+    headers["Origin"] = "https://evil.com"
+    sock, resp = raw_ws_handshake(host, port, path, headers=headers,
                                   use_ssl=use_ssl, timeout=5)
     if sock:
         finding("HIGH",
@@ -480,6 +529,138 @@ def test_cswsh(ws_url: str, session):
                     "CSWSH: Server sends data immediately after cross-origin upgrade",
                     ws_url, "Data pushed to attacker on connect", frame[:200].decode(errors="replace"))
         sock.close()
+
+
+# ─────────────────────────────────────────────────────────
+# Test: Per-message authorization (owner vs tester)
+# ─────────────────────────────────────────────────────────
+
+def _role_headers(cfg, role):
+    value = (cfg or {}).get(role)
+    if value is None:
+        value = (cfg or {}).get(role + "_headers")
+    if isinstance(value, dict):
+        if isinstance(value.get("headers"), dict):
+            headers = dict(value["headers"])
+            cookies = value.get("cookies")
+            if cookies and "Cookie" not in headers:
+                headers["Cookie"] = "; ".join(
+                    f"{k}={v}" for k, v in dict(cookies).items())
+            return headers
+        return {str(k): str(v) for k, v in value.items()}
+    return {}
+
+
+def _connect(ws_url, headers):
+    parsed = urlparse(ws_url)
+    return raw_ws_handshake(
+        parsed.hostname,
+        parsed.port or (443 if parsed.scheme == "wss" else 80),
+        parsed.path or "/",
+        headers=headers,
+        use_ssl=parsed.scheme == "wss",
+        timeout=5,
+    )
+
+
+def test_message_authz(ws_url: str, ws_config: dict):
+    """Send configured messages as owner and tester; flag tester data access."""
+    cfg = ws_config or {}
+    messages = cfg.get("messages") or []
+    owner_headers = _role_headers(cfg, "owner")
+    tester_headers = _role_headers(cfg, "tester")
+    if not messages or not owner_headers or not tester_headers:
+        return
+
+    print(f"\033[1;35m[*] WS per-message authz: {ws_url}\033[0m")
+    owner, _ = _connect(ws_url, owner_headers)
+    tester, _ = _connect(ws_url, tester_headers)
+    if not owner or not tester:
+        for sock in (owner, tester):
+            if sock:
+                sock.close()
+        return
+
+    denied = ("error", "forbidden", "unauthorized", "denied", "invalid",
+              "not allowed", "permission")
+    for message in messages[:5]:
+        payload = json.dumps(message).encode()
+        send_ws_frame(tester, payload)
+        tester_reply = recv_ws_frame(tester, timeout=2)
+        send_ws_frame(owner, payload)
+        owner_reply = recv_ws_frame(owner, timeout=2)
+        if not tester_reply or not owner_reply:
+            continue
+        tester_text = tester_reply.decode(errors="replace")
+        owner_text = owner_reply.decode(errors="replace")
+        if tester_text == owner_text:
+            continue
+        if any(marker in tester_text.lower() for marker in denied):
+            continue
+        finding(
+            "HIGH",
+            "WebSocket per-message authorization: tester received an owner response",
+            ws_url,
+            f"message={json.dumps(message)[:100]}",
+            f"tester={tester_text[:220]} | owner={owner_text[:220]}",
+        )
+    owner.close()
+    tester.close()
+
+
+def test_message_fuzz(ws_url: str, session):
+    """Send safe malformed/schema messages and look for error disclosure."""
+    print(f"\033[1;35m[*] WS message fuzz: {ws_url}\033[0m")
+    sock, _ = _connect(ws_url, _auth_headers(session))
+    if not sock:
+        return
+    error_markers = (
+        "traceback", "stack trace", "exception", "syntaxerror",
+        "node_modules", "internal server error", "debug", "at java.",
+        "panic:", "goroutine",
+    )
+    payloads = [json.dumps(m).encode() for m in SAFE_MESSAGES]
+    payloads += [b"{", b"null", b"[]", b"{}", b'{"type":}']
+    for payload in payloads[:8]:
+        send_ws_frame(sock, payload)
+        frame = recv_ws_frame(sock, timeout=2)
+        if not frame:
+            continue
+        text = frame.decode(errors="replace")
+        if any(marker in text.lower() for marker in error_markers):
+            finding("MEDIUM", "WebSocket error/stack disclosure",
+                    ws_url, "malformed message exposed internal error",
+                    text[:300])
+            break
+    sock.close()
+
+
+def _frame_probe(ws_url, headers, payload, **frame_kwargs):
+    sock, _ = _connect(ws_url, headers)
+    if not sock:
+        return False
+    try:
+        send_ws_frame(sock, payload, **frame_kwargs)
+        frame = recv_ws_frame(sock, timeout=2)
+        return frame is not None
+    except Exception:
+        return False
+    finally:
+        sock.close()
+
+
+def test_frame_validation(ws_url: str, session):
+    """Check whether the server accepts protocol-invalid client frames."""
+    print(f"\033[1;35m[*] WS frame validation: {ws_url}\033[0m")
+    headers = _auth_headers(session)
+    if _frame_probe(ws_url, headers, b'{"type":"ping"}', masked=False):
+        finding("MEDIUM", "WebSocket accepts unmasked client frames",
+                ws_url, "RFC 6455 requires client-to-server frames to be masked",
+                "unmasked text frame received a response")
+    if _frame_probe(ws_url, headers, b'{"type":"ping"}', rsv=1):
+        finding("LOW", "WebSocket accepts reserved RSV bits",
+                ws_url, "RSV bit set without negotiated extension",
+                "RSV text frame received a response")
 
 
 # ─────────────────────────────────────────────────────────
@@ -574,8 +755,10 @@ def test_ws_http_smuggling(base_url: str, session):
 # Main runner
 # ─────────────────────────────────────────────────────────
 
-def run(targets: List[str], auth_token: str = None):
+def run(targets: List[str], auth_token: str = None, ws=None, **_):
     import requests as req
+    FINDINGS.clear()
+    cfg = load_ws_config(ws)
     session = req.Session()
     session.headers.update({"User-Agent": "Mozilla/5.0 (Pentest; RedTeam/1.0)"})
     if auth_token:
@@ -588,21 +771,36 @@ def run(targets: List[str], auth_token: str = None):
             continue
 
         print(f"\n\033[1;35m[*] WebSocket Attacks → {base_url}\033[0m")
-        ws_endpoints = discover_ws_endpoints(base_url, session)
+        ws_endpoints = []
+        configured = cfg.get("endpoints") or []
+        if isinstance(configured, str):
+            configured = [configured]
+        for endpoint in configured:
+            if str(endpoint).startswith(("ws://", "wss://")):
+                ws_endpoints.append(str(endpoint))
+            else:
+                ws_endpoints.append(http_to_ws(urljoin(base_url, str(endpoint))))
+        ws_endpoints += discover_ws_endpoints(base_url, session)
 
         if not ws_endpoints:
-            # Try default WS paths derived from base URL
             ws_endpoints = [base_url.replace("http", "ws") + "/ws"]
 
-        for ws_url in ws_endpoints[:5]:
-            # Normalize to ws:// scheme
+        seen = set()
+        for ws_url in ws_endpoints[:8]:
             ws_url = ws_url.replace("https://", "wss://").replace("http://", "ws://")
+            if ws_url in seen:
+                continue
+            seen.add(ws_url)
 
             test_unauth_upgrade(ws_url)
             test_origin_bypass(ws_url)
             test_subprotocol_confusion(ws_url)
-            test_message_replay(ws_url, session)
-            test_ws_ssrf(ws_url)
+            test_message_replay(ws_url, session, cfg)
+            test_message_authz(ws_url, cfg)
+            test_message_fuzz(ws_url, session)
+            test_frame_validation(ws_url, session)
+            if cfg.get("allow_ssrf", True):
+                test_ws_ssrf(ws_url)
             test_cswsh(ws_url, session)
             test_ws_dos(ws_url)
 

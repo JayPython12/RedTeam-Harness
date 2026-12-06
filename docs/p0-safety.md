@@ -132,3 +132,11 @@ Attack-graph edges carry a kill-chain `phase` and an operator label
 observed/theoretical/inferred edges and the report renders a `## Phase
 Coverage` table. `gap` highlights a selected phase with no observed evidence;
 `theory-only` highlights inferred-only phases; `untested` means neither.
+
+## Target/auth manifest
+
+`targets.yaml`/`targets.py` describe arbitrary URLs, environments, auth modes,
+and named roles without program-specific logic. Secrets are resolved from
+`*_env` variables. Single-target auth is applied to the shared session and role
+headers generate an `identities.json`; multi-target runs with different auth
+modes are warned because the harness uses one session per invocation.

@@ -6,6 +6,8 @@ import sys
 SUITES = [
     ("verify_scope.py", 120),
     ("verify_scope_lock.py", 120),
+    ("verify_targets.py", 60),
+    ("verify_target_manifest_harness.py", 180),
     ("verify_risk.py", 60),
     ("verify_audit.py", 60),
     ("verify_mission.py", 60),
@@ -83,6 +85,7 @@ SUITES = [
     ("verify_protocol.py", 120),
     ("verify_cloud.py", 150),
     ("verify_websocket.py", 120),
+    ("verify_websocket_depth.py", 120),
     ("verify_fileupload.py", 150),
     ("verify_business_logic.py", 150),
     ("verify_defi.py", 150),

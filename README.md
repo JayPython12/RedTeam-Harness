@@ -167,6 +167,26 @@ or the scope sets `allow_private: true` (local labs only). This closes the
 raw-socket and DNS-rebinding gap; out-of-scope actions are blocked and appear
 as `scope_denied` events in the audit log.
 
+### Target/auth manifest (generic)
+
+`targets.yaml` is program-agnostic: URLs, environments, auth modes, and named
+roles. Auth modes are `none`, `bearer`, `basic`, `cookie`, `header`, and
+`api_key`; secrets come from `*_env` variables by default. Named roles can
+override auth/headers/cookies and generate an `identities.json` for authz.
+
+```bash
+python3 targets.py --manifest targets.yaml --validate --summary
+python3 targets.py --manifest targets.yaml --identities output/identities.json
+
+python3 harness.py --target-manifest targets.yaml \
+  --mission mission.yaml --modules cors,authz -o output
+```
+
+v1 uses one shared HTTP session per run: a single target gets its manifest
+auth headers/token applied automatically; multiple targets with different auth
+modes are warned and should be run separately. There is no program-name or
+vendor-specific logic.
+
 ### Cleanup and credential gates (P1)
 
 Local evidence is protected from accidental cleanup. The defaults cover
@@ -754,9 +774,10 @@ anonymous JSON-equivalent to the owner baseline is CRITICAL. Public operations
   `requests.Session.request` guard before it is sent; out-of-scope explicit
   targets exit **2** without scanning. A closed or not-yet-open window exits 2.
 - `--max-rps N` — global token bucket across all modules.
-- **Limit:** raw-socket modules (`desync`, `websocket` handshakes) bypass the
-  request guard. Their top-level targets are checked before dispatch; derived
-  raw hosts are not. Documented, not hidden.
+- Raw-socket modules are covered by the DNS/socket `connect`/`sendto` guards.
+  External binaries are best-effort: recon passes explicit targets and filters
+  staging files, but a binary's own redirects/providers are outside Python's
+  visibility.
 
 ## Modules
 
@@ -1005,7 +1026,7 @@ findings.
 python3 verify_all.py
 ```
 
-105 behavioural and integration suites: every module has a positive fixture and
+108 behavioural and integration suites: every module has a positive fixture and
 a negative control. Includes CLI → dispatch → finding → report end-to-end,
 scope/egress enforcement, mission/risk/audit gates, executable reproduction,
 claims verification, and independent EIP-712 signature recovery.
@@ -1034,7 +1055,7 @@ identity.py       shared identity contract (headers/cookies/path/query)
 scope.py          scope guard + rate limiter
 modules/          one file per attack class
 profiles/         EIP-712 protocol profiles
-verify_*.py       behavioural/integration suites (105 in verify_all.py)
+verify_*.py       behavioural/integration suites (108 in verify_all.py)
 verify_all.py     the gate
 claims.json       re-derived headline counts
 verify_claims.py  claims gate
