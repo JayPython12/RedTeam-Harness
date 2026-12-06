@@ -94,3 +94,15 @@ permissions, expiry, status, redacted notes). It drops secret-looking fields
 and redacts `token=...`/`Bearer ...` text. `triage.py --require-cleanup` and
 `--require-credentials-revoked` turn the test-object and credential ledgers into
 report gates.
+
+## P1.3 executable reproduction and claims
+
+`case_ledger.py evidence --role reproduce --file raw/reproduce.sh` records a
+runnable proof for a confirmed hypothesis. `verify --report
+--require-reproduce` gates on its presence; `verify --reproduce` runs it from
+the artifact directory with a wall-clock timeout and reports stdout/stderr
+hashes. It is explicit because it executes evidence.
+
+`verify_claims.py` re-derives module, stable-profile, risk-class, case-role,
+and verify-suite counts from code and compares them with `claims.json`.
+`claims.json` is tracked; `--update` is the maintainer path.

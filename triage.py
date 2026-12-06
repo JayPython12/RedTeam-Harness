@@ -116,7 +116,7 @@ def verify_credentials(path="output/credentials.json"):
     return True, [], []
 
 
-def verify_report(case_dir="case", findings=None):
+def verify_report(case_dir="case", findings=None, require_reproduce=False):
     """Run the case-ledger exit gate. Returns (ok, errors, warnings).
 
     When `findings` is provided, every confirmed finding in that list must be
@@ -124,7 +124,8 @@ def verify_report(case_dir="case", findings=None):
     """
     try:
         case = case_ledger.Case(case_dir)
-        ok, errors, warnings = case.verify(report=True)
+        ok, errors, warnings = case.verify(
+            report=True, require_reproduce=require_reproduce)
         if findings is not None:
             covered = case.confirmed_findings()
             missing = []
@@ -207,6 +208,9 @@ def main():
                     help="only include findings with retest.status=confirmed")
     ap.add_argument("--verify-report", action="store_true",
                     help="require a passing case-ledger report gate")
+    ap.add_argument("--require-reproduce", action="store_true",
+                    help="also require a reproduce evidence artifact per "
+                         "confirmed hypothesis")
     ap.add_argument("--case", default="case",
                     help="case ledger directory for --verify-report")
     ap.add_argument("--require-cleanup", action="store_true",
@@ -224,7 +228,8 @@ def main():
     findings = select(findings, args.confirmed_only, args.require_retest)
 
     if args.verify_report:
-        ok, errors, warnings = verify_report(args.case, findings)
+        ok, errors, warnings = verify_report(
+            args.case, findings, require_reproduce=args.require_reproduce)
         if not ok:
             print("[FAIL] case ledger report gate:")
             for error in errors:

@@ -31,22 +31,28 @@ Usage:
         --role reproduction --file raw/replay.sh
     python3 case_ledger.py evidence case/ --hypothesis H-... \
         --role impact --file raw/impact.txt
+    python3 case_ledger.py evidence case/ --hypothesis H-... \
+        --role reproduce --file raw/reproduce.sh
     python3 case_ledger.py verdict case/ --hypothesis H-... \
         --status confirmed --finding F-1234 --rationale "replayed from clean session"
-    python3 case_ledger.py verify case/ --report
+    python3 case_ledger.py verify case/ --report --require-reproduce
+    python3 case_ledger.py verify case/ --reproduce --reproduce-timeout 60
     python3 case_ledger.py render case/
     python3 case_ledger.py context case/
 """
 import argparse
 import hashlib
 import json
+import os
 import shutil
+import subprocess
 import sys
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-ROLES = ("observation", "reproduction", "impact", "supporting")
+ROLES = ("observation", "reproduction", "impact", "supporting", "reproduce")
 FINAL_STATUSES = ("confirmed", "disproved", "inconclusive", "deferred")
 STATUSES = FINAL_STATUSES + ("provisional",)
 REQUIRED_ROLES = ("observation", "reproduction", "impact")
@@ -213,9 +219,98 @@ class Case:
         self.append(record)
         return record
 
+    def reproduce(self, timeout=60):
+        """Run reproduce evidence for confirmed hypotheses.
+
+        This is deliberately explicit (``verify --reproduce``) because it
+        executes artifacts. It runs only ``reproduce`` role evidence and uses a
+        wall-clock timeout. Results are returned; the ledger is not modified.
+        """
+        latest = self.latest_verdicts()
+        results = []
+        for hyp in self.hypotheses():
+            verdict = latest.get(hyp["id"]) or {}
+            if verdict.get("status") != "confirmed":
+                continue
+            artifacts = [e for e in self.evidence_for(hyp["id"])
+                         if e.get("role") == "reproduce"]
+            if not artifacts:
+                results.append({
+                    "hypothesis": hyp["id"],
+                    "status": "missing",
+                    "artifact": None,
+                    "error": "no reproduce evidence record",
+                })
+                continue
+            for record in artifacts:
+                rel = record.get("path") or ""
+                artifact = (self.root / rel).resolve()
+                if not rel or not artifact.is_file():
+                    results.append({
+                        "hypothesis": hyp["id"],
+                        "status": "missing",
+                        "artifact": rel or None,
+                        "error": "reproduce artifact missing",
+                    })
+                    continue
+                if artifact.suffix.lower() == ".sh":
+                    cmd = ["/bin/sh", str(artifact)]
+                elif artifact.suffix.lower() == ".py":
+                    cmd = [sys.executable, str(artifact)]
+                elif os.access(artifact, os.X_OK):
+                    cmd = [str(artifact)]
+                else:
+                    results.append({
+                        "hypothesis": hyp["id"],
+                        "status": "not-executable",
+                        "artifact": rel,
+                        "error": "artifact is not .sh/.py and has no execute bit",
+                    })
+                    continue
+                started = time.monotonic()
+                try:
+                    proc = subprocess.run(
+                        cmd, cwd=str(artifact.parent), capture_output=True,
+                        text=True, timeout=timeout)
+                    stdout = (proc.stdout or "")
+                    stderr = (proc.stderr or "")
+                    status = "ok" if proc.returncode == 0 else "failed"
+                    results.append({
+                        "hypothesis": hyp["id"],
+                        "status": status,
+                        "artifact": rel,
+                        "returncode": proc.returncode,
+                        "duration_ms": int((time.monotonic() - started) * 1000),
+                        "stdout": stdout[-2000:],
+                        "stderr": stderr[-2000:],
+                        "output_sha256": _sha256_bytes((stdout + stderr).encode()),
+                    })
+                except subprocess.TimeoutExpired:
+                    results.append({
+                        "hypothesis": hyp["id"],
+                        "status": "timeout",
+                        "artifact": rel,
+                        "duration_ms": int((time.monotonic() - started) * 1000),
+                        "error": f"timed out after {timeout}s",
+                    })
+                except OSError as exc:
+                    results.append({
+                        "hypothesis": hyp["id"],
+                        "status": "error",
+                        "artifact": rel,
+                        "error": str(exc)[:500],
+                    })
+        return results
+
     # -------------------------------------------------------------- validation
-    def verify(self, report=False):
-        """Return (ok, errors, warnings). `report` enables the exit gate."""
+    def verify(self, report=False, require_reproduce=False):
+        """Return (ok, errors, warnings). `report` enables the exit gate.
+
+        ``require_reproduce`` additionally requires a ``reproduce`` evidence
+        artifact for every confirmed hypothesis. The artifact is expected to be
+        an executable ``reproduce.sh``/``reproduce.py`` (or a native executable)
+        and is run only by the explicit ``--reproduce`` flag.
+        """
         errors, warnings = [], []
         records, parse_errors = self._read()
         errors.extend(parse_errors)
@@ -271,6 +366,10 @@ class Case:
                 missing = [role for role in REQUIRED_ROLES if role not in roles]
                 if missing:
                     errors.append(f"{hid} confirmed but missing evidence: {', '.join(missing)}")
+                if require_reproduce and not any(
+                        e.get("role") == "reproduce" for e in self.evidence_for(hid)):
+                    errors.append(
+                        f"{hid} confirmed but missing executable reproduce evidence")
                 if report and not verdict.get("finding"):
                     warnings.append(f"{hid} confirmed without a finding id")
 
@@ -292,15 +391,15 @@ class Case:
         if not confirmed:
             lines += ["No confirmed hypotheses.", ""]
         else:
-            lines += ["| Hypothesis | Finding | Observation | Reproduction | Impact |",
-                      "|---|---|---|---|---|"]
+            lines += ["| Hypothesis | Finding | Observation | Reproduction | Impact | Executable replay |",
+                      "|---|---|---|---|---|---|"]
             for hyp in confirmed:
                 roles = {e.get("role") for e in self.evidence_for(hyp["id"])}
                 verdict = latest.get(hyp["id"]) or {}
                 mark = lambda role: "yes" if role in roles else "**missing**"
                 lines.append(f"| {hyp.get('text', '')} | {verdict.get('finding') or '-'} "
                              f"| {mark('observation')} | {mark('reproduction')} "
-                             f"| {mark('impact')} |")
+                             f"| {mark('impact')} | {mark('reproduce')} |")
             lines.append("")
 
         open_rows = []
@@ -406,6 +505,13 @@ def main(argv=None):
     p = sub.add_parser("verify", help="check integrity; --report enables the exit gate")
     p.add_argument("case")
     p.add_argument("--report", action="store_true")
+    p.add_argument("--require-reproduce", action="store_true",
+                   help="require a reproduce evidence artifact per confirmed hypothesis")
+    p.add_argument("--reproduce", action="store_true",
+                   help="run reproduce evidence for confirmed hypotheses")
+    p.add_argument("--reproduce-timeout", type=float, default=60,
+                   help="wall-clock timeout per reproduce script (default 60s)")
+    p.add_argument("--json", action="store_true", help="machine-readable output")
 
     p = sub.add_parser("render", help="write case/evidence-validation.md")
     p.add_argument("case")
@@ -438,9 +544,32 @@ def main(argv=None):
             print(record["id"])
             return 0
         if args.cmd == "verify":
-            ok, errors, warnings = case.verify(report=args.report)
-            _print_verify(ok, errors, warnings)
-            return 0 if ok else 1
+            require = args.require_reproduce or args.reproduce
+            ok, errors, warnings = case.verify(
+                report=args.report, require_reproduce=require)
+            runs = case.reproduce(args.reproduce_timeout) if args.reproduce else []
+            if args.json:
+                print(json.dumps({
+                    "ok": ok,
+                    "errors": errors,
+                    "warnings": warnings,
+                    "reproduce": runs,
+                }, indent=2, sort_keys=True))
+            else:
+                _print_verify(ok, errors, warnings)
+                for run in runs:
+                    print(f"[{run['status'].upper()}] {run.get('hypothesis')} "
+                          f"{run.get('artifact') or '(no artifact)'}")
+                    if run.get("error"):
+                        print(f"  {run['error']}")
+                    if run.get("stdout"):
+                        print("  stdout: " + run["stdout"].replace("\n", "\n          ")[:1200])
+                    if run.get("stderr"):
+                        print("  stderr: " + run["stderr"].replace("\n", "\n          ")[:1200])
+            rc = 0 if ok else 1
+            if runs and any(run.get("status") != "ok" for run in runs):
+                rc = 1
+            return rc
         if args.cmd == "render":
             case.render()
             print(case.root / "evidence-validation.md")

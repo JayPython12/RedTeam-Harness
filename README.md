@@ -201,6 +201,33 @@ python3 triage.py findings.json -o triage/ --verify-report --case case/ \
 credentials count as expired, not live. The credential ledger stores only IDs,
 platforms, permissions, timestamps, and redacted notes — never secrets.
 
+### Executable reproduction and claims (P1.3)
+
+Confirmed findings can require a runnable `reproduce.sh` (or `reproduce.py`)
+alongside observation/reproduction/impact:
+
+```bash
+python3 case_ledger.py evidence case/ --hypothesis H-... \
+  --role reproduce --file raw/reproduce.sh
+python3 case_ledger.py verify case/ --report --require-reproduce
+python3 case_ledger.py verify case/ --reproduce --reproduce-timeout 60 --json
+```
+
+`--reproduce` executes only `reproduce` role artifacts for confirmed
+hypotheses, from the artifact directory, with a wall-clock timeout; it does not
+modify the ledger. `triage.py --verify-report --require-reproduce` enforces the
+artifact gate.
+
+Headline counts are re-derived from the code, not trusted from prose:
+
+```bash
+python3 verify_claims.py
+python3 verify_claims.py --update   # maintainer only
+```
+
+`claims.json` currently covers module count, stable-profile count, risk
+classes, case roles, and the number of verify suites.
+
 ### Curated RedCat skills
 
 `skills/redcat/` contains a small, licensed slice of the RedCat library:
@@ -942,9 +969,10 @@ findings.
 python3 verify_all.py
 ```
 
-36 behavioural suites: every module has a positive fixture and a negative
-control. Includes CLI → dispatch → finding → report end-to-end, scope
-enforcement, and independent EIP-712 signature recovery.
+100 behavioural and integration suites: every module has a positive fixture and
+a negative control. Includes CLI → dispatch → finding → report end-to-end,
+scope/egress enforcement, mission/risk/audit gates, executable reproduction,
+claims verification, and independent EIP-712 signature recovery.
 
 ## Bug bounty reality check
 
@@ -970,7 +998,9 @@ identity.py       shared identity contract (headers/cookies/path/query)
 scope.py          scope guard + rate limiter
 modules/          one file per attack class
 profiles/         EIP-712 protocol profiles
-verify_*.py       behavioural suites (36)
+verify_*.py       behavioural/integration suites (100 in verify_all.py)
 verify_all.py     the gate
+claims.json       re-derived headline counts
+verify_claims.py  claims gate
 scope.example.yaml
 ```
