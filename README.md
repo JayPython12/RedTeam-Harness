@@ -187,6 +187,28 @@ auth headers/token applied automatically; multiple targets with different auth
 modes are warned and should be run separately. There is no program-name or
 vendor-specific logic.
 
+### Corpus normalization and cross-identity inventory
+
+`corpus.py` folds request instances onto logical endpoints and aggregates by
+value, so IDOR/BOLA and BFLA leads fall out of captured traffic. Pure functions,
+no target assumptions:
+
+```bash
+python3 corpus.py --transactions traffic.json --discovered endpoints.json \
+  --value <artifact> -o corpus_inventory.json
+```
+
+It provides:
+- `normalize_path` — `/users/42` → `/users/{id}` (UUID/hex/number folding, versions kept)
+- `endpoint_key` — `METHOD host/normalized/path`
+- `flatten_params` — query + flattened JSON/form body dotpaths (`items.0.productId`)
+- `subjects` — function, `resource:value` objects, role from JWT claims (read-only decode)
+- `inventory` — `cross_role_objects`, `cross_role_functions`, per-value roles/functions
+- `value_occurrences` / `untested_endpoints` — pivot from an artifact, and surface never-hit endpoints
+
+Finding fingerprints now use the normalized path, so `/orders/1` and `/orders/2`
+collapse to one finding; identities that triggered it are merged as a list.
+
 ### Cleanup and credential gates (P1)
 
 Local evidence is protected from accidental cleanup. The defaults cover
@@ -1026,7 +1048,7 @@ findings.
 python3 verify_all.py
 ```
 
-108 behavioural and integration suites: every module has a positive fixture and
+109 behavioural and integration suites: every module has a positive fixture and
 a negative control. Includes CLI → dispatch → finding → report end-to-end,
 scope/egress enforcement, mission/risk/audit gates, executable reproduction,
 claims verification, and independent EIP-712 signature recovery.
@@ -1055,7 +1077,7 @@ identity.py       shared identity contract (headers/cookies/path/query)
 scope.py          scope guard + rate limiter
 modules/          one file per attack class
 profiles/         EIP-712 protocol profiles
-verify_*.py       behavioural/integration suites (108 in verify_all.py)
+verify_*.py       behavioural/integration suites (109 in verify_all.py)
 verify_all.py     the gate
 claims.json       re-derived headline counts
 verify_claims.py  claims gate

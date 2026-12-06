@@ -18,6 +18,7 @@ parameters on the same path stay separate.
 import hashlib
 import re
 
+import corpus
 import knowledge
 from datetime import datetime, timezone
 from urllib.parse import parse_qsl, urlparse
@@ -123,7 +124,7 @@ def fingerprint(f):
     parts = [
         _class(f),
         _method(f),
-        _path(f).lower(),
+        corpus.normalize_path(_path(f)).lower(),
         str(_param(f) or ""),
     ]
     return hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
@@ -137,6 +138,8 @@ def normalize(f):
     out["class"] = _class(out)
     out["method"] = _method(out)
     out["path"] = _path(out)
+    out["endpoint"] = corpus.endpoint_key(
+        out["method"], out.get("url") or out["path"])
     out["param"] = _param(out)
     out["confidence"] = _confidence(out)
     knowledge.annotate(out)
@@ -182,6 +185,14 @@ def _merge(a, b):
             urls.append(u)
     if len(urls) > 1:
         a["related_urls"] = urls[:20]
+    identities = list(a.get("identities") or [])
+    for identity in [a.get("identity"), b.get("identity"),
+                     (a.get("request") or {}).get("identity"),
+                     (b.get("request") or {}).get("identity")]:
+        if identity and identity not in identities:
+            identities.append(identity)
+    if identities:
+        a["identities"] = identities[:10]
     payloads = list(a.get("payloads") or [])
     for p in [a.get("payload"), b.get("payload")]:
         if p and p not in payloads:
