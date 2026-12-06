@@ -6,6 +6,11 @@ import sys
 SUITES = [
     ("verify_scope.py", 120),
     ("verify_scope_lock.py", 120),
+    ("verify_risk.py", 60),
+    ("verify_audit.py", 60),
+    ("verify_mission.py", 60),
+    ("verify_egress_guard.py", 90),
+    ("verify_p0_harness.py", 180),
     ("verify_profiles.py", 60),
     ("verify_identity.py", 120),
     ("verify_auth_bootstrap.py", 120),

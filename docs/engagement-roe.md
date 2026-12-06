@@ -1,9 +1,10 @@
 # Engagement scoping and rules of engagement
 
-This is a checklist, not legal advice. It complements `scope.yaml` and the
-enforcement in `scope.py`: the YAML is the machine-enforced boundary, this
-document is the human agreement behind it. Fill it in before any scan that
-touches a target you do not own.
+This is a checklist, not legal advice. It complements `scope.yaml`,
+`mission.yaml`, and the enforcement in `scope.py`/`mission.py`: the YAML files
+are the machine-enforced target and behaviour boundaries, this document is the
+human agreement behind them. Fill it in before any scan that touches a target
+you do not own.
 
 Structure adapted from The BlackHAT Roadmap, Phase 6 §4 (CC BY-SA 4.0); wording
 and harness-specific fields are original. See `docs/methodology-sources.md`.
@@ -36,8 +37,10 @@ record. Anything not explicitly authorized is out of scope.
 - Rate limit and quiet hours:
 
 These map to `scope.yaml` as `in_scope`, `exclude`, `window`, `max_rps`, and
-`assessment.authorization`. State-changing modules stay off unless the
-engagement explicitly opts in.
+`assessment.authorization`, and to `mission.yaml` as `authorization`,
+`allowed_risk`, `allowed_modules`, `stop_file`, and `budget`. State-changing
+modules stay off unless the engagement explicitly opts in and the mission
+allows `state_change` (plus `financial`/`destructive` where relevant).
 
 ### Data handling and evidence
 

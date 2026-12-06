@@ -123,6 +123,50 @@ python3 scope.py --scope scope.yaml --amend --reason "add test host" --confirm
 Amendments are appended to `scope.yaml.amendments.jsonl`, then the lock is
 refreshed.
 
+### Mission, risk gates, and audit (P0)
+
+`scope.yaml` is the host boundary. `mission.yaml` adds the behaviour boundary:
+explicit risk approvals, an optional module allowlist, a stop file, a request
+and time budget, and the authorization reference.
+
+```bash
+cp mission.example.yaml mission.yaml          # edit authorization + scope
+python3 mission.py --mission mission.yaml --validate --summary
+
+python3 harness.py -t https://app.example --mission mission.yaml \
+  --audit output/audit.jsonl --modules cors,graphql_authz -o output
+```
+
+Risk classes are exact: `read`, `oob`, `credential`, `state_change`,
+`financial`, `destructive`, `exfil`. A mission that allows `read` does **not**
+implicitly allow `state_change`. Modules that are read-only until configured
+(`fileupload`, `authz`, `race_engine`, `csrf`, `xss`, ...) are escalated to
+`state_change` when their JSON config is supplied.
+
+```bash
+python3 risk.py --module fileupload --mission mission.yaml --json
+```
+
+`--allow-risk state_change` adds a CLI approval, which is written to the audit
+log. The mission's `stop_file` is checked before every DNS lookup, socket
+connect, HTTP request, browser request, and between modules. `budget` limits
+total network actions and wall-clock time.
+
+The audit log is append-only and hash-chained. Parameters are hashed, secrets
+are redacted, and each event links to the previous one:
+
+```bash
+python3 audit.py --path output/audit.jsonl --verify --summary
+```
+
+The scope guard now covers `requests`, `socket.getaddrinfo`,
+`socket.connect`/`connect_ex`, browser route helpers, and a
+`guarded_subprocess_run` helper. Private, loopback, link-local, and reserved
+addresses are denied unless the host is an explicit IP literal in `in_scope`
+or the scope sets `allow_private: true` (local labs only). This closes the
+raw-socket and DNS-rebinding gap; out-of-scope actions are blocked and appear
+as `scope_denied` events in the audit log.
+
 ### Curated RedCat skills
 
 `skills/redcat/` contains a small, licensed slice of the RedCat library:

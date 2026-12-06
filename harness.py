@@ -23,6 +23,9 @@ from pathlib import Path
 import requests
 
 import scope as scope_mod
+import audit
+import mission as mission_mod
+import risk
 
 # Ensure modules dir is in path
 sys.path.insert(0, str(Path(__file__).parent / "modules"))
@@ -759,10 +762,44 @@ def main():
     safety_grp.add_argument("--max-rps", type=float, default=0,
                             help="Global request rate cap in requests/sec "
                                  "(0 = unlimited)")
+    safety_grp.add_argument("--mission",
+                            help="mission YAML/JSON with ROE, risk approvals, "
+                                 "stop file, and budget; implies its scope")
+    safety_grp.add_argument("--audit",
+                            help="append-only action audit JSONL path "
+                                 "(default: <output>/audit.jsonl with --mission)")
+    safety_grp.add_argument("--allow-risk", default="",
+                            help="comma-separated risk classes to approve from the "
+                                 "CLI (audited; mission approvals still apply)")
     safety_grp.add_argument("--no-redact", action="store_true",
                             help="do not mask tokens/cookies in report evidence")
 
     args = parser.parse_args()
+
+    mission_obj = None
+    if args.mission:
+        try:
+            mission_obj = mission_mod.Mission.load(args.mission)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[MISSION] {exc}")
+            sys.exit(2)
+        ok, reasons = mission_obj.preflight()
+        if not ok:
+            print("[MISSION] preflight failed:")
+            for reason in reasons:
+                print(f"  - {reason}")
+            sys.exit(2)
+        if args.scope:
+            if mission_obj.scope_path and \
+                    Path(args.scope).resolve() != mission_obj.scope_path.resolve():
+                print("[MISSION] --scope does not match mission.scope; use one "
+                      "authoritative scope file")
+                sys.exit(2)
+        else:
+            args.scope = str(mission_obj.scope_path)
+        print(f"[MISSION] {mission_obj.engagement or '(unnamed)'} "
+              f"risk={sorted(mission_obj.allowed_risk)} "
+              f"stop={mission_obj.stop_file}")
 
     if args.require_lock and not args.scope:
         print("[SCOPE] --require-lock needs --scope")
@@ -796,7 +833,7 @@ def main():
     limiter = None
     if args.scope:
         try:
-            sc = scope_mod.Scope.load(args.scope)
+            sc = mission_obj.scope if mission_obj is not None else scope_mod.Scope.load(args.scope)
         except Exception as e:  # noqa: BLE001
             print(f"[SCOPE] cannot load {args.scope}: {e}")
             sys.exit(2)
@@ -827,6 +864,32 @@ def main():
     cov = coverage_mod.Coverage(
         path=str(Path(args.output) / "coverage.json"),
         engagement=getattr(sc, "engagement", "") if sc else "")
+
+    audit_path = args.audit or (str(Path(args.output) / "audit.jsonl")
+                                if mission_obj is not None else None)
+    if audit_path:
+        try:
+            audit.configure(audit_path)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[AUDIT] cannot open {audit_path}: {exc}")
+            sys.exit(2)
+        audit.record(
+            action="run_start", tool="harness", target=",".join(targets),
+            risk="read", scope_decision="allowed", status="started",
+            metadata={
+                "mission": str(mission_obj.path) if mission_obj else None,
+                "mission_hash": mission_obj.hash() if mission_obj else None,
+                "scope": sc.summary() if sc else None,
+                "audit_path": str(audit_path),
+            })
+        print(f"[AUDIT] {audit_path}")
+        scope_mod.set_event_sink(lambda event: audit.record(**event))
+
+    if mission_obj is not None:
+        mission_obj.start()
+        scope_mod.set_stop_checker(mission_obj.check_stop)
+        scope_mod.set_request_hook(mission_obj.on_request)
+
     scope_mod.install_guard(sc, limiter, coverage=cov)
 
     # Determine which modules to run
@@ -864,6 +927,49 @@ def main():
         print("[!] profile selected no modules")
         sys.exit(1)
 
+    selected_risks = {}
+    if mission_obj is not None:
+        try:
+            cli_allowed = risk.normalize_many(args.allow_risk)
+        except ValueError as exc:
+            print(f"[RISK] {exc}")
+            sys.exit(2)
+        added = cli_allowed - set(mission_obj.allowed_risk)
+        if added:
+            print(f"[RISK] CLI approval added: {', '.join(sorted(added))}")
+            audit.record(
+                action="risk_approval", tool="harness", risk=",".join(sorted(added)),
+                approval="cli", scope_decision="allowed", status="approved",
+                metadata={"added": sorted(added)})
+        allowed_risk = set(mission_obj.allowed_risk) | cli_allowed
+        denied = []
+        for name in selected:
+            r = risk.risk_for_module(name, args)
+            selected_risks[name] = r
+            ok, reason = mission_obj.permits_module(
+                name, r, extra_allowed=allowed_risk)
+            if not ok:
+                denied.append((name, r, reason))
+        if denied:
+            print("[RISK] mission rejected the selected modules:")
+            for name, r, reason in denied:
+                print(f"  - {name} ({r}): {reason}")
+            audit.record(
+                action="risk_denied", tool="harness", status="denied",
+                scope_decision="denied",
+                metadata={"denied": [{"module": n, "risk": r, "reason": why}
+                                     for n, r, why in denied]})
+            sys.exit(2)
+        mission_obj.allowed_risk = allowed_risk
+        print("[RISK] " + ", ".join(f"{name}={r}" for name, r in selected_risks.items()))
+        audit.record(
+            action="mission_start", tool="harness", target=",".join(targets),
+            risk="read", scope_decision="allowed", status="started",
+            metadata={"modules": selected_risks,
+                      "allowed_risk": sorted(allowed_risk)})
+    else:
+        selected_risks = {name: risk.risk_for_module(name, args) for name in selected}
+
     print(f"\033[1;32m[*] Targets:\033[0m {', '.join(targets)}")
     print(f"\033[1;32m[*] Modules:\033[0m {', '.join(selected)}")
     print(f"\033[1;32m[*] Output:\033[0m  {args.output}")
@@ -873,8 +979,47 @@ def main():
     start = time.time()
 
     for mod_name in selected:
+        mod_risk = selected_risks.get(
+            mod_name, risk.risk_for_module(mod_name, args))
+        if mission_obj is not None:
+            try:
+                mission_obj.check_stop()
+                mission_obj.check_budget()
+            except (mission_mod.StopRequested, mission_mod.BudgetExceeded) as exc:
+                print(f"\033[1;33m[STOP]\033[0m {exc}")
+                audit.record(
+                    action="stop", tool="mission", risk=mod_risk,
+                    status="aborted", error=str(exc),
+                    metadata={"module": mod_name})
+                break
+        if audit.enabled():
+            audit.record(
+                action="module_start", tool=mod_name, target=",".join(targets),
+                risk=mod_risk, scope_decision="allowed", status="started")
         _, mod = MODULES[mod_name]
-        run_module(mod_name, mod, targets, args, all_findings)
+        before = len(all_findings)
+        started = time.time()
+        status = "ok"
+        error = ""
+        try:
+            run_module(mod_name, mod, targets, args, all_findings)
+            if mission_obj is not None:
+                mission_obj.check_stop()
+                mission_obj.check_budget()
+        except (mission_mod.StopRequested, mission_mod.BudgetExceeded,
+                scope_mod.ScopeViolation) as exc:
+            status = "stopped"
+            error = str(exc)
+            print(f"\033[1;33m[STOP]\033[0m {mod_name}: {exc}")
+        finally:
+            if audit.enabled():
+                audit.record(
+                    action="module_end", tool=mod_name, risk=mod_risk,
+                    status=status, error=error,
+                    duration_ms=int((time.time() - started) * 1000),
+                    metadata={"findings": len(all_findings) - before})
+        if status != "ok":
+            break
 
     all_findings, _ = filter_catchall(all_findings, targets,
                                       getattr(args, "identities", None))
@@ -923,6 +1068,18 @@ def main():
     if scope_mod.BLOCKED:
         print(f"\n\033[1;33m[SCOPE]\033[0m blocked "
               f"{len(scope_mod.BLOCKED)} out-of-scope request(s)")
+
+    if audit.enabled():
+        audit.record(
+            action="run_end", tool="harness", target=",".join(targets),
+            risk="read", status="ok",
+            metadata={"findings": len(all_findings),
+                      "blocked": len(scope_mod.BLOCKED),
+                      "mission_requests": mission_obj.request_count
+                      if mission_obj is not None else None})
+        if audit_path:
+            ok, reason, _ = audit.verify(audit_path)
+            print(f"[AUDIT] {'PASS' if ok else 'FAIL'}: {reason}")
 
     # Always produce a report: a clean result is still an assessment
     # deliverable with methodology coverage and an empty attack-path set.

@@ -41,3 +41,20 @@ Useful, but either protocol-specific, environment-dependent, or noisier:
 Breadth without depth creates false confidence. The profile gate keeps the
 shallow probes available for labs and targeted work without letting them
 dominate a real engagement.
+
+## Safety layers (P0)
+
+These are cross-cutting and apply regardless of module maturity:
+
+- **Scope egress guard** — `requests`, DNS (`getaddrinfo`), TCP
+  `connect`/`connect_ex`, UDP `sendto`/`sendmsg`, browser route helpers, and
+  `guarded_subprocess_run`. Private/loopback targets require an explicit IP
+  literal or `allow_private: true`.
+- **Mission/ROE** — `mission.yaml` / `mission.py` preflight, risk approvals,
+  module allowlist, stop file, request/time budget.
+- **Risk classification** — `risk.py` maps every module to a risk class and
+  escalates config-driven modules to `state_change`.
+- **Audit log** — `audit.py` append-only, hash-chained JSONL with redacted
+  parameters; `audit.py --verify --summary`.
+- **Report gate** — `case_ledger.py verify --report` still requires observation,
+  reproduction, and impact evidence.

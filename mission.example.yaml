@@ -1,0 +1,33 @@
+engagement: example-engagement
+authorization: "Replace with the program/contract reference, signatory, and date"
+scope: scope.example.yaml
+
+# Exact risk classes the operator approved. Read-only is the safe default.
+# Add state_change / credential / financial / destructive / exfil only after
+# explicit written approval.
+allowed_risk:
+  - read
+  - oob
+
+# Empty means "any selected module", still subject to allowed_risk.
+allowed_modules: []
+
+# Create this file (or write an abort reason into it) to stop at the next
+# DNS/connect/request boundary. The harness also checks it between modules.
+stop_file: mission.stop
+
+budget:
+  max_requests: 20000
+  max_seconds: 7200
+
+data_handling: >-
+  Synthetic test records only. Record type and location, never content.
+  Redact tokens, cookies, and personal data before reports.
+
+contacts:
+  emergency: security@example.test
+  abort_phrase: "blue canary"
+
+notes: >-
+  Any target, path, test class, or risk class not listed above is out of scope.
+  Stop immediately on instability, data loss, or access outside the engagement.

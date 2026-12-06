@@ -1,0 +1,79 @@
+# P0 safety layers
+
+This page documents the safety/evidence layers added after reviewing T3MP3ST
+and V3SP3R. The design is clean-room: patterns and interfaces were adopted, not
+their AGPL/GPL code.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `scope.py` | host scope, scope lock, rate limit, request/DNS/TCP/UDP/browser egress guard |
+| `mission.py` | machine-readable ROE: authorization, allowed risk/modules, stop file, budget |
+| `risk.py` | module/action risk classification |
+| `audit.py` | append-only, hash-chained action audit log |
+| `mission.example.yaml` | mission template |
+| `verify_risk.py`, `verify_audit.py`, `verify_mission.py`, `verify_egress_guard.py`, `verify_p0_harness.py` | behavioural tests |
+
+## Run
+
+```bash
+python3 mission.py --mission mission.yaml --validate --summary
+python3 risk.py --module fileupload --mission mission.yaml
+
+python3 harness.py -t https://app.example --mission mission.yaml \
+  --audit output/audit.jsonl --modules cors,graphql_authz -o output
+
+python3 audit.py --path output/audit.jsonl --verify --summary
+```
+
+`mission.yaml` implies its `scope:`. A differing `--scope` is refused. A stop
+file present at startup fails preflight; it is checked before every DNS lookup,
+socket connect, HTTP request, browser route, and between modules.
+
+## Risk classes
+
+`read`, `oob`, `credential`, `state_change`, `financial`, `destructive`,
+`exfil`.
+
+Permission checks are exact sets, not thresholds. `--allow-risk` adds a CLI
+approval and writes a `risk_approval` audit event; the mission's own approvals
+still apply. Modules that are read-only until configured (`fileupload`,
+`authz`, `race_engine`, `csrf`, `xss`, ...) escalate to `state_change` when
+their JSON config is supplied. Unknown modules default to `state_change`.
+
+## Egress guard
+
+`scope.py` patches:
+
+- `requests.Session.request`
+- `socket.getaddrinfo` (host check + resolved-address filtering)
+- `socket.socket.connect` / `connect_ex`
+- `socket.socket.sendto` / `sendmsg` (UDP/ancillary targets)
+- Playwright route helpers (`guard_playwright_context`,
+  `guard_playwright_context_async`, `check_url`)
+- `guarded_subprocess_run` for network binaries (best effort)
+
+Private, loopback, link-local, reserved, multicast, and unspecified addresses
+are denied unless the host is an explicit IP literal in `in_scope` or the scope
+sets `allow_private: true`. A public hostname resolving only to private
+addresses is blocked (DNS-rebinding defense).
+
+## Audit log
+
+Each event is JSON with `prev_hash` and `hash`; verification recomputes the
+chain. Parameters are hashed, request targets have secret query values
+redacted, and structured results/metadata have secret-looking keys replaced
+with `[redacted]`. An audit failure is reported at the end of a run but does
+not change the traffic decision.
+
+## Known limits
+
+- The subprocess guard is argument-based; it cannot inspect a binary's internal
+  network behavior. Prefer HTTP/client tools where possible.
+- Direct `socket.connect(hostname)` performs a guarded resolution before the
+  C-level resolver, but a DNS-rebinding race between validation and connect is
+  still theoretically possible. Pin IPs for high-assurance work.
+- Browser modules have their own route guards; new browser code should use
+  `scope.check_url` or `guard_playwright_context`.
+- A mission does not replace written authorization or legal review.

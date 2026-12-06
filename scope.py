@@ -1,12 +1,13 @@
-"""Engagement scope enforcement and a global request rate limiter.
+"""Engagement scope enforcement, egress containment, and a global rate limiter.
 
-The guard patches ``requests.Session.request`` once, so every module that uses
-``requests`` (which is all of them except the raw-socket paths in desync /
-websocket) is checked and throttled at a single chokepoint.
+The guard patches ``requests.Session.request`` and the Python socket layer
+(``getaddrinfo``, ``connect``, ``connect_ex``), so raw-socket modules, DNS
+lookups, and browser/HTTP clients that resolve through the standard library are
+checked at a single chokepoint.  Raw IP literals are checked directly; hostnames
+are checked before resolution and their resolved addresses are filtered again.
 
-Raw-socket modules bypass this guard; their top-level targets are still checked
-by the harness before dispatch, and race_engine re-checks the host before
-opening a socket.
+Browser and subprocess helpers are provided separately; see
+``guard_playwright_context`` and ``guarded_subprocess_run``.
 
 Scope entries may be any of:
 
@@ -29,11 +30,17 @@ A scope file may also bind program-wide request headers and a default rate:
 
 The harness applies both automatically; headers are only added to requests
 that already passed the scope check.
+
+Private, loopback, link-local, and reserved addresses are denied unless the
+host is explicitly listed as an IP literal in ``in_scope`` or the scope sets
+``allow_private: true`` (intended for local labs only).  This blocks the usual
+DNS-rebinding/private-IP bypass without breaking explicit ``127.0.0.1`` labs.
 """
 import argparse
 import hashlib
 import ipaddress
 import json
+import socket
 import sys
 import threading
 import time
@@ -54,9 +61,24 @@ class ScopeViolation(Exception):
     """Raised when a request host is outside the engagement scope."""
 
 
-BLOCKED = []          # list[(method, url)] of blocked attempts
-_STATE = {"scope": None, "limiter": None, "headers": None, "coverage": None}
+BLOCKED = []          # list[(method, target)] of blocked attempts
+_STATE = {
+    "scope": None,
+    "limiter": None,
+    "headers": None,
+    "coverage": None,
+    "event_sink": None,
+    "stop_check": None,
+    "request_hook": None,
+    "allowed_ips": set(),
+}
 _PATCHED = False
+_EGRESS_PATCHED = False
+_ORIG_GETADDRINFO = socket.getaddrinfo
+_ORIG_CONNECT = socket.socket.connect
+_ORIG_CONNECT_EX = socket.socket.connect_ex
+_ORIG_SENDTO = getattr(socket.socket, "sendto", None)
+_ORIG_SENDMSG = getattr(socket.socket, "sendmsg", None)
 
 
 def _host(url):
@@ -145,7 +167,8 @@ def _parse_rule(raw):
 
 class Scope:
     def __init__(self, engagement="", in_scope=(), exclude=(), window=None,
-                 contacts=None, headers=None, max_rps=None, assessment=None):
+                 contacts=None, headers=None, max_rps=None, assessment=None,
+                 allow_private=False):
         self.engagement = engagement
         self.in_scope = [str(p) for p in (in_scope or [])]
         self.exclude = [str(p) for p in (exclude or [])]
@@ -154,6 +177,9 @@ class Scope:
         self.headers = dict(headers or {})
         self.max_rps = float(max_rps) if max_rps else None
         self.assessment = dict(assessment or {})
+        # Explicit opt-in for local labs; otherwise private/loopback addresses
+        # are only allowed when they appear as IP literals in in_scope.
+        self.allow_private = bool(allow_private)
         self._includes = [r for r in (_parse_rule(p) for p in self.in_scope) if r]
         self._excludes = [r for r in (_parse_rule(p) for p in self.exclude) if r]
         self._start = self._end = None
@@ -174,6 +200,9 @@ class Scope:
             data = yaml.safe_load(text) or {}
         else:
             data = json.loads(text)
+        allow_private = data.get("allow_private", False)
+        if isinstance(allow_private, str):
+            allow_private = allow_private.strip().lower() in ("1", "true", "yes", "on")
         return cls(
             engagement=data.get("engagement", ""),
             in_scope=data.get("in_scope", []),
@@ -183,6 +212,7 @@ class Scope:
             headers=data.get("headers"),
             max_rps=data.get("max_rps"),
             assessment=data.get("assessment"),
+            allow_private=allow_private,
         )
 
     def permits_host(self, host):
@@ -197,6 +227,38 @@ class Scope:
                and r.scheme is None for r in self._excludes):
             return False
         return any(r._host_match(host) for r in self._includes)
+
+    def permits_ip(self, ip, host=None):
+        """Return True if an address may be connected to.
+
+        Public addresses are allowed when their host is in scope. Private,
+        loopback, link-local, reserved, multicast, and unspecified addresses
+        are denied unless ``allow_private`` is set or the host is an explicit
+        IP literal in scope (the normal local-lab pattern).
+        """
+        try:
+            addr = ipaddress.ip_address(str(ip).strip("[]"))
+        except ValueError:
+            return False
+        for rule in self._excludes:
+            if rule.network is not None and addr in rule.network:
+                return False
+        for rule in self._includes:
+            if rule.network is not None and addr in rule.network:
+                return True
+        if host is None:
+            return self.allow_private or addr.is_global
+        host = str(host).strip("[]").lower()
+        if not self.permits_host(host):
+            return False
+        try:
+            host_addr = ipaddress.ip_address(host)
+        except ValueError:
+            host_addr = None
+        if host_addr is not None and host_addr == addr:
+            # The host itself was explicitly listed as an IP literal in scope.
+            return True
+        return self.allow_private or addr.is_global
 
     def permits_url(self, url):
         return self.explain(url)[0]
@@ -228,6 +290,7 @@ class Scope:
                 f"in_scope={self.in_scope} exclude={self.exclude or '(none)'} "
                 f"window={self.window or '(unbounded)'} "
                 f"headers={hdrs} max_rps={self.max_rps or '(cli)'} "
+                f"allow_private={self.allow_private} "
                 f"assessment={self.assessment.get('type', '(unspecified)')}")
 
 
@@ -256,6 +319,7 @@ def create_lock(scope_path, lock_path=None):
         "in_scope": sc.in_scope,
         "exclude": sc.exclude,
         "window": sc.window,
+        "allow_private": sc.allow_private,
         "assessment": sc.assessment,
         "locked_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -339,11 +403,329 @@ class RateLimiter:
             time.sleep(delay)
 
 
+def set_event_sink(sink):
+    """Install a callable that receives scope/stop/budget events (e.g. audit)."""
+    _STATE["event_sink"] = sink
+
+
+def set_stop_checker(checker):
+    """Install a callable invoked before DNS/connect/request actions.
+
+    It should raise to abort (mission stop file, operator kill switch, etc.).
+    """
+    _STATE["stop_check"] = checker
+
+
+def set_request_hook(hook):
+    """Install a callable invoked before each network action (budget counter)."""
+    _STATE["request_hook"] = hook
+
+
+def _emit(event):
+    sink = _STATE.get("event_sink")
+    if sink is None:
+        return
+    try:
+        sink(dict(event))
+    except Exception:  # pragma: no cover - auditing must never break traffic
+        pass
+
+
+def _block(method, target, reason, **extra):
+    BLOCKED.append((method, str(target)))
+    metadata = {"reason": str(reason)[:500]}
+    metadata.update(extra)
+    _emit({
+        "action": "scope_denied",
+        "tool": "scope",
+        "target": str(target),
+        "method": method,
+        "risk": "read",
+        "scope_decision": "denied",
+        "status": "blocked",
+        "metadata": metadata,
+    })
+
+
+def _check_stop():
+    checker = _STATE.get("stop_check")
+    if checker is None:
+        return
+    try:
+        checker()
+    except Exception as exc:
+        _emit({
+            "action": "stop",
+            "tool": "mission",
+            "status": "aborted",
+            "error": str(exc)[:500],
+        })
+        raise
+
+
+def _tick():
+    hook = _STATE.get("request_hook")
+    if hook is None:
+        return
+    try:
+        hook()
+    except Exception as exc:
+        _emit({
+            "action": "budget",
+            "tool": "mission",
+            "status": "aborted",
+            "error": str(exc)[:500],
+        })
+        raise
+
+
+def _is_ip_literal(value):
+    try:
+        ipaddress.ip_address(str(value).strip("[]"))
+        return True
+    except ValueError:
+        return False
+
+
+def _address_allowed(address, scope):
+    if not isinstance(address, tuple) or len(address) < 2:
+        return True  # AF_UNIX or other non-IP target
+    host = address[0]
+    if isinstance(host, bytes):
+        host = host.decode(errors="replace")
+    host = str(host).strip("[]")
+    if host in _STATE.get("allowed_ips", set()):
+        return True
+    if _is_ip_literal(host):
+        return scope.permits_ip(host, host=host)
+    return scope.permits_host(host)
+
+
+def _guarded_getaddrinfo(host, port, *args, **kwargs):
+    _tick()
+    _check_stop()
+    scope = _STATE.get("scope")
+    if scope is None:
+        return _ORIG_GETADDRINFO(host, port, *args, **kwargs)
+    if host is None or host == "" or host == b"":
+        # Wildcard bind lookups (AI_PASSIVE) are not client egress.
+        return _ORIG_GETADDRINFO(host, port, *args, **kwargs)
+    name = host.decode(errors="replace") if isinstance(host, bytes) else str(host)
+    if not scope.permits_host(name):
+        _block("DNS", name, "host not in scope")
+        raise ScopeViolation(f"out of scope DNS lookup: {name}")
+    infos = _ORIG_GETADDRINFO(host, port, *args, **kwargs)
+    allowed = []
+    for info in infos:
+        try:
+            ip = info[4][0]
+        except (IndexError, TypeError):
+            continue
+        if scope.permits_ip(ip, host=name):
+            allowed.append(info)
+    if not allowed:
+        _block("DNS", name, "resolved address is private or excluded")
+        raise ScopeViolation(
+            f"out of scope DNS result: {name} resolved only to disallowed addresses")
+    _STATE.setdefault("allowed_ips", set()).update(info[4][0] for info in allowed)
+    return allowed
+
+
+def _guarded_connect(self, address):
+    _tick()
+    _check_stop()
+    scope = _STATE.get("scope")
+    if scope is not None and not _address_allowed(address, scope):
+        target = f"{address[0]}:{address[1]}" if isinstance(address, tuple) else str(address)
+        _block("CONNECT", target, "address not permitted")
+        raise ScopeViolation(f"out of scope connect: {target}")
+    if scope is not None and isinstance(address, tuple) and len(address) >= 2:
+        host = address[0]
+        if isinstance(host, bytes):
+            host = host.decode(errors="replace")
+        if not _is_ip_literal(host):
+            # Force a guarded resolution before handing the hostname to the
+            # C-level resolver; create_connection already does this, but direct
+            # socket.connect(hostname, port) callers otherwise bypass the filter.
+            _guarded_getaddrinfo(host, address[1], 0, socket.SOCK_STREAM)
+    return _ORIG_CONNECT(self, address)
+
+
+def _guarded_connect_ex(self, address):
+    _tick()
+    _check_stop()
+    scope = _STATE.get("scope")
+    if scope is not None and not _address_allowed(address, scope):
+        target = f"{address[0]}:{address[1]}" if isinstance(address, tuple) else str(address)
+        _block("CONNECT", target, "address not permitted")
+        raise ScopeViolation(f"out of scope connect_ex: {target}")
+    if scope is not None and isinstance(address, tuple) and len(address) >= 2:
+        host = address[0]
+        if isinstance(host, bytes):
+            host = host.decode(errors="replace")
+        if not _is_ip_literal(host):
+            _guarded_getaddrinfo(host, address[1], 0, socket.SOCK_STREAM)
+    return _ORIG_CONNECT_EX(self, address)
+
+
+def _guarded_sendto(self, data, *args, **kwargs):
+    _tick()
+    _check_stop()
+    # sendto(data, address) or sendto(data, flags, address)
+    address = kwargs.get("address")
+    if address is None and args:
+        address = args[-1]
+    scope = _STATE.get("scope")
+    if scope is not None and isinstance(address, tuple):
+        if not _address_allowed(address, scope):
+            target = f"{address[0]}:{address[1]}"
+            _block("SENDTO", target, "UDP target not permitted")
+            raise ScopeViolation(f"out of scope sendto: {target}")
+    return _ORIG_SENDTO(self, data, *args, **kwargs)
+
+
+def _guarded_sendmsg(self, buffers, *args, **kwargs):
+    _tick()
+    _check_stop()
+    address = kwargs.get("address")
+    if address is None and len(args) >= 3:
+        address = args[2]
+    scope = _STATE.get("scope")
+    if scope is not None and isinstance(address, tuple):
+        if not _address_allowed(address, scope):
+            target = f"{address[0]}:{address[1]}"
+            _block("SENDMSG", target, "UDP/ancillary target not permitted")
+            raise ScopeViolation(f"out of scope sendmsg: {target}")
+    return _ORIG_SENDMSG(self, buffers, *args, **kwargs)
+
+
+def _install_egress_guard():
+    global _EGRESS_PATCHED
+    if _EGRESS_PATCHED:
+        return
+    socket.getaddrinfo = _guarded_getaddrinfo
+    socket.socket.connect = _guarded_connect
+    socket.socket.connect_ex = _guarded_connect_ex
+    if _ORIG_SENDTO is not None:
+        socket.socket.sendto = _guarded_sendto
+    if _ORIG_SENDMSG is not None:
+        socket.socket.sendmsg = _guarded_sendmsg
+    _EGRESS_PATCHED = True
+
+
+def _uninstall_egress_guard():
+    global _EGRESS_PATCHED
+    if not _EGRESS_PATCHED:
+        return
+    socket.getaddrinfo = _ORIG_GETADDRINFO
+    socket.socket.connect = _ORIG_CONNECT
+    socket.socket.connect_ex = _ORIG_CONNECT_EX
+    if _ORIG_SENDTO is not None:
+        socket.socket.sendto = _ORIG_SENDTO
+    if _ORIG_SENDMSG is not None:
+        socket.socket.sendmsg = _ORIG_SENDMSG
+    _EGRESS_PATCHED = False
+
+
+def guard_playwright_context(context, scope=None):
+    """Route every Playwright request through the scope check (sync API)."""
+    scope = scope or _STATE.get("scope")
+    if scope is None:
+        return context
+
+    def _handler(route, request):
+        _tick()
+        _check_stop()
+        url = request.url
+        if url.startswith(("data:", "blob:", "about:", "chrome:")) or scope.permits_url(url):
+            route.continue_()
+        else:
+            _block("BROWSER", url, "browser request not in scope")
+            route.abort()
+
+    context.route("**/*", _handler)
+    return context
+
+
+def guard_playwright_context_async(context, scope=None):
+    """Async variant for ``async_playwright`` contexts."""
+    scope = scope or _STATE.get("scope")
+    if scope is None:
+        return context
+
+    async def _handler(route, request):
+        _tick()
+        _check_stop()
+        url = request.url
+        if url.startswith(("data:", "blob:", "about:", "chrome:")) or scope.permits_url(url):
+            await route.continue_()
+        else:
+            _block("BROWSER", url, "browser request not in scope")
+            await route.abort()
+
+    context.route("**/*", _handler)
+    return context
+
+
+def check_url(url):
+    """Validate one URL for browser/subprocess integrations.
+
+    Returns True when allowed (or no scope is installed).  Emits an audit event
+    and returns False for an out-of-scope URL.  Raises if a stop/budget hook
+    aborts.
+    """
+    _tick()
+    _check_stop()
+    text = str(url or "")
+    if text.startswith(("data:", "blob:", "about:", "chrome:")):
+        return True
+    scope = _STATE.get("scope")
+    if scope is None:
+        return True
+    if scope.permits_url(text):
+        return True
+    _, reason = scope.explain(text)
+    _block("BROWSER", text, reason)
+    return False
+
+
+def guarded_subprocess_run(cmd, scope=None, **kwargs):
+    """Run a subprocess after validating URLs/hosts in its arguments.
+
+    This is a best-effort guard for external binaries (nmap, curl, ...). It
+    checks URL and host-like arguments, then delegates to subprocess.run.
+    """
+    import subprocess
+    _tick()
+    _check_stop()
+    scope = scope or _STATE.get("scope")
+    if scope is not None:
+        for arg in cmd:
+            text = str(arg)
+            if "://" in text:
+                if not scope.permits_url(text):
+                    _block("SUBPROCESS", text, "subprocess URL not in scope")
+                    raise ScopeViolation(f"out of scope subprocess target: {text}")
+                continue
+            candidate = text.strip()
+            if candidate and " " not in candidate and (
+                    _is_ip_literal(candidate)
+                    or candidate.startswith("*.")
+                    or "." in candidate and ":" not in candidate):
+                host = candidate.split("/", 1)[0].split(":", 1)[0]
+                if host and not scope.permits_host(host) and not host.startswith("-"):
+                    _block("SUBPROCESS", candidate, "subprocess host not in scope")
+                    raise ScopeViolation(f"out of scope subprocess target: {candidate}")
+    return subprocess.run(cmd, **kwargs)
+
+
 def _guarded_request(self, method, url, *args, **kwargs):
+    _tick()
+    _check_stop()
     scope = _STATE["scope"]
     if scope is not None and not scope.permits_url(url):
-        BLOCKED.append((method, url))
         allowed, reason = scope.explain(url)
+        _block(method, url, reason)
         raise ScopeViolation(f"out of scope: {_host(url)} ({url}) — {reason}")
     coverage = _STATE.get("coverage")
     if coverage is not None:
@@ -365,7 +747,7 @@ def current_scope():
 
 
 def install_guard(scope, limiter=None, headers=None, coverage=None):
-    """Install (or reconfigure) the global guard. Idempotent."""
+    """Install (or reconfigure) the request, DNS, and socket guards. Idempotent."""
     global _PATCHED
     _STATE["scope"] = scope
     _STATE["limiter"] = limiter
@@ -373,11 +755,15 @@ def install_guard(scope, limiter=None, headers=None, coverage=None):
         headers = scope.headers
     _STATE["headers"] = dict(headers or {})
     _STATE["coverage"] = coverage
-    if _PATCHED or requests is None:
-        return
-    requests.Session._original_request = requests.Session.request
-    requests.Session.request = _guarded_request
-    _PATCHED = True
+    _STATE["allowed_ips"] = set()
+    if not _PATCHED and requests is not None:
+        requests.Session._original_request = requests.Session.request
+        requests.Session.request = _guarded_request
+        _PATCHED = True
+    if scope is not None:
+        _install_egress_guard()
+    else:
+        _uninstall_egress_guard()
 
 
 def uninstall_guard():
@@ -385,10 +771,15 @@ def uninstall_guard():
     if _PATCHED and requests is not None:
         requests.Session.request = requests.Session._original_request
         _PATCHED = False
+    _uninstall_egress_guard()
     _STATE["scope"] = None
     _STATE["limiter"] = None
     _STATE["headers"] = None
     _STATE["coverage"] = None
+    _STATE["event_sink"] = None
+    _STATE["stop_check"] = None
+    _STATE["request_hook"] = None
+    _STATE["allowed_ips"] = set()
 
 
 def permits_host(host):

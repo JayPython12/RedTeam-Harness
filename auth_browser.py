@@ -98,7 +98,14 @@ def login_identity(base, cfg, sc, chrome):
         page = context.new_page()
 
         def guard(route):
-            if _allowed(route.request.url, base_host, sc):
+            url = route.request.url
+            if url.startswith(("data:", "blob:", "about:")):
+                allowed = True
+            elif scope_mod.current_scope() is not None:
+                allowed = scope_mod.check_url(url)
+            else:
+                allowed = _allowed(url, base_host, sc)
+            if allowed:
                 route.continue_()
             else:
                 route.abort()
