@@ -137,6 +137,33 @@ def main():
             capture_output=True, text=True)
         check("subprocess in-scope/binary allowed", p.returncode == 0)
 
+        # Explicit target declaration for binaries whose traffic Python cannot
+        # observe (recon passes these).
+        p2 = S.guarded_subprocess_run(
+            [sys.executable, "-c", "print('ok')"], scope=sc,
+            targets=["example.test"], capture_output=True, text=True)
+        check("declared subprocess targets allowed", p2.returncode == 0)
+        try:
+            S.guarded_subprocess_run(
+                [sys.executable, "-c", "print('bad')"], scope=sc,
+                targets=["evil.test"], capture_output=True, text=True)
+            declared_denied = False
+        except S.ScopeViolation:
+            declared_denied = True
+        check("declared out-of-scope target denied", declared_denied)
+
+        # Recon staging files are filtered before external tools read them.
+        import tempfile
+        from pathlib import Path
+        import modules.recon as recon
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "hosts.txt"
+            path.write_text("example.test\nevil.test\n10.0.0.1\n")
+            kept = recon._filter_file(path)
+            check("recon staging file filtered",
+                  kept == ["example.test"] and
+                  path.read_text().strip() == "example.test")
+
         # Stop checker aborts at the DNS boundary.
         def _stop():
             raise RuntimeError("operator stop")

@@ -70,7 +70,11 @@ not change the traffic decision.
 ## Known limits
 
 - The subprocess guard is argument-based; it cannot inspect a binary's internal
-  network behavior. Prefer HTTP/client tools where possible.
+  network behavior. `modules/recon.py` passes explicit `targets=` and filters
+  its staging files before `httpx`/`nmap`/`whatweb`/`wafw00f` read them, but the
+  binaries themselves may still follow redirects or contact their own data
+  providers (crt.sh, subfinder, amass, gau, waybackurls). Prefer HTTP/client
+  tools where possible.
 - Direct `socket.connect(hostname)` performs a guarded resolution before the
   C-level resolver, but a DNS-rebinding race between validation and connect is
   still theoretically possible. Pin IPs for high-assurance work.

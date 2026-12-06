@@ -689,33 +689,55 @@ def check_url(url):
     return False
 
 
-def guarded_subprocess_run(cmd, scope=None, **kwargs):
-    """Run a subprocess after validating URLs/hosts in its arguments.
+def guarded_subprocess_run(cmd, scope=None, targets=None, **kwargs):
+    """Run a subprocess after validating declared or argument-visible targets.
 
-    This is a best-effort guard for external binaries (nmap, curl, ...). It
-    checks URL and host-like arguments, then delegates to subprocess.run.
+    ``targets`` is the reliable interface for external binaries whose network
+    traffic the Python socket guard cannot see. Pass every host/URL the command
+    is authorized to touch; the helper refuses to launch otherwise. When
+    ``targets`` is omitted it falls back to checking URL/host-like arguments,
+    which is best-effort only.
     """
+    import shlex
     import subprocess
     _tick()
     _check_stop()
     scope = scope or _STATE.get("scope")
     if scope is not None:
-        for arg in cmd:
-            text = str(arg)
-            if "://" in text:
-                if not scope.permits_url(text):
-                    _block("SUBPROCESS", text, "subprocess URL not in scope")
+        if isinstance(targets, str):
+            targets = [targets]
+        if targets is not None:
+            for target in targets:
+                text = str(target or "").strip()
+                if not text:
+                    continue
+                if "://" in text:
+                    allowed = scope.permits_url(text)
+                else:
+                    parsed = urlparse("//" + text)
+                    host = parsed.hostname or text
+                    allowed = scope.permits_host(host)
+                if not allowed:
+                    _block("SUBPROCESS", text, "declared subprocess target not in scope")
                     raise ScopeViolation(f"out of scope subprocess target: {text}")
-                continue
-            candidate = text.strip()
-            if candidate and " " not in candidate and (
-                    _is_ip_literal(candidate)
-                    or candidate.startswith("*.")
-                    or "." in candidate and ":" not in candidate):
-                host = candidate.split("/", 1)[0].split(":", 1)[0]
-                if host and not scope.permits_host(host) and not host.startswith("-"):
-                    _block("SUBPROCESS", candidate, "subprocess host not in scope")
-                    raise ScopeViolation(f"out of scope subprocess target: {candidate}")
+        else:
+            args = shlex.split(cmd) if isinstance(cmd, str) else cmd
+            for arg in args or []:
+                text = str(arg)
+                if "://" in text:
+                    if not scope.permits_url(text):
+                        _block("SUBPROCESS", text, "subprocess URL not in scope")
+                        raise ScopeViolation(f"out of scope subprocess target: {text}")
+                    continue
+                candidate = text.strip()
+                if candidate and " " not in candidate and (
+                        _is_ip_literal(candidate)
+                        or candidate.startswith("*.")
+                        or "." in candidate and ":" not in candidate):
+                    host = candidate.split("/", 1)[0].split(":", 1)[0]
+                    if host and not scope.permits_host(host) and not host.startswith("-"):
+                        _block("SUBPROCESS", candidate, "subprocess host not in scope")
+                        raise ScopeViolation(f"out of scope subprocess target: {candidate}")
     return subprocess.run(cmd, **kwargs)
 
 
