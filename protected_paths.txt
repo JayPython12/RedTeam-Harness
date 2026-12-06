@@ -1,0 +1,8 @@
+# Extra local paths/globs that cleanup must never delete without --force --confirm.
+# Defaults (cases/, evidence/, findings/, reports/, output/reports/,
+# output/audit*.jsonl, .env, identities*.json, tokens*.json, *credentials*,
+# *.pem, *.key, protected_paths.txt, mission.stop) live in protected.py.
+#
+# Add engagement-specific paths below, one pattern per line. Example:
+# output/client-handoff/
+# cases/lightspark-*/

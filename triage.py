@@ -78,6 +78,44 @@ def select(findings, confirmed_only=False, require_retest=False):
     return out
 
 
+def verify_cleanup(path="output/test_objects.json"):
+    """Return (ok, errors, warnings) for the test-object cleanup ledger."""
+    if not os.path.isfile(path):
+        return False, [f"cleanup ledger missing: {path}"], []
+    try:
+        with open(path) as fh:
+            data = json.load(fh)
+    except (OSError, json.JSONDecodeError) as exc:
+        return False, [f"cannot read cleanup ledger {path}: {exc}"], []
+    summary = data.get("summary") if isinstance(data, dict) else None
+    if not isinstance(summary, dict):
+        rows = data.get("objects", []) if isinstance(data, dict) else []
+        summary = {"active": sum(1 for row in rows
+                                 if isinstance(row, dict) and
+                                 str(row.get("status")) == "active")}
+    active = int(summary.get("active", 0) or 0)
+    if active:
+        return False, [f"{active} test object(s) are still active; clean up or "
+                       f"record an explicit deferral before reporting"], []
+    return True, [], []
+
+
+def verify_credentials(path="output/credentials.json"):
+    """Return (ok, errors, warnings) for live credentials in the ledger."""
+    if not os.path.isfile(path):
+        return False, [f"credential ledger missing: {path}"], []
+    import credentials
+    try:
+        summary = credentials.summary_file(path)
+    except Exception as exc:  # noqa: BLE001
+        return False, [f"cannot read credential ledger {path}: {exc}"], []
+    active = int(summary.get("active", 0) or 0)
+    if active:
+        return False, [f"{active} credential(s) are still live; revoke them "
+                       f"before reporting"], []
+    return True, [], []
+
+
 def verify_report(case_dir="case", findings=None):
     """Run the case-ledger exit gate. Returns (ok, errors, warnings).
 
@@ -171,6 +209,14 @@ def main():
                     help="require a passing case-ledger report gate")
     ap.add_argument("--case", default="case",
                     help="case ledger directory for --verify-report")
+    ap.add_argument("--require-cleanup", action="store_true",
+                    help="fail if any created test object is still active")
+    ap.add_argument("--ledger", default="output/test_objects.json",
+                    help="test-object ledger for --require-cleanup")
+    ap.add_argument("--require-credentials-revoked", action="store_true",
+                    help="fail if any credential in the ledger is still live")
+    ap.add_argument("--credentials", default="output/credentials.json",
+                    help="credential ledger for --require-credentials-revoked")
     args = ap.parse_args()
 
     findings = dedupe(load(args.findings))
@@ -187,6 +233,24 @@ def main():
         for warning in warnings:
             print(f"[WARN] {warning}")
         print("[ok] case ledger report gate passed")
+
+    gates = [
+        ("cleanup", args.require_cleanup, verify_cleanup, args.ledger),
+        ("credentials", args.require_credentials_revoked,
+         verify_credentials, args.credentials),
+    ]
+    for label, enabled, verifier, path in gates:
+        if not enabled:
+            continue
+        ok, errors, warnings = verifier(path)
+        if not ok:
+            print(f"[FAIL] {label} gate:")
+            for error in errors:
+                print(f"  - {error}")
+            return 2
+        for warning in warnings:
+            print(f"[WARN] {warning}")
+        print(f"[ok] {label} gate passed")
 
     os.makedirs(args.output, exist_ok=True)
 

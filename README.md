@@ -167,6 +167,40 @@ or the scope sets `allow_private: true` (local labs only). This closes the
 raw-socket and DNS-rebinding gap; out-of-scope actions are blocked and appear
 as `scope_denied` events in the audit log.
 
+### Cleanup and credential gates (P1)
+
+Local evidence is protected from accidental cleanup. The defaults cover
+`cases/`, `evidence/`, `findings/`, `reports/`, `output/reports/`,
+`output/audit*.jsonl`, `.env`, `identities*.json`, `tokens*.json`,
+`*credentials*`, `*.pem`, `*.key`, `protected_paths.txt`, and `mission.stop`.
+Add engagement-specific paths to `protected_paths.txt`.
+
+```bash
+# Dry run (default); refuses protected paths unless --force --confirm.
+python3 cleanup.py --path output/scratch --json
+python3 cleanup.py --path output/scratch --remove --recursive
+
+# Track non-secret credential metadata; never pass the secret itself.
+python3 credentials.py --path output/credentials.json --add \
+  --id UmaaasApiToken:... --platform example --permissions view,transact \
+  --expires 2027-03-05T00:00:00Z
+python3 credentials.py --path output/credentials.json --revoke UmaaasApiToken:...
+python3 credentials.py --path output/credentials.json --status --require-revoked
+```
+
+Triage can enforce both gates:
+
+```bash
+python3 triage.py findings.json -o triage/ --verify-report --case case/ \
+  --require-cleanup --ledger output/test_objects.json \
+  --require-credentials-revoked --credentials output/credentials.json
+```
+
+`--require-cleanup` fails while any test object is `active`;
+`--require-credentials-revoked` fails while any credential is live. Expired
+credentials count as expired, not live. The credential ledger stores only IDs,
+platforms, permissions, timestamps, and redacted notes — never secrets.
+
 ### Curated RedCat skills
 
 `skills/redcat/` contains a small, licensed slice of the RedCat library:

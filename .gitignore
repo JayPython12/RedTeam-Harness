@@ -1,6 +1,7 @@
 output/reports/
 output/*.log
 output/audit*.jsonl
+output/credentials*.json
 mission.stop
 __pycache__/
 *.pyc

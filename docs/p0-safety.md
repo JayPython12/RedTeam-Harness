@@ -81,3 +81,16 @@ not change the traffic decision.
 - Browser modules have their own route guards; new browser code should use
   `scope.check_url` or `guard_playwright_context`.
 - A mission does not replace written authorization or legal review.
+
+## P1 local artifact controls
+
+`protected.py` / `cleanup.py` protect cases, evidence, reports, audit logs,
+identities, tokens, credentials, keys, the protection manifest, and the mission
+stop file. Deletion of a protected path requires both `--force` and
+`--confirm`; directories also require `--recursive`.
+
+`credentials.py` records only non-secret credential metadata (ID, platform,
+permissions, expiry, status, redacted notes). It drops secret-looking fields
+and redacts `token=...`/`Bearer ...` text. `triage.py --require-cleanup` and
+`--require-credentials-revoked` turn the test-object and credential ledgers into
+report gates.
