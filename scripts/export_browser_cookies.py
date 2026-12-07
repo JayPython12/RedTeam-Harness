@@ -70,7 +70,7 @@ def main():
             except Exception:
                 pass
             try:
-                cookies = context.cookies(args.check_url)
+                cookies = context.cookies([args.login_url, args.check_url])
                 current_url = page.url
             except Exception:
                 cookies, current_url = [], ""
