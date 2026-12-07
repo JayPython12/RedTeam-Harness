@@ -1,0 +1,12 @@
+{
+  "_comment": "Set HARNESS_BROWSER_HEADED=1 for SPA targets that do not render in headless Chrome.",
+  "confirm": true,
+  "allow_payload": true,
+  "browser": true,
+  "max_payloads": 4,
+  "endpoints": [
+    {"path": "/", "param": "q"},
+    {"path": "/", "hash": true},
+    {"path": "/#/search?q=", "param": "q"}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "confirm": true,
+  "clouds": ["aws"],
+  "metadata_base": "http://169.254.169.254",
+  "requests": [
+    {"method": "GET", "path": "/rest/products/search", "param": "q"},
+    {"method": "POST", "path": "/profile/image/url", "param": "imageUrl"},
+    {"method": "POST", "path": "/api/Feedbacks", "param": "comment"},
+    {"method": "GET", "path": "/rest/user/security-question", "param": "email"},
+    {"method": "POST", "path": "/file-upload", "param": "url"},
+    {"method": "GET", "path": "/redirect", "param": "url"}
+  ]
+}

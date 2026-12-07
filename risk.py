@@ -70,6 +70,10 @@ MODULE_RISK = {
     "jwt_audit": "credential",
     "oauth": "credential",
     "oauth_flow": "credential",
+    "oidc": "read",
+    "database": "read",
+    "mobile": "credential",
+    "recon_api": "oob",
     # State-changing by nature
     "authz": "read",          # escalated when an authz config is supplied
     "race": "state_change",

@@ -90,8 +90,14 @@ class Coverage:
             request = f.get("request") or {}
             url = request.get("url") or f.get("url")
             method = request.get("method") or f.get("method") or "GET"
-            if url:
-                self.record(method, url, f.get("module", ""), status="vulnerable")
+            if not url:
+                continue
+            # INFO findings are inventory (reachable/protected paths, redirects),
+            # not evidence of a vulnerability. Counting them as vulnerable
+            # inflated the summary (e.g. forty 401 API paths).
+            severity = str(f.get("severity") or "").upper()
+            status = "tested" if severity == "INFO" else "vulnerable"
+            self.record(method, url, f.get("module", ""), status=status)
 
     def record_outcome(self, surface, risk_area, outcome, evidence="", module=""):
         """Record an evidence-backed outcome for a surface/risk pair."""

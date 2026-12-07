@@ -53,9 +53,21 @@ def _load_spec(value):
     if value.startswith(("http://", "https://")):
         r = requests.get(value, timeout=20, verify=False)
         r.raise_for_status()
-        return r.json()
-    with open(value) as fh:
-        return json.load(fh)
+        text = r.text
+    else:
+        with open(value) as fh:
+            text = fh.read()
+    try:
+        return json.loads(text)
+    except ValueError:
+        try:
+            import yaml
+        except Exception as exc:  # noqa: BLE001
+            raise ValueError("spec is not JSON and PyYAML is unavailable") from exc
+        data = yaml.safe_load(text)
+        if not isinstance(data, dict):
+            raise ValueError("OpenAPI spec did not parse to an object")
+        return data
 
 
 def _ref(spec, obj):
@@ -74,9 +86,24 @@ def _ref(spec, obj):
 
 def _default(spec, schema):
     schema = _ref(spec, schema or {})
+    if "const" in schema:
+        return schema["const"]
     if "enum" in schema and schema["enum"]:
         return schema["enum"][0]
+    for key in ("oneOf", "anyOf", "allOf"):
+        options = schema.get(key)
+        if isinstance(options, list) and options:
+            if key == "allOf":
+                merged = {}
+                for option in options:
+                    value = _default(spec, option)
+                    if isinstance(value, dict):
+                        merged.update(value)
+                return merged
+            return _default(spec, options[0])
     t = schema.get("type")
+    if isinstance(t, list):
+        t = next((item for item in t if item != "null"), None)
     if t == "string":
         return "test"
     if t == "integer":

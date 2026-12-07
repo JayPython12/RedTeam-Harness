@@ -7,125 +7,155 @@ captured = []
 S.finding = lambda sev, title, url, payload, evidence="": \
     captured.append((sev, title, url, payload))
 
-class Server:
-    """Returns a fixed response for any request. Multi-shot."""
-    def __init__(self, body=b"", status="200 OK", ctype="text/html"):
-        self.body, self.status, self.ctype = body, status, ctype
-        self.sock = socket.socket()
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.sock.bind(("127.0.0.1", 0)); self.sock.listen(16)
-        self.port = self.sock.getsockname()[1]
-        self._stop = False
-        threading.Thread(target=self._serve, daemon=True).start()
-    def _serve(self):
-        while not self._stop:
-            try: c, _ = self.sock.accept()
-            except OSError:
-                if self._stop: return
-                continue
-            try:
-                c.settimeout(1.0); c.recv(65535)
-                c.sendall((f"HTTP/1.1 {self.status}\r\nContent-Type: {self.ctype}\r\n"
-                           f"Connection: close\r\n"
-                           f"Content-Length: {len(self.body)}\r\n\r\n").encode() + self.body)
-            except OSError: pass
-            finally: c.close()
-    def close(self):
-        self._stop = True
-        try: self.sock.close()
-        except OSError: pass
 
-class RoutingServer:
-    """Returns a routed response by request path. Multi-shot."""
-    def __init__(self, routes):
-        self.routes = routes
+class Server:
+    """Configurable HTTP server that records every request line.
+
+    ``handler(raw_request) -> (status, content_type, body)`` lets each case
+    model a real application: a parameter the app ignores (identical bytes),
+    a URL fetcher (different bytes + fetched content), or an SSO gate.
+    """
+
+    def __init__(self, handler):
+        self.handler = handler
+        self.requests = []
         self.sock = socket.socket()
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.sock.bind(("127.0.0.1", 0)); self.sock.listen(16)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(32)
         self.port = self.sock.getsockname()[1]
         self._stop = False
         threading.Thread(target=self._serve, daemon=True).start()
+
     def _serve(self):
         while not self._stop:
-            try: c, _ = self.sock.accept()
+            try:
+                c, _ = self.sock.accept()
             except OSError:
-                if self._stop: return
+                if self._stop:
+                    return
                 continue
             try:
                 c.settimeout(1.0)
-                req = c.recv(65535).decode("latin-1", "replace")
-                # match first route prefix
-                parts = req.split(" ")
-                if len(parts) < 2:
-                    continue
-                path = "/" + parts[1].lstrip("/")
-                body = None; status = "404 Not Found"
-                for prefix, (b, s) in self.routes.items():
-                    if path.startswith(prefix):
-                        body, status = b, s; break
-                if body is None: body = b"not found"
-                c.sendall((f"HTTP/1.1 {status}\r\nContent-Type: application/json\r\n"
+                raw = c.recv(65535).decode("latin-1", "replace")
+                self.requests.append(raw.split("\r\n", 1)[0])
+                result = self.handler(raw)
+                if len(result) == 3:
+                    status, ctype, body = result
+                    headers = {}
+                else:
+                    status, ctype, body, headers = result
+                extra = "".join(f"{k}: {v}\r\n" for k, v in headers.items())
+                c.sendall((f"HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\n"
+                           f"{extra}"
                            f"Connection: close\r\n"
                            f"Content-Length: {len(body)}\r\n\r\n").encode() + body)
-            except Exception: pass
+            except OSError:
+                pass
             finally:
-                try: c.close()
-                except OSError: pass
+                c.close()
+
     def close(self):
         self._stop = True
-        try: self.sock.close()
-        except OSError: pass
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+
 
 def run_case(name, target, expect_finding):
     captured.clear()
-    try: S.run([target], oob_domain=None)
-    except TypeError: S.run([target])
+    S.run([target], oob_domain=None, module_timeout=30)
     got = bool(captured)
     ok = (got == expect_finding)
-    print(f"[{'PASS' if ok else 'FAIL'}] {name}: expected={expect_finding} got={got} ({len(captured)} findings)")
+    print(f"[{'PASS' if ok else 'FAIL'}] {name}: "
+          f"expected={expect_finding} got={got} ({len(captured)} findings)")
     return ok
 
-# 1. SPA shell — must suppress
-spa = b"<html><head><meta name='x'></head><body>SPA shell</body></html>"
-s = Server(body=spa); r1 = run_case("SPA shell", f"http://127.0.0.1:{s.port}/", False); s.close()
 
-# 2. Real metadata on a routed path — must fire
-aws = b'{"AccessKeyId":"AKIAIOSFODNN7EXAMPLE","SecretAccessKey":"x","Token":"y"}'
-rs = RoutingServer({"/latest/meta-data/iam/security-credentials/": (aws, "200 OK"),
-                    "/latest/meta-data/": (aws, "200 OK")})
-# test_ssrf_param passes METADATA_TARGETS as the param VALUE, so the
-# injected URL is base_url?param=<metadata_url>. Server can't route on that.
-# We need a routing server that serves /latest/meta-data on ANY request
-# whose path is that. Since base_url has no path, server gets "/". So
-# this test can't be driven via base_url alone — we call the detector
-# directly with a controlled session.
+def ignored(raw):
+    # Byte-identical response no matter what the query string is.
+    return "200 OK", "text/html", b"<html><body>static shell</body></html>"
+
+
+def fetcher(raw):
+    # Models an app that fetches URL-valued params. The baseline (random
+    # token) fails, the probe (example.com) succeeds, so the param is live.
+    if "file:///etc/passwd" in raw or "file%3A%2F%2F%2Fetc%2Fpasswd" in raw:
+        return "200 OK", "text/plain", \
+            b"root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin/nologin"
+    if "169.254.169.254" in raw:
+        return "200 OK", "text/plain", \
+            b'{"AccessKeyId":"AKIAIOSFODNN7EXAMPLE","SecretAccessKey":"x"}'
+    if "8545" in raw or "jsonrpc" in raw:
+        return "200 OK", "application/json", \
+            b'{"jsonrpc":"2.0","id":1,"result":"0x1234"}'
+    if "example.com" in raw:
+        return "200 OK", "text/html", b"<html>fetched example.com</html>"
+    return "200 OK", "text/html", b"<html>fetch failed: invalid url</html>"
+
+
+def sso(raw):
+    loc = "/realms/staging-realm/protocol/openid-connect/auth"
+    return "302 Found", "text/html", b"", {"Location": loc}
+
+
+# 1. Static SPA — no parameter changes the response, so nothing is probed.
+s1 = Server(ignored)
+r1 = run_case("ignored params", f"http://127.0.0.1:{s1.port}/", False)
+# 2 discovery requests + 2 per candidate param at most; a metadata spray
+# would be far larger. Assert the module did not spray.
+sprayed = any("169.254" in line or "8545" in line for line in s1.requests)
+r1b = not sprayed
+print(f"[{'PASS' if r1b else 'FAIL'}] ignored params: no metadata spray "
+      f"({len(s1.requests)} requests)")
+s1.close()
+
+# 2. Live URL fetcher — file:// LFI must fire.
+s2 = Server(fetcher)
+r2 = run_case("file:// LFI", f"http://127.0.0.1:{s2.port}/", True)
+s2.close()
+
+# 3. Live URL fetcher — metadata body must fire.
+s3 = Server(fetcher)
+r3 = run_case("cloud metadata", f"http://127.0.0.1:{s3.port}/", True)
+s3.close()
+
+# 4. Live URL fetcher — JSON-RPC body must fire.
+s4 = Server(fetcher)
+r4 = run_case("jsonrpc", f"http://127.0.0.1:{s4.port}/", True)
+s4.close()
+
+# 5. SSO gate — must skip before probing.
+s5 = Server(sso)
+r5 = run_case("SSO gate", f"http://127.0.0.1:{s5.port}/", False)
+s5.close()
+
+# 6. Detector still fires on a controlled metadata response.
 class FakeResp:
     def __init__(self, body=b"", status=200):
         self.status_code = status
         self.text = body.decode("latin-1", "replace")
+        self.content = body
+        self.headers = {"Content-Type": "text/plain"}
+
 class FakeSession:
-    def __init__(self, body): self.body = body
+    def __init__(self, body):
+        self.body = body
+
     def get(self, *a, **k):
         return FakeResp(self.body)
-# Test test_ssrf_param directly with a session that returns metadata content
+
+S._DEADLINE["at"] = None
+S._MAX_REQUESTS["n"] = 0
 captured.clear()
-S.test_ssrf_param("http://127.0.0.1/", "url", "http://169.254.169.254/latest/", FakeSession(aws))
-r2 = bool(captured)
-print(f"[{'PASS' if r2 else 'FAIL'}] test_ssrf_param fires on real metadata content: expected=True got={r2}")
-rs.close()
+S.test_ssrf_param(
+    "http://127.0.0.1/", "url", "http://169.254.169.254/latest/",
+    FakeSession(b'{"AccessKeyId":"AKIAIOSFODNN7EXAMPLE"}'))
+r6 = bool(captured)
+print(f"[{'PASS' if r6 else 'FAIL'}] detector fires on metadata content: "
+      f"expected=True got={r6}")
 
-# 3. Plain 200 — must suppress
-plain = b"<html><body>generic page, more than fifty bytes for the length check</body></html>"
-s = Server(body=plain); r3 = run_case("plain 200", f"http://127.0.0.1:{s.port}/", False); s.close()
-
-# 4. file:// LFI — must fire
-lfi = b"root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin"
-s = Server(body=lfi); r4 = run_case("file:// LFI", f"http://127.0.0.1:{s.port}/", True); s.close()
-
-# 5. jsonrpc — must fire
-rpc = b'{"jsonrpc":"2.0","id":1,"result":"0x1234"}'
-s = Server(body=rpc); r5 = run_case("jsonrpc", f"http://127.0.0.1:{s.port}/", True); s.close()
-
-all_ok = all([r1, r2, r3, r4, r5])
+all_ok = all([r1, r1b, r2, r3, r4, r5, r6])
 print("\nRESULT:", "ALL PASS" if all_ok else "FAILURES")
 sys.exit(0 if all_ok else 1)

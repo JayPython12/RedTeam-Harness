@@ -1,0 +1,15 @@
+{
+  "_comment": "GET-only example. Add POST/PUT/PATCH endpoints only with allow_state_change=true.",
+  "confirm": true,
+  "allow_payload": true,
+  "allow_state_change": false,
+  "browser": true,
+  "max_payloads": 6,
+  "endpoints": [
+    {"method": "GET", "path": "/search", "param": "q"},
+    {"method": "GET", "path": "/", "param": "q"},
+    {"method": "GET", "path": "/feedback", "param": "message"},
+    {"method": "GET", "path": "/profile", "param": "name"},
+    {"method": "GET", "path": "/redirect", "param": "url"}
+  ]
+}

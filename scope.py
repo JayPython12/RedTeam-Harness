@@ -49,7 +49,7 @@ from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlparse
 
 try:
     import requests
@@ -68,6 +68,7 @@ _STATE = {
     "headers": None,
     "scoped_headers": [],
     "coverage": None,
+    "trace": False,
     "event_sink": None,
     "stop_check": None,
     "request_hook": None,
@@ -811,7 +812,22 @@ def _guarded_send(self, request, **kwargs):
             for header in list(request.headers):
                 if str(header).lower() == name:
                     request.headers.pop(header, None)
-    return self._original_send(request, **kwargs)
+    response = self._original_send(request, **kwargs)
+    if _STATE.get("trace"):
+        parsed = urlparse(request.url)
+        target = f"{parsed.scheme}://{parsed.netloc}{parsed.path or '/'}"
+        if parsed.query:
+            names = sorted({name for name, _ in parse_qsl(
+                parsed.query, keep_blank_values=True)})
+            target += "?" + ",".join(names)
+        print(f"[TRACE] {request.method} {target} -> {response.status_code}",
+              flush=True)
+    return response
+
+
+def set_trace(enabled):
+    """Print one line per HTTP hop (method, path, query names, status)."""
+    _STATE["trace"] = bool(enabled)
 
 
 def current_scope():

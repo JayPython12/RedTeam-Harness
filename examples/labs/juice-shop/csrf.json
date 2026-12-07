@@ -1,0 +1,12 @@
+{
+  "_warning": "Juice Shop is a lab. allow_state_change=true creates/changes data in the local instance.",
+  "confirm": true,
+  "allow_state_change": true,
+  "endpoints": [
+    {"method": "POST", "path": "/rest/user/login", "body": {"email": "test@example.test", "password": "x"}},
+    {"method": "POST", "path": "/api/Feedbacks", "body": {"comment": "x", "rating": 1}},
+    {"method": "POST", "path": "/api/Users", "body": {"email": "csrf@example.test", "password": "x"}},
+    {"method": "POST", "path": "/api/BasketItems", "body": {"ProductId": 1, "BasketId": 1, "quantity": 1}},
+    {"method": "POST", "path": "/rest/user/reset-password", "body": {"email": "test@example.test"}}
+  ]
+}

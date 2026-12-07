@@ -1,0 +1,10 @@
+{
+  "_warning": "allow_state_change=true sends real state-changing requests. Use only on accounts/environments you own and are authorized to mutate.",
+  "confirm": true,
+  "allow_state_change": true,
+  "endpoints": [
+    {"method": "POST", "path": "/api/settings", "body": {"theme": "x"}},
+    {"method": "POST", "path": "/profile", "body": {"name": "x"}},
+    {"method": "POST", "path": "/api/feedback", "body": {"message": "x"}}
+  ]
+}

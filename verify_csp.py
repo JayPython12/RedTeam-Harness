@@ -20,6 +20,7 @@ POLICIES = {
     "/strict": "default-src 'self'; script-src 'nonce-abc123'",
     "/wild": "script-src *; object-src 'none'",
     "/default-none": "default-src 'none'; script-src 'nonce-abc123'",
+    "/json": None,
 }
 
 
@@ -28,10 +29,19 @@ class H(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        path = self.path.split("?")[0]
+        if path == "/json":
+            body = b'{"error":"unauthorized"}'
+            self.send_response(401)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         body = b"<html></html>"
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
-        policy = POLICIES.get(self.path.split("?")[0])
+        policy = POLICIES.get(path)
         if policy:
             self.send_header("Content-Security-Policy", policy)
         self.send_header("Content-Length", str(len(body)))
@@ -71,6 +81,8 @@ def main():
         ("object-src fallback is INFO", has("/strict", "object-src", "INFO")),
         ("object-src covered by default-src 'none'", not has(
             "/default-none", "object-src")),
+        ("non-document JSON 401 is skipped", not any(
+            f["url"].endswith("/json") for f in findings)),
     ]
     ok = all(v for _n, v in checks)
     for name, value in checks:

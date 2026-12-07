@@ -18,3 +18,11 @@ output/testnet.ticko.xyz/
 identities*.json
 !examples/identities.json
 tokens*.json
+wallets*.json
+
+# Passive recon output and engagement workspaces
+recon_out/
+
+# Engagement workspaces and case evidence may contain customer data
+engagements/
+cases/

@@ -23,6 +23,8 @@ SUPPLY_MODULES = {"dep_confusion"}
 CLOUD_MODULES = {"cloud", "cloud_id", "ssrf", "ssrf_proof"}
 AI_MODULES = {"ai"}
 UPLOAD_MODULES = {"upload_xss", "fileupload"}
+DATASTORE_MODULES = {"database"}
+MOBILE_MODULES = {"mobile"}
 
 CALIBRATION = [
     ("CRITICAL", "RCE, cross-tenant data access, authentication bypass, "
@@ -71,6 +73,10 @@ def build(scope, targets, selected_modules, findings, coverage=None):
         profiles.append("AI tenant user / prompt-injection attacker")
     if modules & UPLOAD_MODULES:
         profiles.append("Upload-capable user")
+    if modules & DATASTORE_MODULES:
+        profiles.append("External attacker with datastore reach")
+    if modules & MOBILE_MODULES:
+        profiles.append("Local attacker with the mobile package")
 
     profiles += _as_list(overrides.get("attacker_profiles"))
     profiles = list(dict.fromkeys(profiles))
@@ -86,6 +92,10 @@ def build(scope, targets, selected_modules, findings, coverage=None):
         boundaries.append("Model -> tools, RAG sources, and tenant data")
     if modules & UPLOAD_MODULES:
         boundaries.append("Upload storage -> web execution context")
+    if modules & DATASTORE_MODULES:
+        boundaries.append("Internet -> exposed datastore")
+    if modules & MOBILE_MODULES:
+        boundaries.append("App package -> embedded secrets and exported components")
     if modules & {"oauth", "oauth_flow", "protocol"}:
         boundaries.append("Target -> third-party identity/provider")
 

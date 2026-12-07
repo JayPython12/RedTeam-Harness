@@ -97,6 +97,30 @@ tools:
     maturity: standard
     requires_scope: true
     tier: standard
+  oidc:
+    description: OIDC/Keycloak metadata, redirect_uri validation, CORS (read-only)
+    risk: read
+    maturity: experimental
+    requires_scope: true
+    tier: standard
+  database:
+    description: Exposed Redis/Mongo/ES/CouchDB/Memcached + SQL banners (read-only)
+    risk: read
+    maturity: experimental
+    requires_scope: true
+    tier: standard
+  mobile:
+    description: Static APK/IPA audit - manifest, exported components, secrets
+    risk: credential
+    maturity: experimental
+    requires_scope: true
+    tier: standard
+  recon_api:
+    description: Passive CT/RDAP/DNS/Shodan asset discovery (no target probes)
+    risk: oob
+    maturity: experimental
+    requires_scope: true
+    tier: standard
   fileupload:
     description: MIME bypass, polyglot, zip slip, ImageTragick, SVG XXE
     risk: read

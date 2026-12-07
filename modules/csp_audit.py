@@ -137,6 +137,14 @@ def run(targets: List[str], csp: str = None, auth_token: str = None):
             except Exception as exc:  # noqa: BLE001
                 print(f"[warn] csp: {url}: {exc}", flush=True)
                 continue
+            # CSP protects HTML documents. A JSON/API 401 has no scripts and
+            # reporting "No Content-Security-Policy" for it is noise.
+            ctype = (resp.headers.get("Content-Type") or "").lower()
+            head = (resp.text or "").lstrip()[:32].lower()
+            is_document = "text/html" in ctype or head.startswith(
+                ("<!doctype html", "<html"))
+            if not is_document:
+                continue
             policy = resp.headers.get("Content-Security-Policy") or ""
             if not policy:
                 policy = resp.headers.get("Content-Security-Policy-Report-Only") or ""

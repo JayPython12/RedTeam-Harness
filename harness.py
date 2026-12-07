@@ -47,6 +47,7 @@ import race_smuggling as race_mod
 import business_logic as bizlogic_mod
 import deserialization as deser_mod
 import oauth_sso as oauth_mod
+import oidc as oidc_mod
 import fileupload as fileupload_mod
 import cloud_container as cloud_mod
 import websocket_attacks as ws_mod
@@ -71,6 +72,9 @@ import coverage_fuzz as coverage_fuzz_mod
 import openapi_drive as openapi_drive_mod
 import shadow_api as shadow_mod
 import ai_app as ai_mod
+import database as database_mod
+import mobile as mobile_mod
+import recon_api as recon_api_mod
 import blind_xss as blind_xss_mod
 import path_probe as path_probe_mod
 import csrf as csrf_mod
@@ -92,6 +96,7 @@ import coverage as coverage_mod
 import noise as noise_mod
 import redact
 import profiles as profiles_mod
+import planner as planner_mod
 import oob as oob_mod
 import soft404
 import methodology
@@ -126,6 +131,7 @@ MODULES = {
     "idor":         ("IDOR: ID enum, horizontal privesc, encoded IDs, GraphQL, DeFi", idor_mod),
     "injection":    ("XSS, SQLi, XXE, SSTI, path traversal, CRLF, host header",      injection_mod),
     "recon":        ("Subdomain enum, live host probe, port scan, tech fingerprint",  recon_mod),
+    "recon_api":    ("Passive CT/RDAP/DNS/Shodan asset discovery (no target probes)", recon_api_mod),
     "auth":         ("API auth bypass: JWT, method override, mass assignment, OAuth", auth_mod),
     "cors":         ("CORS: reflected origin, null, subdomain bypass, CSRF chain",    cors_mod),
     "api_advanced": ("GraphQL introspection/batch, BOPLA, rate limit, JWT kid, HPP",  api_advanced_mod),
@@ -134,6 +140,7 @@ MODULES = {
     "bizlogic":     ("Neg amounts, price tamper, workflow skip, OTP, session, ATO",   bizlogic_mod),
     "deser":        ("Java/Python pickle/PHP/Node.js deserialization, ViewState",      deser_mod),
     "oauth":        ("PKCE downgrade, state fixation, SAML XSW, SSO linking bypass",  oauth_mod),
+    "oidc":         ("OIDC/Keycloak metadata, redirect_uri validation, CORS (read-only)", oidc_mod),
     "fileupload":   ("MIME bypass, polyglot, zip slip, ImageTragick, SVG XXE",         fileupload_mod),
     "cloud":        ("IMDSv2 SSRF, ECS/Lambda/K8s/Docker, container escape, GQL",     cloud_mod),
     "websocket":    ("WS origin bypass, unauth upgrade, replay, SSRF, CSWSH, DoS",    ws_mod),
@@ -155,6 +162,8 @@ MODULES = {
     "openapi_drive":("Schema-driven OpenAPI authz (path/query/body from spec)", openapi_drive_mod),
     "shadow_api":   ("Shadow/zombie API inventory: spec diff + legacy auth regression", shadow_mod),
     "ai":           ("LLM/RAG: model listing, reproducible prompt-leak anchor, sources", ai_mod),
+    "database":     ("Exposed Redis/Mongo/ES/CouchDB/Memcached + SQL banners (read-only)", database_mod),
+    "mobile":       ("Static APK/IPA audit: manifest, exported components, secrets", mobile_mod),
     "xss":          ("Stored/blind XSS confirmed by an OOB callback", blind_xss_mod),
     "paths":        ("Wordlist API path discovery (read-only, soft-404 aware)", path_probe_mod),
     "csrf":         ("CSRF: missing form tokens + forged-origin state changes", csrf_mod),
@@ -372,8 +381,14 @@ def run_module(name, mod, targets, args, all_findings):
             "jwt_audit": getattr(args, "jwt_audit", None),
             "discovery": getattr(args, "discovery", None),
             "oauth": getattr(args, "oauth", None),
+            "oidc": getattr(args, "oidc", None),
+            "database": getattr(args, "database", None),
+            "mobile": getattr(args, "mobile", None),
+            "recon_api": getattr(args, "recon_api", None),
             "coverage": getattr(args, "coverage", None),
             "openapi": getattr(args, "openapi", None),
+            "module_timeout": getattr(args, "module_timeout", 120),
+            "allow_state_change": getattr(args, "_allow_state_change", False),
         }
         sig = inspect.signature(mod.run)
         accepted = set(sig.parameters.keys())
@@ -719,7 +734,12 @@ def main():
     # Modules
     mod_grp = parser.add_argument_group("Modules")
     mod_grp.add_argument("--modules", default="all",
-                         help="Comma-separated modules: recon,auth,ssrf,idor,cors,defi (default: all)")
+                         help="Comma-separated modules: recon,auth,ssrf,idor,cors,defi (default: all; 'auto' uses --hint)")
+    mod_grp.add_argument("--hint",
+                         help="Task hint for deterministic module routing "
+                              "(used by --plan and --modules auto)")
+    mod_grp.add_argument("--plan", action="store_true",
+                         help="print the modules a --hint routes to and exit")
     mod_grp.add_argument("--playbook",
                          help="YAML playbook that sets module order (e.g. playbooks/web-api.yaml)")
     mod_grp.add_argument("--graph-input",
@@ -748,6 +768,9 @@ def main():
     mod_grp.add_argument("--routes",
                          help="routes.json from discover_http.py; drives the "
                               "discovered-but-untested corpus section")
+    mod_grp.add_argument("--trace", action="store_true",
+                         help="print one line per HTTP hop (method, path, "
+                              "query parameter names, status)")
     mod_grp.add_argument("--identities",
                          help="JSON identities for the authz module "
                               "(owner/tester/admin headers)")
@@ -784,6 +807,18 @@ def main():
                          help="JSON mutation-fuzz config (requests, max_mutations)")
     mod_grp.add_argument("--oauth",
                          help="JSON OAuth flow config (client_id, redirect_uri)")
+    mod_grp.add_argument("--oidc",
+                         help="JSON OIDC config (realm, client_id, redirect_uri); "
+                              "optional, realm/client are auto-discovered")
+    mod_grp.add_argument("--database",
+                         help="JSON datastore config (hosts, ports, timeout); "
+                              "read-only, metadata-only checks")
+    mod_grp.add_argument("--mobile",
+                         help="JSON mobile config (paths, max_file_mb, "
+                              "max_total_mb); offline APK/IPA audit")
+    mod_grp.add_argument("--recon-api",
+                         help="JSON passive recon config (sources, output_dir, "
+                              "max_subdomains)")
     mod_grp.add_argument("--coverage",
                          help="JSON coverage-fuzz config (seed, iterations)")
     mod_grp.add_argument("--outcomes",
@@ -873,6 +908,14 @@ def main():
                             help="do not mask tokens/cookies in report evidence")
 
     args = parser.parse_args()
+
+    if args.plan:
+        if not args.hint:
+            print("[PLAN] --plan needs --hint \"<task description>\"")
+            return 2
+        text, matches = planner_mod.format_plan(args.hint)
+        print(text)
+        return 0 if matches else 2
 
     target_manifest = None
     if args.target_manifest:
@@ -1077,6 +1120,7 @@ def main():
 
     scope_mod.install_guard(sc, limiter, coverage=cov,
                             scoped_headers=scoped_headers)
+    scope_mod.set_trace(getattr(args, "trace", False))
 
     # Determine which modules to run
     playbook_data = None
@@ -1092,6 +1136,15 @@ def main():
 
     if args.full:
         selected = list(MODULES.keys())
+    elif args.modules == "auto":
+        if not args.hint:
+            print("[PLAN] --modules auto needs --hint \"<task description>\"")
+            sys.exit(2)
+        text, matches = planner_mod.format_plan(args.hint)
+        print(text)
+        selected = [item["module"] for item in matches]
+        if not selected:
+            sys.exit(2)
     elif args.modules == "all" and playbook_data:
         selected = methodology.ordered_modules(playbook_data, MODULES)
     elif args.modules == "all":
@@ -1191,6 +1244,13 @@ def main():
                       if tool_registry is not None else None})
     else:
         selected_risks = {name: tool_risk(name) for name in selected}
+
+    # Modules use this to keep state-changing probes (POST bodies, cache
+    # seeding) off unless the mission explicitly approves that risk class.
+    _approved = (set(mission_obj.allowed_risk) if mission_obj is not None
+                 else set(risk.normalize_many(args.allow_risk)))
+    args._allow_state_change = bool(
+        _approved & {"state_change", "financial", "destructive"})
 
     print(f"\033[1;32m[*] Targets:\033[0m {', '.join(targets)}")
     print(f"\033[1;32m[*] Modules:\033[0m {', '.join(selected)}")

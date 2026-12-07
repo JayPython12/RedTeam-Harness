@@ -1,0 +1,9 @@
+{
+  "confirm": true,
+  "allow_payload": true,
+  "browser": true,
+  "max_payloads": 4,
+  "endpoints": [
+    {"path": "/#/search?q=", "param": "q"}
+  ]
+}

@@ -124,14 +124,32 @@ def run_case(name, mode, check):
 
 
 def main():
+    unit = []
+    with tempfile.TemporaryDirectory() as d:
+        import yaml
+        yaml_path = f"{d}/spec.yaml"
+        with open(yaml_path, "w") as fh:
+            yaml.safe_dump(SPEC, fh)
+        loaded = O._load_spec(yaml_path)
+        unit.append(("YAML 3.1 spec loads", loaded.get("openapi") == "3.1.0"))
+        unit.append(("nullable type list defaults to string",
+                     O._default(SPEC, {"type": ["string", "null"]}) == "test"))
+        unit.append(("const is honoured",
+                     O._default(SPEC, {"const": "fixed"}) == "fixed"))
+        unit.append(("oneOf picks the first branch",
+                     O._default(SPEC, {"oneOf": [{"type": "integer"}]}) == 1))
+    for name, value in unit:
+        print(f"  [{'PASS' if value else 'FAIL'}] {name}")
+
     results = [
         run_case("fixed: protected rejects tester/anon; public skipped", "fixed",
                  lambda c: len(c) == 0),
         run_case("vulnerable: tester + anon get owner JSON -> CRITICAL", "vuln",
                  lambda c: sum(1 for s, _, _ in c if s == "CRITICAL") >= 2),
     ]
-    print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")
-    return 0 if all(results) else 1
+    ok = all(value for _, value in unit) and all(results)
+    print("\nRESULT:", "ALL PASS" if ok else "FAILURES")
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

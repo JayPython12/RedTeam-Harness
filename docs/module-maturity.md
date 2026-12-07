@@ -23,7 +23,7 @@ python3 harness.py ... --profile stable
 
 Useful, but either protocol-specific, environment-dependent, or noisier:
 `protocol`, `websocket`, `cache_poison`, `nextjs_rce`, `race_smuggling`,
-`defi`, `defi_adv`, `defi_poc`.
+`defi`, `defi_adv`, `defi_poc`, `oidc`, `database`, `mobile`, `recon_api`.
 
 ## Known shallow areas
 
@@ -35,6 +35,10 @@ Useful, but either protocol-specific, environment-dependent, or noisier:
 | `cache_poison` | key/parameter/header/deception probes; still not a CDN-specific cache-config auditor |
 | `nextjs_rce` | React2Shell, middleware bypass, image optimizer, Server Action/RSC surfaces; still not a full App Router audit |
 | `oauth_flow` | redirect/state/PKCE checks, not full IdP testing |
+| `oidc` | realm/client discovery, redirect_uri canary, JWKS size, CORS calibration; metadata and one canary authorization request, not a full IdP auth-flow test |
+| `database` | metadata-only unauth checks for Redis/Mongo/ES/CouchDB/Memcached; SQL banner reachability only. No auth attempts, writes, or document reads |
+| `mobile` | static APK/IPA only; AXML/Info.plist + string scanning. It does not install, run, or dynamically hook the app |
+| `recon_api` | passive OSINT (CT/RDAP/DNS/Shodan). It writes a target list but does not probe discovered hosts |
 
 ## Why this matters
 
