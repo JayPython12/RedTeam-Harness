@@ -198,7 +198,9 @@ def run(targets: List[str], auth_token: str = None, identities: str = None,
 
             # cross-identity access. `shared` endpoints are expected to look
             # identical for both identities, so only the anonymous check runs.
-            if expect != "shared":
+            # A single-identity engagement has no tester: skip the cross-account
+            # block and rely on the explicit anonymous check below.
+            if expect != "shared" and tester is not None:
                 _, t_resp = _call(base, spec, tester)
                 if _ok(t_resp):
                     if _is_json(base_resp) and _json_eq(base_resp, t_resp):

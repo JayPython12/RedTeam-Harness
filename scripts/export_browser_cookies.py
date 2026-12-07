@@ -27,6 +27,10 @@ def main():
                     help="optional X-Inspectiv-Tester value")
     ap.add_argument("--profile", default="",
                     help="persistent Chrome profile directory")
+    ap.add_argument("--window-width", type=int, default=1280,
+                    help="Chrome window width (default 1280)")
+    ap.add_argument("--window-height", type=int, default=560,
+                    help="Chrome window height (default 560; use ~560 on a 1364x616 display)")
     ap.add_argument("--timeout", type=int, default=300)
     ap.add_argument("--require-api-200", action="store_true",
                     help="only save after the check URL returns 200")
@@ -41,8 +45,10 @@ def main():
             user_data_dir=profile,
             channel="chrome",
             headless=False,
-            args=["--no-sandbox", "--disable-blink-features=AutomationControlled"],
-            viewport={"width": 1280, "height": 900},
+            args=["--no-sandbox", "--disable-blink-features=AutomationControlled",
+                  f"--window-size={args.window_width},{args.window_height}",
+                  "--window-position=0,0"],
+            viewport={"width": args.window_width, "height": args.window_height},
             extra_http_headers=extra,
         )
         page = context.pages[0] if context.pages else context.new_page()
@@ -81,8 +87,10 @@ def main():
                 headers = {"Cookie": cookie_header}
                 if args.inspectiv:
                     headers["X-Inspectiv-Tester"] = args.inspectiv
-                data.setdefault("identities", {})[args.role] = {
-                    "headers": headers}
+                entry = data.setdefault("identities", {}).setdefault(
+                    args.role, {})
+                entry.setdefault("headers", {}).update(headers)
+                entry.setdefault("path_vars", {})
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(json.dumps(data, indent=2))
                 os.chmod(path, 0o600)
