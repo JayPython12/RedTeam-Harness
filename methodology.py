@@ -59,14 +59,15 @@ API_TOP10 = {
         "name": "Security Misconfiguration",
         "modules": {"cors", "infra", "framework", "creds", "paths",
                     "wordpress", "waf", "captcha", "csp", "upload_xss",
-                    "cmd_injection", "database", "mobile"},
+                    "cmd_injection", "database", "mobile", "tls"},
         "classes": {"cors", "misconfig", "exposure", "open-redirect", "crlf",
                     "xss"},
     },
     "API9": {
         "name": "Improper Inventory Management",
         "modules": {"shadow_api", "paths", "discovery", "recon", "nmap",
-                    "cloud_id", "dep_confusion", "recon_api"},
+                    "cloud_id", "dep_confusion", "recon_api", "subdomains",
+                    "ports", "tls", "vhost"},
         "classes": {"cloud-identity"},
     },
     "API10": {

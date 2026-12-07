@@ -121,6 +121,30 @@ tools:
     maturity: experimental
     requires_scope: true
     tier: standard
+  subdomains:
+    description: Active DNS subdomain brute-force + wildcard detection
+    risk: read
+    maturity: experimental
+    requires_scope: true
+    tier: standard
+  ports:
+    description: Active TCP port scan + service banners + TLS cert expiry
+    risk: read
+    maturity: experimental
+    requires_scope: true
+    tier: standard
+  tls:
+    description: TLS certificate/SAN/expiry/protocol inventory
+    risk: read
+    maturity: experimental
+    requires_scope: true
+    tier: standard
+  vhost:
+    description: Virtual-host discovery via Host-header differential
+    risk: read
+    maturity: experimental
+    requires_scope: true
+    tier: standard
   fileupload:
     description: MIME bypass, polyglot, zip slip, ImageTragick, SVG XXE
     risk: read

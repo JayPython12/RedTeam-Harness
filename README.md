@@ -876,6 +876,7 @@ K8s/Docker/GraphQL · `websocket` · `fileupload` · `business_logic` · `inject
 `discovery` · `oauth_flow` · `oidc` (Keycloak/OIDC metadata, redirect_uri,
 CORS) · `database` (exposed Redis/Mongo/ES/CouchDB/Memcached + SQL banners) ·
 `mobile` (static APK/IPA) · `recon_api` (passive CT/RDAP/DNS/Shodan) ·
+`subdomains` · `ports` · `tls` · `vhost` (active recon) ·
 `coverage_fuzz` · `openapi_drive`.
 
 ### Seeded endpoints
@@ -1136,6 +1137,26 @@ Certificate transparency (crt.sh), RDAP, DNS (`dig`), and optional Shodan
 (`SHODAN_API_KEY`). Writes `recon_out/recon_api_<domain>.json` plus
 `subdomains.txt`, which `discover_http.py -f` can consume. It does not probe the
 discovered hosts; that is the active stage.
+
+### Active recon modules
+
+```bash
+python3 harness.py -t example.com --modules subdomains \
+  --subdomains subdomains.json
+python3 harness.py -t example.com --modules ports --ports ports.json
+python3 harness.py -t example.com --modules tls --tls tls.json
+python3 harness.py -t https://203.0.113.10 --modules vhost --vhost vhost.json
+```
+
+- `subdomains` — DNS brute-force with wildcard detection (`*.example.com` must
+  be in scope, not just `example.com`).
+- `ports` — TCP connect scan plus banners and TLS certificate expiry.
+- `tls` — certificate subject/issuer/SAN/expiry, hostname coverage, protocol,
+  and verification failures.
+- `vhost` — `Host`-header differential; candidates must pass the scope check.
+
+All four are read-only, rate-limited, and write a JSON inventory under
+`recon_out/` by default.
 
 ### Offline web3 wallet utility
 

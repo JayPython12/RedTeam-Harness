@@ -25,6 +25,7 @@ AI_MODULES = {"ai"}
 UPLOAD_MODULES = {"upload_xss", "fileupload"}
 DATASTORE_MODULES = {"database"}
 MOBILE_MODULES = {"mobile"}
+ACTIVE_RECON_MODULES = {"subdomains", "ports", "tls", "vhost"}
 
 CALIBRATION = [
     ("CRITICAL", "RCE, cross-tenant data access, authentication bypass, "
@@ -77,6 +78,8 @@ def build(scope, targets, selected_modules, findings, coverage=None):
         profiles.append("External attacker with datastore reach")
     if modules & MOBILE_MODULES:
         profiles.append("Local attacker with the mobile package")
+    if modules & ACTIVE_RECON_MODULES:
+        profiles.append("External attacker enumerating exposed services")
 
     profiles += _as_list(overrides.get("attacker_profiles"))
     profiles = list(dict.fromkeys(profiles))
@@ -96,6 +99,8 @@ def build(scope, targets, selected_modules, findings, coverage=None):
         boundaries.append("Internet -> exposed datastore")
     if modules & MOBILE_MODULES:
         boundaries.append("App package -> embedded secrets and exported components")
+    if modules & ACTIVE_RECON_MODULES:
+        boundaries.append("Internet -> exposed DNS, ports, and virtual hosts")
     if modules & {"oauth", "oauth_flow", "protocol"}:
         boundaries.append("Target -> third-party identity/provider")
 

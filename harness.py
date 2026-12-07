@@ -75,6 +75,10 @@ import ai_app as ai_mod
 import database as database_mod
 import mobile as mobile_mod
 import recon_api as recon_api_mod
+import subdomains as subdomains_mod
+import ports as ports_mod
+import tls as tls_mod
+import vhost as vhost_mod
 import blind_xss as blind_xss_mod
 import path_probe as path_probe_mod
 import csrf as csrf_mod
@@ -132,6 +136,10 @@ MODULES = {
     "injection":    ("XSS, SQLi, XXE, SSTI, path traversal, CRLF, host header",      injection_mod),
     "recon":        ("Subdomain enum, live host probe, port scan, tech fingerprint",  recon_mod),
     "recon_api":    ("Passive CT/RDAP/DNS/Shodan asset discovery (no target probes)", recon_api_mod),
+    "subdomains":   ("Active DNS subdomain brute-force + wildcard detection",        subdomains_mod),
+    "ports":        ("Active TCP port scan + service banners + TLS cert expiry",     ports_mod),
+    "tls":          ("TLS certificate/SAN/expiry/protocol inventory",                 tls_mod),
+    "vhost":        ("Virtual-host discovery via Host-header differential",           vhost_mod),
     "auth":         ("API auth bypass: JWT, method override, mass assignment, OAuth", auth_mod),
     "cors":         ("CORS: reflected origin, null, subdomain bypass, CSRF chain",    cors_mod),
     "api_advanced": ("GraphQL introspection/batch, BOPLA, rate limit, JWT kid, HPP",  api_advanced_mod),
@@ -343,6 +351,10 @@ def run_module(name, mod, targets, args, all_findings):
             "target_email":  None,
             "client_id":     None,
             "subdomains":    None,
+            "subdomains_config": getattr(args, "subdomains_config", None),
+            "ports":         getattr(args, "ports", None),
+            "tls":           getattr(args, "tls", None),
+            "vhost":         getattr(args, "vhost", None),
             "test_xxe_upload": False,
             "ssrf_param":    "url",
             "rpc_url":       __import__("os").environ.get("FORK_RPC"),
@@ -819,6 +831,18 @@ def main():
     mod_grp.add_argument("--recon-api",
                          help="JSON passive recon config (sources, output_dir, "
                               "max_subdomains)")
+    mod_grp.add_argument("--subdomains", dest="subdomains_config",
+                         help="JSON active subdomain config (domains, wordlist, "
+                              "threads, output_dir)")
+    mod_grp.add_argument("--ports",
+                         help="JSON active port-scan config (hosts, ports, "
+                              "banner, output_dir)")
+    mod_grp.add_argument("--tls",
+                         help="JSON TLS inventory config (hosts, ports, "
+                              "server_hostname, output_dir)")
+    mod_grp.add_argument("--vhost",
+                         help="JSON virtual-host config (url, hostnames, domain, "
+                              "wordlist, output_dir)")
     mod_grp.add_argument("--coverage",
                          help="JSON coverage-fuzz config (seed, iterations)")
     mod_grp.add_argument("--outcomes",

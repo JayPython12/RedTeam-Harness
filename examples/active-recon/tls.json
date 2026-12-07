@@ -1,0 +1,6 @@
+{
+  "hosts": ["example.com"],
+  "ports": [443, 8443],
+  "timeout": 5,
+  "output_dir": "recon_out"
+}

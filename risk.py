@@ -74,6 +74,10 @@ MODULE_RISK = {
     "database": "read",
     "mobile": "credential",
     "recon_api": "oob",
+    "subdomains": "read",
+    "ports": "read",
+    "tls": "read",
+    "vhost": "read",
     # State-changing by nature
     "authz": "read",          # escalated when an authz config is supplied
     "race": "state_change",

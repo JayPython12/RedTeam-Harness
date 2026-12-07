@@ -1,0 +1,7 @@
+{
+  "_comment": "Scope must include *.example.com, not just example.com.",
+  "domains": ["example.com"],
+  "threads": 10,
+  "timeout": 3,
+  "output_dir": "recon_out"
+}

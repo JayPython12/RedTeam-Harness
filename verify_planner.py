@@ -45,6 +45,18 @@ def main():
         "passive recon -> recon_api",
         top("certificate transparency and shodan")[0] == "recon_api"))
     results.append(check(
+        "active subdomains -> subdomains",
+        top("subdomain brute force")[0] == "subdomains"))
+    results.append(check(
+        "port scan -> ports",
+        top("open port scan nmap")[0] == "ports"))
+    results.append(check(
+        "tls certificate -> tls",
+        top("tls certificate expiry")[0] == "tls"))
+    results.append(check(
+        "vhost -> vhost",
+        top("virtual host header discovery")[0] == "vhost"))
+    results.append(check(
         "no match is explicit",
         planner.route("zzzz-not-a-module") == []))
     text, matches = planner.format_plan("exposed redis")

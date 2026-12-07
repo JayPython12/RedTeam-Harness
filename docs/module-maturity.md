@@ -23,7 +23,8 @@ python3 harness.py ... --profile stable
 
 Useful, but either protocol-specific, environment-dependent, or noisier:
 `protocol`, `websocket`, `cache_poison`, `nextjs_rce`, `race_smuggling`,
-`defi`, `defi_adv`, `defi_poc`, `oidc`, `database`, `mobile`, `recon_api`.
+`defi`, `defi_adv`, `defi_poc`, `oidc`, `database`, `mobile`, `recon_api`,
+`subdomains`, `ports`, `tls`, `vhost`.
 
 ## Known shallow areas
 
@@ -39,6 +40,10 @@ Useful, but either protocol-specific, environment-dependent, or noisier:
 | `database` | metadata-only unauth checks for Redis/Mongo/ES/CouchDB/Memcached; SQL banner reachability only. No auth attempts, writes, or document reads |
 | `mobile` | static APK/IPA only; AXML/Info.plist + string scanning. It does not install, run, or dynamically hook the app |
 | `recon_api` | passive OSINT (CT/RDAP/DNS/Shodan). It writes a target list but does not probe discovered hosts |
+| `subdomains` | active DNS brute-force; scope must include the subdomains (`*.example.com`), and wildcard answers are excluded |
+| `ports` | connect scan + banner/certificate checks; not a full nmap service/version fingerprint |
+| `tls` | leaf-certificate inventory and common misconfigurations; not a full chain/policy auditor |
+| `vhost` | Host-header differential; candidates must be in scope, and a different response is an inventory candidate, not a vulnerability |
 
 ## Why this matters
 

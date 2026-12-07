@@ -1,0 +1,7 @@
+{
+  "hosts": ["example.com"],
+  "ports": [21, 22, 25, 80, 443, 3306, 5432, 6379, 8080, 8443, 9200],
+  "timeout": 2,
+  "banner": true,
+  "output_dir": "recon_out"
+}
