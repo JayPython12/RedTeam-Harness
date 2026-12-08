@@ -1,0 +1,18 @@
+{
+  "outcomes": [
+    {
+      "surface": "POST /WebGoat/xxe/simple",
+      "risk_area": "XXE (in-band file read)",
+      "outcome": "needs_follow_up",
+      "evidence": "WebGoat returned lessonCompleted:true for an external-entity payload, proving parser acceptance, but the response did not contain file content; OOB was not tested.",
+      "module": "injection"
+    },
+    {
+      "surface": "POST /WebGoat/xxe/blind",
+      "risk_area": "XXE (OOB exfiltration)",
+      "outcome": "needs_follow_up",
+      "evidence": "Blind XXE was not tested end-to-end because no external-DTD callback endpoint was set up.",
+      "module": "injection"
+    }
+  ]
+}

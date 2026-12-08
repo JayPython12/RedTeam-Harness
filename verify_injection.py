@@ -132,7 +132,28 @@ bool_ok = bool(captured) and "boolean-blind" in captured[0][1]
 print(f"[{'PASS' if bool_ok else 'FAIL'}] SQLi boolean-blind differential: "
       f"findings={len(captured)}")
 
-all_ok = all([p1, p3, p4, p4b, p4c, p5, sqli_ok, bool_ok])
+class XXEResp:
+    status_code = 200
+    def __init__(self, text):
+        self.text = text
+
+class XXESession:
+    def __init__(self, body):
+        self.body = body
+    def post(self, *a, **kw):
+        return XXEResp(self.body)
+
+captured.clear()
+I.test_xxe("http://x/", XXESession("<html>127.0.0.1 localhost docs</html>"))
+xxe_fp_ok = not captured
+print(f"[{'PASS' if xxe_fp_ok else 'FAIL'}] localhost text is not XXE")
+
+captured.clear()
+I.test_xxe("http://x/", XXESession("root:x:0:0:root:/root:/bin/bash"))
+xxe_real_ok = any(item[0] == "CRITICAL" for item in captured)
+print(f"[{'PASS' if xxe_real_ok else 'FAIL'}] passwd shape still fires XXE")
+
+all_ok = all([p1, p3, p4, p4b, p4c, p5, sqli_ok, bool_ok, xxe_fp_ok, xxe_real_ok])
 # New SQLi families are present.
 payload_labels = {label for _payload, label in getattr(I, "SQLI_PAYLOADS", [])}
 new_labels = {"oracle_pipe_sleep", "sqlite_randomblob", "waf_mysql_version_comment",

@@ -34,6 +34,10 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         REQUESTS.append(("GET", self.path))
         q = parse_qs(urlparse(self.path).query).get("host", [""])[0]
+        if MODE == "reflect":
+            return self._send(f"<pre>{q}</pre>")
+        if MODE == "arith" and "7331" in q:
+            return self._send("<pre>51317</pre>")
         if MODE == "vuln" and "echo" in q:
             marker = q.split("echo", 1)[1].strip().split()[0]
             return self._send(f"<pre>{marker}</pre>")
@@ -43,6 +47,10 @@ class H(BaseHTTPRequestHandler):
         REQUESTS.append(("POST", self.path))
         n = int(self.headers.get("Content-Length", "0"))
         body = self.rfile.read(n).decode()
+        if MODE == "reflect":
+            return self._send(f"<pre>{body}</pre>")
+        if MODE == "arith" and "7331" in body:
+            return self._send("<pre>51317</pre>")
         if MODE == "vuln" and "echo" in body:
             marker = body.split("echo", 1)[1].strip().strip('"').split()[0]
             return self._send(f"<pre>{marker}</pre>")
@@ -93,6 +101,12 @@ def main():
         run_case("gate off -> no requests", "vuln",
                  [{"method": "GET", "path": "/ping", "param": "host"}], False,
                  lambda f: len(f) == 0 and not REQUESTS),
+        run_case("reflected payload only -> no finding", "reflect",
+                 [{"method": "GET", "path": "/ping", "param": "host"}], True,
+                 lambda f: len(f) == 0),
+        run_case("derived arithmetic output -> CRITICAL", "arith",
+                 [{"method": "GET", "path": "/ping", "param": "host"}], True,
+                 lambda f: any("arithmetic" in x["title"] for x in f)),
     ]
     labels = {label for _payload, label in C.payloads("rceTEST")}
     required = {"IFS echo", "quote-split echo", "brace expansion",

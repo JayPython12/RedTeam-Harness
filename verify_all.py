@@ -47,6 +47,7 @@ SUITES = [
     ("verify_csp.py", 150),
     ("verify_mutate.py", 120),
     ("verify_command_injection.py", 240),
+    ("verify_command_injection_shell_matrix.py", 60),
     ("verify_dependency_confusion.py", 180),
     ("verify_rce_paths.py", 120),
     ("verify_threat_model.py", 120),

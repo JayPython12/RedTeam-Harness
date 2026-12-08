@@ -19,6 +19,10 @@ identities*.json
 !examples/identities.json
 tokens*.json
 wallets*.json
+*.cookie
+cookies*.json
+lab-*.yaml
+lab-*.json
 
 # Passive recon output and engagement workspaces
 recon_out/

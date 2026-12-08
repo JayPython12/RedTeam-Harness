@@ -85,8 +85,8 @@ def payloads(marker, latex=False):
         (f"|echo {marker}", "pipe echo"),
         (f"&& echo {marker}", "and echo"),
         (f"|| echo {marker}", "or echo"),
-        (f"`echo {marker}`", "backtick echo"),
-        (f"$(echo {marker})", "dollar echo"),
+        (f";echo `echo {marker}`", "backtick echo"),
+        (f";echo $(echo {marker})", "dollar echo"),
         (f"%0aecho {marker}", "newline echo"),
         (f";printf {marker}", "semicolon printf"),
         (f";echo${{IFS}}{marker}", "IFS echo"),
@@ -102,6 +102,19 @@ def payloads(marker, latex=False):
             (f"\\write18{{echo {marker}}}", "latex write18"),
         ]
     return out
+
+
+def derived_payloads():
+    """Payloads whose expected output is not present in the request.
+
+    This avoids the reflection false positive where an app echoes the submitted
+    command (including a literal marker) without executing it.
+    """
+    return [
+        (";echo $((7331*7))", "arithmetic echo", "51317"),
+        ("|echo $((7331*7))", "arithmetic pipe", "51317"),
+        (";echo $(echo $((7331*7)))", "arithmetic substitution", "51317"),
+    ]
 
 
 def run(targets: List[str], cmd_injection: str = None, auth_token: str = None,
@@ -163,10 +176,31 @@ def run(targets: List[str], cmd_injection: str = None, auth_token: str = None,
                     continue
                 text = resp.text or ""
                 if marker in text and marker not in base_text:
+                    # Suppress pure reflection: if the marker appears only
+                    # inside the submitted payload, the app did not execute it.
+                    if payload in text and marker not in text.replace(payload, "", 1):
+                        continue
                     finding(
                         "CRITICAL",
                         f"OS command injection ({label})", url,
                         "command output marker reflected in the response",
+                        text[:350],
+                        request={"method": method, "url": url},
+                        response={"status": resp.status_code,
+                                  "excerpt": text[:300]})
+                    break
+
+            for payload, label, expected in derived_payloads():
+                resp, _, _ = _request(session, endpoint, base, param, payload,
+                                      transport)
+                if not resp:
+                    continue
+                text = resp.text or ""
+                if expected in text and expected not in base_text and                         expected not in payload:
+                    finding(
+                        "CRITICAL",
+                        f"OS command injection ({label})", url,
+                        "derived command output was not present in the request",
                         text[:350],
                         request={"method": method, "url": url},
                         response={"status": resp.status_code,
