@@ -43,6 +43,18 @@ entries:
     tags: [unix, waf-bypass]
     risk: destructive
     expected: MARKER
+  - id: cmd-quote-split
+    payload: ";echo 'M'A'R'K'E'R'"
+    context: shell
+    tags: [unix, waf-bypass]
+    risk: destructive
+    expected: MARKER
+  - id: cmd-brace-expansion
+    payload: ";{echo,MARKER}"
+    context: shell
+    tags: [unix, waf-bypass]
+    risk: destructive
+    expected: MARKER
   - id: cmd-windows-and
     payload: "& echo MARKER"
     context: shell

