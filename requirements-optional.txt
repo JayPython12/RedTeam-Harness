@@ -1,0 +1,25 @@
+# Optional harness features. Install only the groups you use.
+#
+# TLS certificate details in modules/ports.py and modules/tls.py.
+cryptography>=42.0
+#
+# DNS checks in modules/infra.py.
+dnspython>=2.6
+#
+# HTTP/2 protocol checks in modules/protocol_depth.py.
+h2>=4.1
+#
+# WebSocket checks in modules/websocket_attacks.py and race_smuggling.py.
+websocket-client>=1.7
+#
+# Browser-backed modules: auth_browser.py, runtime_harvest.py, dom_xss,
+# xss_context, xss_multi, upload_xss, and scripts/export_browser_cookies.py.
+# Also run: python3 -m playwright install chrome
+playwright>=1.45
+#
+# scripts/web3_wallet.py CREATE/CREATE2 helpers.
+rlp>=4.0
+#
+# Large optional dependency used by modules/defi_advanced.py for on-chain
+# checks. The module degrades gracefully when web3 is absent.
+# web3>=6.0

@@ -10,10 +10,17 @@ The operator must complete login manually. Cookie values are never printed.
 import argparse
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    print("playwright is required for cookie export. Install it with:\n"
+          "  pip install playwright\n"
+          "  python3 -m playwright install chrome", file=sys.stderr)
+    raise SystemExit(2)
 
 
 def main():

@@ -12,6 +12,9 @@ permission to test. The `--scope` file is not a formality; it is enforced.
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
+# Optional: browser, TLS, HTTP/2, WebSocket, wallet helpers
+pip install -r requirements-optional.txt
+python3 -m playwright install chrome   # only for browser-backed modules
 ```
 
 Python 3.11+.
