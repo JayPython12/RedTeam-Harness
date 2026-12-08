@@ -1,0 +1,20 @@
+{
+  "_comment": "Webhook SSRF: URL-bearing JSON body fields. Keep allow_state_change false until the mission explicitly approves writes.",
+  "confirm": true,
+  "allow_state_change": false,
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/api/settings/webhook",
+      "field": "url",
+      "body": {"name": "rt-probe", "enabled": true},
+      "headers": {"Content-Type": "application/json"}
+    },
+    {
+      "method": "PUT",
+      "path": "/api/integrations",
+      "field": "callback.url",
+      "body": {"type": "webhook"}
+    }
+  ]
+}

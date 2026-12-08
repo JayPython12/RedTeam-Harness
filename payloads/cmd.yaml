@@ -1,0 +1,62 @@
+surface: cmd
+version: 1
+entries:
+  - id: cmd-semicolon-echo
+    payload: ";echo MARKER"
+    context: shell
+    tags: [unix, marker]
+    risk: destructive
+    expected: MARKER
+  - id: cmd-pipe-echo
+    payload: "|echo MARKER"
+    context: shell
+    tags: [unix, marker]
+    risk: destructive
+    expected: MARKER
+  - id: cmd-and-echo
+    payload: "&& echo MARKER"
+    context: shell
+    tags: [unix, marker]
+    risk: destructive
+    expected: MARKER
+  - id: cmd-or-echo
+    payload: "|| echo MARKER"
+    context: shell
+    tags: [unix, marker]
+    risk: destructive
+    expected: MARKER
+  - id: cmd-backtick
+    payload: "`echo MARKER`"
+    context: shell
+    tags: [unix, marker]
+    risk: destructive
+    expected: MARKER
+  - id: cmd-dollar-paren
+    payload: "$(echo MARKER)"
+    context: shell
+    tags: [unix, marker]
+    risk: destructive
+    expected: MARKER
+  - id: cmd-ifs
+    payload: ";echo${IFS}MARKER"
+    context: shell
+    tags: [unix, waf-bypass]
+    risk: destructive
+    expected: MARKER
+  - id: cmd-windows-and
+    payload: "& echo MARKER"
+    context: shell
+    tags: [windows, marker]
+    risk: destructive
+    expected: MARKER
+  - id: cmd-powershell
+    payload: "; powershell -c echo MARKER"
+    context: shell
+    tags: [windows, powershell]
+    risk: destructive
+    expected: MARKER
+  - id: cmd-oob-dns
+    payload: ";nslookup MARKER.OOB_DOMAIN"
+    context: shell
+    tags: [oob, dns]
+    risk: oob

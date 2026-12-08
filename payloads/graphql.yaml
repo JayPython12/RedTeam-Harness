@@ -1,0 +1,33 @@
+surface: graphql
+version: 1
+entries:
+  - id: graphql-introspection
+    payload: '{__schema{queryType{name} mutationType{name} subscriptionType{name} types{name kind}}}'
+    context: query
+    tags: [introspection]
+    risk: read
+  - id: graphql-alias-batch
+    payload: '{a0:__typename a1:__typename a2:__typename a3:__typename a4:__typename}'
+    context: query
+    tags: [batching, rate-limit]
+    risk: read
+  - id: graphql-relay-node
+    payload: 'query($id:ID!){node(id:$id){__typename}}'
+    context: query
+    tags: [relay, idor]
+    risk: read
+  - id: graphql-pagination-first
+    payload: 'query($first:Int){users(first:$first){edges{node{__typename}}}}'
+    context: query
+    tags: [pagination]
+    risk: read
+  - id: graphql-pagination-after
+    payload: 'query($first:Int,$after:String){users(first:$first,after:$after){pageInfo{hasNextPage endCursor} edges{node{__typename}}}}'
+    context: query
+    tags: [pagination, cursor]
+    risk: read
+  - id: graphql-include-skip
+    payload: 'query($show:Boolean!){__typename @include(if:$show)}'
+    context: query
+    tags: [directive]
+    risk: read

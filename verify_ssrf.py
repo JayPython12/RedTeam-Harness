@@ -1,4 +1,5 @@
 import sys, threading, socket, importlib
+import requests
 sys.path.insert(0, ".")
 import modules.ssrf as S
 importlib.reload(S)
@@ -175,6 +176,27 @@ required_bypasses = {
 r8 = required_bypasses <= set(S.LOCALHOST_BYPASSES)
 print(f"[{'PASS' if r8 else 'FAIL'}] parser-bypass corpus present")
 
-all_ok = all([r1, r1b, r2, r3, r4, r5, r6, r7, r8])
+# Webhook SSRF: URL-bearing JSON body field returns metadata content.
+aws_body = b'{"AccessKeyId":"AKIAIOSFODNN7EXAMPLE","SecretAccessKey":"x"}'
+wh = Server(lambda raw: ("200 OK", "text/plain", aws_body))
+cfg = {"confirm": True, "allow_state_change": True,
+       "requests": [{"method": "POST", "path": "/", "field": "url",
+                     "body": {"name": "rt"}}]}
+captured.clear()
+S.test_webhook_ssrf(f"http://127.0.0.1:{wh.port}", requests.Session(), cfg,
+                    allow_state_change=True)
+r9 = any("Webhook SSRF" in title for _sev, title, _url, _payload in captured)
+print(f"[{'PASS' if r9 else 'FAIL'}] webhook SSRF JSON body leak detected")
+wh.close()
+
+wh = Server(lambda raw: ("200 OK", "text/plain", aws_body))
+captured.clear()
+S.test_webhook_ssrf(f"http://127.0.0.1:{wh.port}", requests.Session(), cfg,
+                    allow_state_change=False)
+r10 = not captured
+print(f"[{'PASS' if r10 else 'FAIL'}] webhook SSRF state-change gate")
+wh.close()
+
+all_ok = all([r1, r1b, r2, r3, r4, r5, r6, r7, r8, r9, r10])
 print("\nRESULT:", "ALL PASS" if all_ok else "FAILURES")
 sys.exit(0 if all_ok else 1)

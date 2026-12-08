@@ -37,8 +37,19 @@ class Handler(BaseHTTPRequestHandler):
             body = {}
         auth = self.headers.get("Authorization", "")
         query = (body.get("query") or "").lower()
+        variables = body.get("variables") or {}
 
-        if "adminusers" in query:
+        if "node(" in query and "users" not in query:
+            gid = variables.get("id", "VXNlcjox")
+            if MODE == "fixed":
+                ok = auth == "Bearer alice"
+            elif MODE == "relay_enum":
+                ok = True
+            else:
+                ok = bool(auth)
+            payload = ({"data": {"node": {"id": gid, "email": "alice@example.com"}}}
+                       if ok else {"errors": [{"message": "forbidden"}]})
+        elif "adminusers" in query:
             if MODE == "fixed":
                 ok = auth == "Bearer admin"
             elif MODE == "noauth":
@@ -46,6 +57,14 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 ok = bool(auth)
             payload = {"data": ADMIN} if ok else {"errors": [{"message": "forbidden"}]}
+        elif "users" in query:
+            first = int(variables.get("first") or 10)
+            if MODE == "pag_vuln":
+                count = 500 if first >= 100 else 10
+            else:
+                count = min(first, 10)
+            edges = [{"node": {"id": str(i)}} for i in range(count)]
+            payload = {"data": {"users": {"edges": edges}}}
         elif "user" in query:
             if MODE == "fixed":
                 ok = auth == "Bearer alice"
@@ -82,6 +101,16 @@ CFG = {"endpoint": "/graphql", "allow_state_change": False, "introspect": False,
 MUT_CFG = {"endpoint": "/graphql", "allow_state_change": False,
            "queries": [{"name": "del", "query": "mutation{deleteUser(id:1)}",
                         "expect": "owner_only"}]}
+
+RELAY_CFG = {"endpoint": "/graphql", "relay": {
+    "query": "query($id:ID!){node(id:$id){id email}}",
+    "ids": ["VXNlcjox"], "id_variable": "id", "adjacent": 2}}
+
+PAG_CFG = {"endpoint": "/graphql", "pagination": [{
+    "name": "users",
+    "query": "query($first:Int){users(first:$first){edges{node{id}}}}",
+    "variables": {"first": 1}, "limit_path": "first",
+    "limits": [10, 100, 1000], "max_expected": 50}]}
 
 
 def run_case(name, mode, cfg, check, want_posts=None):
@@ -124,6 +153,20 @@ def main():
                                for s, t, _ in c)),
         run_case("mutation gate: skipped without allow_state_change", "fixed",
                  MUT_CFG, lambda c: len(c) == 0, want_posts=0),
+        run_case("relay: adjacent global IDs return different objects -> MEDIUM",
+                 "relay_enum", RELAY_CFG,
+                 lambda c: any(s == "MEDIUM" and "Relay ID enumeration" in t
+                               for s, t, _ in c)),
+        run_case("relay: cross-account node access -> CRITICAL",
+                 "relay_enum", RELAY_CFG,
+                 lambda c: any(s == "CRITICAL" and "Relay cross-account" in t
+                               for s, t, _ in c)),
+        run_case("pagination: large first returns more than max -> MEDIUM",
+                 "pag_vuln", PAG_CFG,
+                 lambda c: any(s == "MEDIUM" and "pagination limit" in t
+                               for s, t, _ in c)),
+        run_case("pagination: capped page size -> 0", "fixed", PAG_CFG,
+                 lambda c: len(c) == 0),
     ]
     print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")
     return 0 if all(results) else 1

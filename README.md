@@ -1021,6 +1021,17 @@ object, and flags tester-equal or anonymous-equal data as CRITICAL. Mutations
 are skipped without `allow_state_change`. `"introspect": true` adds the schema
 type count as an INFO finding.
 
+Optional `relay` and `pagination` sections add:
+
+- Relay global-ID decode, adjacent-ID enumeration, and cross-account/anonymous
+  node checks
+- `first`/`last`/`limit`/`offset`/`pageSize` growth checks against a configured
+  `max_expected`, with object-count evidence
+
+```bash
+python3 harness.py -t https://api.example --modules graphql_authz   --identities examples/identities.json   --graphql examples/graphql-pagination.json
+```
+
 ### Stateful business logic
 
 ```bash
@@ -1044,6 +1055,17 @@ Proves SSRF by extracting a cloud credential/token (AWS IMDSv1/v2, GCP, Azure)
 and redacting it in the report. A metadata marker without credentials is HIGH.
 Blind SSRF is not claimed without an OOB listener; `--oob` reports that a probe
 was sent.
+
+For webhook fields, use the main `ssrf` module with `--webhook`:
+
+```bash
+python3 harness.py -t https://api.example --modules ssrf   --webhook examples/ssrf-webhook.json --oob-auto --allow-risk state_change
+```
+
+It substitutes the URL into JSON body fields such as `url`, `webhook_url`, or
+nested paths like `callback.url`, then confirms via OOB or metadata content in
+the response. POST/PUT/PATCH is gated by both `allow_state_change: true` in the
+config and the mission risk approval.
 
 ### JWT audit
 

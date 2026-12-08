@@ -19,9 +19,22 @@ Config (--graphql graphql.json), identities via --identities:
      "variables": {"id": "1"}, "expect": "owner_only"},
     {"name": "adminUsers", "query": "{adminUsers{id email}}",
      "expect": "admin_only"}
+  ],
+  "relay": {
+    "query": "query($id:ID!){node(id:$id){... on User{id email}}}",
+    "ids": ["VXNlcjox"],
+    "id_variable": "id",
+    "adjacent": 3
+  },
+  "pagination": [
+    {"name": "users",
+     "query": "query($first:Int){users(first:$first){edges{node{id}}}}",
+     "variables": {"first": 1}, "limit_path": "first",
+     "limits": [10, 100, 1000, 10000], "max_expected": 100}
   ]
 }
 """
+import base64
 import json
 from typing import List
 from urllib.parse import urljoin
@@ -77,6 +90,112 @@ def _data(payload):
         return None
     data = payload.get("data")
     return data if data else None
+
+
+def _count_objects(data):
+    if isinstance(data, list):
+        return len(data)
+    if isinstance(data, dict):
+        for key in ("edges", "nodes", "items", "results"):
+            value = data.get(key)
+            if isinstance(value, list):
+                return len(value)
+        # Connections are often nested under the field name:
+        # {"users": {"edges": [...]}}
+        counts = [_count_objects(value) for value in data.values()]
+        return max(counts) if counts else 1
+    return 0
+
+
+def _relay_decode(global_id):
+    try:
+        raw = global_id.encode()
+        raw += b"=" * (-len(raw) % 4)
+        decoded = base64.urlsafe_b64decode(raw).decode("utf-8", "replace")
+        if ":" in decoded:
+            type_name, inner = decoded.split(":", 1)
+            return type_name, inner
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def _relay_encode(type_name, inner):
+    raw = f"{type_name}:{inner}".encode()
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def _test_relay(url, relay, owner, tester):
+    query = relay.get("query")
+    ids = relay.get("ids") or []
+    var = relay.get("id_variable") or "id"
+    adjacent = max(0, int(relay.get("adjacent") or 3))
+    if not query or not ids:
+        return
+    for global_id in ids:
+        base_data = _data(_gql(url, query, {var: global_id}, owner))
+        if not base_data:
+            continue
+        decoded = _relay_decode(global_id)
+        if decoded:
+            type_name, inner = decoded
+            finding("INFO", "GraphQL Relay global ID decoded", url,
+                    f"{global_id} -> {type_name}:{inner}",
+                    json.dumps(base_data)[:300])
+            if inner.isdigit() and adjacent:
+                changed = []
+                for offset in range(1, adjacent + 1):
+                    for candidate in (str(int(inner) + offset),
+                                      str(max(0, int(inner) - offset))):
+                        candidate_id = _relay_encode(type_name, candidate)
+                        candidate_data = _data(_gql(
+                            url, query, {var: candidate_id}, owner))
+                        if candidate_data and candidate_data != base_data:
+                            changed.append(candidate)
+                if changed:
+                    finding("MEDIUM", "GraphQL Relay ID enumeration",
+                            url,
+                            f"adjacent IDs returned different objects: {changed[:6]}",
+                            json.dumps(base_data)[:300])
+        if tester is not None:
+            tester_data = _data(_gql(url, query, {var: global_id}, tester))
+            if tester_data == base_data:
+                finding("CRITICAL", "GraphQL Relay cross-account access",
+                        url, f"tester received node {global_id}",
+                        json.dumps(tester_data)[:400])
+            elif tester_data:
+                finding("MEDIUM", "GraphQL Relay cross-identity data differs",
+                        url, f"node {global_id}",
+                        json.dumps(tester_data)[:300])
+        anonymous = _data(_gql(url, query, {var: global_id}, None))
+        if anonymous == base_data:
+            finding("CRITICAL", "GraphQL Relay unauthenticated access",
+                    url, f"anonymous received node {global_id}",
+                    json.dumps(anonymous)[:400])
+
+
+def _test_pagination(url, specs, owner):
+    for spec in specs or []:
+        query = spec.get("query")
+        if not query:
+            continue
+        variables = dict(spec.get("variables") or {})
+        path = spec.get("limit_path") or "first"
+        limits = spec.get("limits") or [10, 100, 1000, 10000]
+        max_expected = int(spec.get("max_expected") or 100)
+        name = spec.get("name") or path
+        baseline_vars = {**variables, path: limits[0]}
+        baseline_data = _data(_gql(url, query, baseline_vars, owner))
+        baseline_count = _count_objects(baseline_data)
+        for limit in limits[1:]:
+            current = {**variables, path: limit}
+            data = _data(_gql(url, query, current, owner))
+            count = _count_objects(data)
+            if count > max_expected and count > baseline_count:
+                finding("MEDIUM", f"GraphQL pagination limit not enforced: {name}",
+                        url, f"{path}={limit} returned {count} object(s)",
+                        json.dumps(data)[:300])
+                break
 
 
 def run(targets: List[str], auth_token: str = None, identities: str = None,
@@ -154,6 +273,9 @@ def run(targets: List[str], auth_token: str = None, identities: str = None,
                 finding("CRITICAL", f"GraphQL unauthenticated access: {name}", url,
                         "anonymous request returned the baseline data object",
                         json.dumps(_data(a_payload))[:400])
+
+        _test_relay(url, cfg.get("relay") or {}, owner, tester)
+        _test_pagination(url, cfg.get("pagination") or [], owner)
 
     return FINDINGS
 

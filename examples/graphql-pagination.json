@@ -1,0 +1,21 @@
+{
+  "_comment": "GraphQL Relay-ID and pagination checks. Replace IDs/queries with target schema fields. Read-only: queries only.",
+  "endpoint": "/graphql",
+  "allow_state_change": false,
+  "relay": {
+    "query": "query($id:ID!){node(id:$id){... on User{id email}}}",
+    "ids": ["VXNlcjox"],
+    "id_variable": "id",
+    "adjacent": 3
+  },
+  "pagination": [
+    {
+      "name": "users",
+      "query": "query($first:Int){users(first:$first){edges{node{id}}}}",
+      "variables": {"first": 1},
+      "limit_path": "first",
+      "limits": [10, 100, 1000, 10000],
+      "max_expected": 100
+    }
+  ]
+}

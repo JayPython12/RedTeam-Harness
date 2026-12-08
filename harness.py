@@ -370,6 +370,7 @@ def run_module(name, mod, targets, args, all_findings):
             "graphql": getattr(args, "graphql", None),
             "flow": getattr(args, "flow", None),
             "ssrf": getattr(args, "ssrf", None),
+            "webhook": getattr(args, "webhook", None),
             "upload": getattr(args, "upload", None),
             "shadow": getattr(args, "shadow", None),
             "ai": getattr(args, "ai", None),
@@ -797,6 +798,9 @@ def main():
                          help="JSON stateful flow config (steps, skip, mutations)")
     mod_grp.add_argument("--ssrf",
                          help="JSON SSRF proof config (requests, param, metadata_base)")
+    mod_grp.add_argument("--webhook",
+                         help="JSON webhook-SSRF config (confirm, allow_state_change, "
+                              "requests with path/field/body)")
     mod_grp.add_argument("--upload",
                          help="JSON upload config (confirm, allow_state_change, endpoints)")
     mod_grp.add_argument("--shadow",

@@ -87,6 +87,7 @@ SUITES = [
     ("verify_vhost.py", 120),
     ("verify_web3_wallet.py", 120),
     ("verify_planner.py", 60),
+    ("verify_payloads.py", 60),
     ("verify_oob.py", 150),
     ("verify_oob_ext.py", 150),
     ("verify_blind_xss.py", 150),
