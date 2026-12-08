@@ -700,6 +700,10 @@ falls back to a 5-second timing oracle. LaTeX injection (`\input`, `\write18`)
 is opt-in with `"latex": true`. POST/JSON endpoints require
 `allow_state_change`.
 
+Optional `"headers"` at the top level supplies session/auth headers, and an
+endpoint-level `"body"` object carries extra form/JSON fields (for example a
+required `Submit` button). Use a lab or owned account cookie; do not commit it.
+
 ### Dependency confusion
 
 ```bash

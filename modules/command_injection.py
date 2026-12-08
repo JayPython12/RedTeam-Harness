@@ -69,10 +69,12 @@ def _request(session, endpoint, base, param, value, transport):
     if method == "GET":
         return session.get(_with_param(url, param, value), headers=headers,
                            timeout=20, verify=False), url, method
+    extra = dict(endpoint.get("body") or {})
+    extra[param] = value
     if transport == "json":
-        return session.request(method, url, json={param: value},
+        return session.request(method, url, json=extra,
                                headers=headers, timeout=20, verify=False), url, method
-    return session.request(method, url, data={param: value},
+    return session.request(method, url, data=extra,
                            headers=headers, timeout=20, verify=False), url, method
 
 
@@ -124,6 +126,7 @@ def run(targets: List[str], cmd_injection: str = None, auth_token: str = None,
 
     session = requests.Session()
     session.headers.update({"User-Agent": "Mozilla/5.0 (Pentest; RedTeam/1.0)"})
+    session.headers.update(cfg.get("headers") or {})
     if auth_token:
         session.headers["Authorization"] = f"Bearer {auth_token}"
 
