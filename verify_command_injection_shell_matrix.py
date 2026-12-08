@@ -16,7 +16,7 @@ import modules.command_injection as C
 def run(shell, payload):
     proc = subprocess.run([shell, "-c", "true" + payload],
                           capture_output=True, text=True, timeout=10)
-    return proc.stdout or ""
+    return proc.stdout or "", proc.returncode
 
 
 def main():
@@ -28,28 +28,31 @@ def main():
         return 0
 
     payloads = {label: payload for payload, label in C.payloads(marker)}
-    always = {
-        label: payloads[label]
-        for label in ("semicolon echo", "pipe echo", "IFS echo",
-                      "quote-split echo", "backtick echo", "dollar echo")
-    }
-    always["newline echo"] = "\necho " + marker
-    brace = ";{echo," + marker + "}"
+    always_labels = ("semicolon echo", "pipe echo", "IFS echo",
+                     "parameter IFS echo", "quote-split echo",
+                     "backtick echo", "dollar echo", "newline echo")
+    missing = set(always_labels) - set(payloads)
+    if missing:
+        print(f"[FAIL] module is missing payload labels: {sorted(missing)}")
+        return 1
+    always = {label: payloads[label] for label in always_labels}
+    assert "\n" in always["newline echo"] and "%0a" not in always["newline echo"]
+    brace = payloads["brace expansion"]
 
     results = []
     for shell in shells:
         name = shell.rsplit("/", 1)[-1]
         for label, payload in always.items():
-            if name == "zsh" and label == "IFS echo":
-                # zsh does not word-split unquoted ${IFS}; this is a documented
-                # shell difference, not a harness failure.
+            if name == "zsh" and label in ("IFS echo", "parameter IFS echo"):
+                # zsh does not word-split unquoted ${IFS}; documented difference.
                 continue
-            out = run(shell, payload)
-            ok = marker in out
-            results.append((f"{name}: {label}", ok))
-        brace_ok = marker in run(shell, brace)
+            out, rc = run(shell, payload)
+            ok = marker in out and rc == 0
+            results.append((f"{shell} ({name}): {label}", ok))
+        brace_out, brace_rc = run(shell, brace)
+        brace_ok = marker in brace_out and brace_rc == 0
         if name == "bash":
-            results.append((f"{name}: brace expansion", brace_ok))
+            results.append((f"{shell} ({name}): brace expansion", brace_ok))
 
     derived = C.derived_payloads()
     derived_ok = all(expected not in payload

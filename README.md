@@ -1249,6 +1249,8 @@ a negative control. Includes CLI → dispatch → finding → report end-to-end,
 scope/egress enforcement, mission/risk/audit gates, executable reproduction,
 claims verification, and independent EIP-712 signature recovery.
 
+Local lab validation results and open items: `docs/validation.md`.
+
 ## Bug bounty reality check
 
 This is a **triage and coverage accelerator**, not an autonomous bug-finder.

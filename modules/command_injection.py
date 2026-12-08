@@ -18,6 +18,7 @@ Config (--cmd-injection cmd.json):
   "latex": false
 }
 """
+import html
 import json
 import secrets
 import time
@@ -87,7 +88,7 @@ def payloads(marker, latex=False):
         (f"|| echo {marker}", "or echo"),
         (f";echo `echo {marker}`", "backtick echo"),
         (f";echo $(echo {marker})", "dollar echo"),
-        (f"%0aecho {marker}", "newline echo"),
+        (f"\necho {marker}", "newline echo"),
         (f";printf {marker}", "semicolon printf"),
         (f";echo${{IFS}}{marker}", "IFS echo"),
         (f";echo ${{IFS}}{marker}", "parameter IFS echo"),
@@ -113,7 +114,10 @@ def derived_payloads():
     return [
         (";echo $((7331*7))", "arithmetic echo", "51317"),
         ("|echo $((7331*7))", "arithmetic pipe", "51317"),
+        (";echo `echo $((7331*7))`", "arithmetic backtick", "51317"),
         (";echo $(echo $((7331*7)))", "arithmetic substitution", "51317"),
+        (";echo${IFS}$((7331*7))", "arithmetic IFS", "51317"),
+        (";echo ${IFS}$((7331*7))", "arithmetic parameter IFS", "51317"),
     ]
 
 
@@ -175,19 +179,27 @@ def run(targets: List[str], cmd_injection: str = None, auth_token: str = None,
                 if not resp:
                     continue
                 text = resp.text or ""
-                if marker in text and marker not in base_text:
-                    # Suppress pure reflection: if the marker appears only
-                    # inside the submitted payload, the app did not execute it.
-                    if payload in text and marker not in text.replace(payload, "", 1):
+                norm = html.unescape(text)
+                base_norm = html.unescape(base_text)
+                norm_payload = html.unescape(payload)
+                if marker in norm and marker not in base_norm:
+                    # Suppress pure reflection, including HTML/JSON-escaped
+                    # reflection. If the marker appears only inside the echoed
+                    # payload, the app did not execute it.
+                    reflected = norm_payload in norm
+                    outside = norm.replace(norm_payload, "", 1)
+                    if reflected and marker not in outside:
                         continue
+                    # Literal marker is not proof; keep it as a candidate.
                     finding(
-                        "CRITICAL",
-                        f"OS command injection ({label})", url,
-                        "command output marker reflected in the response",
+                        "MEDIUM",
+                        f"Possible OS command injection ({label})", url,
+                        "literal marker present; confirm with a derived output",
                         text[:350],
                         request={"method": method, "url": url},
                         response={"status": resp.status_code,
-                                  "excerpt": text[:300]})
+                                  "excerpt": text[:300]},
+                        confidence="candidate")
                     break
 
             for payload, label, expected in derived_payloads():
@@ -196,7 +208,10 @@ def run(targets: List[str], cmd_injection: str = None, auth_token: str = None,
                 if not resp:
                     continue
                 text = resp.text or ""
-                if expected in text and expected not in base_text and                         expected not in payload:
+                norm = html.unescape(text)
+                base_norm = html.unescape(base_text)
+                if expected in norm and expected not in base_norm and \
+                        expected not in payload:
                     finding(
                         "CRITICAL",
                         f"OS command injection ({label})", url,

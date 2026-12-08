@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Behavioural test for command injection canary checks."""
 import contextlib
+import html
 import importlib
 import io
 import json
@@ -36,6 +37,8 @@ class H(BaseHTTPRequestHandler):
         q = parse_qs(urlparse(self.path).query).get("host", [""])[0]
         if MODE == "reflect":
             return self._send(f"<pre>{q}</pre>")
+        if MODE == "reflect_html":
+            return self._send(f"<pre>{html.escape(q)}</pre>")
         if MODE == "arith" and "7331" in q:
             return self._send("<pre>51317</pre>")
         if MODE == "vuln" and "echo" in q:
@@ -49,6 +52,8 @@ class H(BaseHTTPRequestHandler):
         body = self.rfile.read(n).decode()
         if MODE == "reflect":
             return self._send(f"<pre>{body}</pre>")
+        if MODE == "reflect_html":
+            return self._send(f"<pre>{html.escape(body)}</pre>")
         if MODE == "arith" and "7331" in body:
             return self._send("<pre>51317</pre>")
         if MODE == "vuln" and "echo" in body:
@@ -89,12 +94,13 @@ def main():
     results = [
         run_case("GET echo canary", "vuln",
                  [{"method": "GET", "path": "/ping", "param": "host"}], True,
-                 lambda f: any(x["severity"] == "CRITICAL" and "semicolon" in x["title"]
-                               for x in f)),
+                 lambda f: any(x["severity"] in ("MEDIUM", "CRITICAL")
+                               and "semicolon" in x["title"] for x in f)),
         run_case("POST JSON canary", "vuln",
                  [{"method": "POST", "path": "/ping", "param": "host",
                    "transport": "json"}], True,
-                 lambda f: any(x["severity"] == "CRITICAL" for x in f)),
+                 lambda f: any(x["severity"] in ("MEDIUM", "CRITICAL")
+                               for x in f)),
         run_case("fixed echo -> no finding", "fixed",
                  [{"method": "GET", "path": "/ping", "param": "host"}], True,
                  lambda f: len(f) == 0),
@@ -102,6 +108,9 @@ def main():
                  [{"method": "GET", "path": "/ping", "param": "host"}], False,
                  lambda f: len(f) == 0 and not REQUESTS),
         run_case("reflected payload only -> no finding", "reflect",
+                 [{"method": "GET", "path": "/ping", "param": "host"}], True,
+                 lambda f: len(f) == 0),
+        run_case("HTML-escaped reflection -> no finding", "reflect_html",
                  [{"method": "GET", "path": "/ping", "param": "host"}], True,
                  lambda f: len(f) == 0),
         run_case("derived arithmetic output -> CRITICAL", "arith",
