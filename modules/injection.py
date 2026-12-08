@@ -755,10 +755,15 @@ def test_ssti(url: str, session: requests.Session, params: List[Dict]):
             else:
                 r = session.post(url, data={param["name"]: probe},
                                  verify=False, timeout=8)
-            if r.status_code >= 500 and any(
-                    word in (r.text or "").lower()
-                    for word in ("template", "syntax error", "parse error",
-                                 "unexpected token")):
+            lowered = (r.text or "").lower()
+            template_error = any(
+                word in lowered for word in
+                ("template", "jinja", "twig", "freemarker", "velocity",
+                 "thymeleaf", "razor", "handlebars", "unexpected token"))
+            sql_error = any(
+                re.search(pattern, r.text or "", re.IGNORECASE)
+                for pattern in SQLI_ERROR_PATTERNS)
+            if r.status_code >= 500 and template_error and not sql_error:
                 finding("MEDIUM", f"SSTI parser error (candidate): {param['name']}",
                         url, probe, (r.text or "")[:250])
         except Exception:
