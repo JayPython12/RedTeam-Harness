@@ -72,6 +72,18 @@ def ssti_body(raw):
 p4 = run_case("real SSTI result in body", ssti, True, query="q=test",
               body_fn=ssti_body)
 
+# 4b. Modern XSS payload reflection — must fire
+modern = b'<html><body><input autofocus onfocus=alert(1)></body></html>'
+p4b = run_case("modern XSS payload reflection", modern, True, query="q=test")
+
+# 4c. Engine-specific SSTI (Thymeleaf *{7331*7}) — must fire
+thymeleaf = b'<html><body>Result: 0</body></html>'
+def thymeleaf_body(raw):
+    return (b"<html><body>Result: 51317</body></html>"
+            if (b"7331%2A7" in raw or b"7331*7" in raw) else thymeleaf)
+p4c = run_case("Thymeleaf SSTI result in body", thymeleaf, True, query="q=test",
+               body_fn=thymeleaf_body)
+
 # 5. File with root:/bin content — must fire (path traversal / LFI)
 lfi = b'root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:/usr/sbin:/usr/sbin/nologin'
 p5 = run_case("real /etc/passwd content", lfi, True)
@@ -120,6 +132,12 @@ bool_ok = bool(captured) and "boolean-blind" in captured[0][1]
 print(f"[{'PASS' if bool_ok else 'FAIL'}] SQLi boolean-blind differential: "
       f"findings={len(captured)}")
 
-all_ok = all([p1, p3, p4, p5, sqli_ok, bool_ok])
+all_ok = all([p1, p3, p4, p4b, p4c, p5, sqli_ok, bool_ok])
+# New SQLi families are present.
+payload_labels = {label for _payload, label in getattr(I, "SQLI_PAYLOADS", [])}
+new_labels = {"oracle_pipe_sleep", "sqlite_randomblob", "waf_mysql_version_comment",
+              "nosql_where_sleep", "nosql_auth_bypass"}
+print(f"[{'PASS' if new_labels <= payload_labels else 'FAIL'}] new SQLi payloads present")
+all_ok = all_ok and new_labels <= payload_labels
 print("\nRESULT:", "ALL PASS" if all_ok else "FAILURES")
 sys.exit(0 if all_ok else 1)

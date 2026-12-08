@@ -20,11 +20,12 @@ class OIDCServer:
     """Minimal Keycloak-shaped mock with switchable weaknesses."""
 
     def __init__(self, weak_redirect=True, weak_cors=True, weak_jwks=True,
-                 weak_config=True):
+                 weak_config=True, weak_logout=False):
         self.weak_redirect = weak_redirect
         self.weak_cors = weak_cors
         self.weak_jwks = weak_jwks
         self.weak_config = weak_config
+        self.weak_logout = weak_logout
         self.requests = []
         outer = self
 
@@ -64,6 +65,7 @@ class OIDCServer:
                         "token_endpoint": f"{origin}/realms/{REALM}/protocol/openid-connect/token",
                         "userinfo_endpoint": f"{origin}/realms/{REALM}/protocol/openid-connect/userinfo",
                         "jwks_uri": f"{origin}/realms/{REALM}/protocol/openid-connect/certs",
+                        "end_session_endpoint": f"{origin}/realms/{REALM}/protocol/openid-connect/logout",
                         "response_types_supported": ["code"],
                         "grant_types_supported": ["authorization_code"],
                         "code_challenge_methods_supported": ["S256"],
@@ -85,6 +87,13 @@ class OIDCServer:
                     if outer.weak_redirect and host == CANARY:
                         return self._send(302, headers={"Location": redirect})
                     return self._send(400, b"Invalid parameter: redirect_uri")
+                if path == f"/realms/{REALM}/protocol/openid-connect/logout":
+                    query = parse_qs(parsed.query)
+                    redirect = (query.get("post_logout_redirect_uri") or [""])[0]
+                    host = urlparse(redirect).netloc
+                    if outer.weak_logout and host == CANARY:
+                        return self._send(302, headers={"Location": redirect})
+                    return self._send(400, b"Invalid post_logout_redirect_uri")
                 if path == f"/realms/{REALM}/protocol/openid-connect/token":
                     origin = self.headers.get("Origin")
                     if origin and outer.weak_cors:
@@ -165,6 +174,22 @@ safe = OIDCServer(weak_redirect=False, weak_cors=False, weak_jwks=False,
                   weak_config=False)
 results.append(run_case("safe OIDC server", safe, {"HIGH": 0, "MEDIUM": 0}))
 safe.close()
+
+# 3. Redirect validated, logout redirect not validated.
+logout = OIDCServer(weak_redirect=False, weak_cors=False, weak_jwks=False,
+                    weak_config=False, weak_logout=True)
+O.FINDINGS.clear()
+O.test_redirect_uri(
+    {"authorization_endpoint":
+        f"{logout.base}/realms/{REALM}/protocol/openid-connect/auth",
+     "end_session_endpoint":
+        f"{logout.base}/realms/{REALM}/protocol/openid-connect/logout"},
+    f"{logout.base}", {"client_id": "console"},
+    __import__("requests").Session())
+logout_ok = any("post_logout_redirect_uri" in f["title"] for f in O.FINDINGS)
+print(f"[{'PASS' if logout_ok else 'FAIL'}] post_logout_redirect_uri canary fires")
+results.append(logout_ok)
+logout.close()
 
 print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")
 sys.exit(0 if all(results) else 1)

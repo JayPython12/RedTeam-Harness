@@ -156,6 +156,25 @@ r6 = bool(captured)
 print(f"[{'PASS' if r6 else 'FAIL'}] detector fires on metadata content: "
       f"expected=True got={r6}")
 
-all_ok = all([r1, r1b, r2, r3, r4, r5, r6])
+# GCP/Azure token JSON is a credential response, not a generic access_token field.
+S._DEADLINE["at"] = None
+S._MAX_REQUESTS["n"] = 0
+captured.clear()
+S.test_ssrf_param(
+    "http://127.0.0.1/", "url",
+    "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
+    FakeSession(b'{"access_token":"x","expires_in":3600,"token_type":"Bearer"}'))
+r7 = bool(captured)
+print(f"[{'PASS' if r7 else 'FAIL'}] detector fires on cloud token JSON: "
+      f"expected=True got={r7}")
+
+required_bypasses = {
+    "http://127.0.0.1.nip.io", "http://127.0.0.1@evil.com",
+    "http://[::ffff:127.0.0.1]", "http://2130706433",
+}
+r8 = required_bypasses <= set(S.LOCALHOST_BYPASSES)
+print(f"[{'PASS' if r8 else 'FAIL'}] parser-bypass corpus present")
+
+all_ok = all([r1, r1b, r2, r3, r4, r5, r6, r7, r8])
 print("\nRESULT:", "ALL PASS" if all_ok else "FAILURES")
 sys.exit(0 if all_ok else 1)

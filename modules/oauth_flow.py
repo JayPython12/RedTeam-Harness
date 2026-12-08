@@ -114,6 +114,10 @@ def run(targets: List[str], auth_token: str = None, oauth: str = None,
             "backslash": f"https:\\\\{attacker}/callback",
             "encoded slash": f"https://{attacker}%2f.callback",
             "at confusion": f"https://{attacker}@{_host(redirect_uri)}/callback",
+            "double slash": f"https://{attacker}//callback",
+            "fragment": f"{redirect_uri}#@{attacker}",
+            "port": f"https://{attacker}:443/callback",
+            "trailing dot": f"https://{attacker}./callback",
         }
         oob_token = None
         if oob is not None:

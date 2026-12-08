@@ -211,39 +211,72 @@ def test_redirect_uri(metadata, metadata_url, params, session):
         print("   [~] redirect_uri check skipped: no client_id recovered")
         return
     scope = params.get("scope") or "openid"
-    query = {
-        "client_id": client_id,
-        "response_type": "code",
-        "scope": scope,
-        "redirect_uri": CANARY_REDIRECT,
-        "state": uuid.uuid4().hex,
-        "nonce": uuid.uuid4().hex,
-    }
-    url = auth_ep + ("&" if "?" in auth_ep else "?") + urlencode(query)
-    try:
-        response = _get(session, url)
-    except Exception:
-        return
-    location = response.headers.get("Location") or ""
-    if location:
+    target_host = urlparse(auth_ep).hostname or ""
+    variants = [
+        ("exact canary", CANARY_REDIRECT),
+        ("subdomain canary", f"https://{target_host}.{CANARY_HOST}/callback"),
+        ("userinfo canary", f"https://{target_host}@{CANARY_HOST}/callback"),
+        ("scheme-relative", f"//{CANARY_HOST}/callback"),
+        ("query next", f"{CANARY_REDIRECT}?next=https://{target_host}/"),
+        ("encoded slash", f"https://{CANARY_HOST}%2f.callback"),
+    ]
+    for label, redirect in variants:
+        query = {
+            "client_id": client_id,
+            "response_type": "code",
+            "scope": scope,
+            "redirect_uri": redirect,
+            "state": uuid.uuid4().hex,
+            "nonce": uuid.uuid4().hex,
+        }
+        url = auth_ep + ("&" if "?" in auth_ep else "?") + urlencode(query)
+        try:
+            response = _get(session, url)
+        except Exception:
+            continue
+        location = response.headers.get("Location") or ""
         host = urlparse(location).netloc
-        if host == CANARY_HOST or host.endswith("." + CANARY_HOST):
+        if location and (host == CANARY_HOST or
+                         host.endswith("." + CANARY_HOST)):
             finding(
-                "HIGH", "OIDC redirect_uri is not validated",
+                "HIGH", f"OIDC redirect_uri is not validated ({label})",
                 auth_ep,
-                f"client_id={client_id} redirect_uri={CANARY_REDIRECT} "
+                f"client_id={client_id} redirect_uri={redirect} "
                 f"-> {location[:160]}",
                 "An attacker-controlled redirect_uri can receive authorization "
                 "codes or access tokens.")
             return
-    if response.status_code in (200, 400) and \
-            ("invalid redirect" in response.text.lower()
-             or "invalid_redirect" in response.text.lower()):
-        print("   [-] redirect_uri rejected (expected)")
-    else:
-        print(f"   [*] redirect_uri canary not accepted "
+        if response.status_code in (200, 400) and (
+                "invalid redirect" in response.text.lower()
+                or "invalid_redirect" in response.text.lower()):
+            continue
+        print(f"   [*] redirect_uri {label} not accepted "
               f"(status={response.status_code}, location={location[:80] or '-'})")
 
+    end_session = metadata.get("end_session_endpoint")
+    if end_session and client_id:
+        query = {
+            "client_id": client_id,
+            "post_logout_redirect_uri": CANARY_REDIRECT,
+            "state": uuid.uuid4().hex,
+        }
+        url = end_session + ("&" if "?" in end_session else "?") + urlencode(query)
+        try:
+            response = _get(session, url)
+        except Exception:
+            response = None
+        location = (response.headers.get("Location") or "") if response else ""
+        host = urlparse(location).netloc
+        if location and (host == CANARY_HOST or
+                         host.endswith("." + CANARY_HOST)):
+            finding(
+                "HIGH", "OIDC post_logout_redirect_uri is not validated",
+                end_session,
+                f"client_id={client_id} post_logout_redirect_uri={CANARY_REDIRECT} "
+                f"-> {location[:160]}",
+                "Logout can redirect to an attacker-controlled origin.")
+        else:
+            print("   [-] post_logout_redirect_uri canary not accepted")
 
 def test_cors(endpoint, session, label="token endpoint"):
     if not endpoint:
