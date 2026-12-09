@@ -45,6 +45,18 @@ why `cmd_injection` gained a configurable `direct: true` mode with
 The harness `authz` module reports six CRITICAL findings from this config.
 Card and phone values are redacted in the evidence.
 
+## Ground-truth bench
+
+`../expected/brokencrystals-expected.json` lists the benchmark issues this
+evidence should cover. `bench.py` scores the confirmed PoC results against it:
+
+```bash
+python3 bench.py
+# expected=12 confirmed=12 recall=100% precision_extra=0
+```
+
+This makes the lab a recall/precision check rather than a set of self-tests.
+
 ## Reproduce
 
 ```bash

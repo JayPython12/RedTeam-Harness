@@ -1,0 +1,19 @@
+{
+  "lab": "Broken Crystals",
+  "intentionally_vulnerable": true,
+  "source": "NeuraLegion/brokencrystals benchmark; local lab only",
+  "expected": [
+    { "id": "command_execution", "severity": "CRITICAL", "class": "command-execution" },
+    { "id": "command_passwd_read", "severity": "CRITICAL", "class": "command-execution" },
+    { "id": "arbitrary_file_read", "severity": "CRITICAL", "class": "path-traversal" },
+    { "id": "ssti_math", "severity": "CRITICAL", "class": "ssti" },
+    { "id": "ssti_rce", "severity": "CRITICAL", "class": "ssti" },
+    { "id": "xxe_file_read", "severity": "CRITICAL", "class": "xxe" },
+    { "id": "secret_exposure", "severity": "HIGH", "class": "secret-exposure" },
+    { "id": "open_redirect", "severity": "HIGH", "class": "open-redirect" },
+    { "id": "bola_userinfo", "severity": "CRITICAL", "class": "authz" },
+    { "id": "bola_adminpermission", "severity": "CRITICAL", "class": "authz" },
+    { "id": "bola_user_by_id", "severity": "CRITICAL", "class": "authz" },
+    { "id": "unauth_fullinfo", "severity": "CRITICAL", "class": "exposure" }
+  ]
+}
