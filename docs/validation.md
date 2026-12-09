@@ -20,7 +20,7 @@ vulnerable labs, not bounty targets.
 | `cmd_injection` (direct) | Broken Crystals, `/api/spawn` | `sha256:3bc197f0...` | `07d14ca` | **CRITICAL confirmed** | `command=id` -> `uid=1000(node)`; `command=cat /etc/passwd` |
 | `injection` (LFI) | Broken Crystals, `/api/file` | `sha256:3bc197f0...` | `07d14ca` | **CRITICAL confirmed** | `path=/etc/passwd` returned `/etc/passwd` |
 | `injection` (open redirect) | Broken Crystals, `/api/goto` | `sha256:3bc197f0...` | `07d14ca` | **HIGH confirmed** | `url=https://evil.example` -> `Location: https://evil.example` |
-| `authz` (BOLA/BFLA) | Broken Crystals, `admin`/`user` | `sha256:3bc197f0...` | `998584a` | **CRITICAL confirmed** | tester read admin `userinfo`, `fullinfo`, `adminpermission`, and `id/1`; anon `fullinfo` |
+| `authz` (BOLA/BFLA) | Broken Crystals, `admin`/`user` | `sha256:3bc197f0...` | `25759b7` | **CRITICAL confirmed** | tester read admin `userinfo`, `fullinfo`, `adminpermission`, and `id/1`; anon `fullinfo` |
 
 ## Command-injection shell matrix
 
@@ -80,7 +80,9 @@ These prove the detector is not firing on ordinary page content.
 | `ssrf` | OWASP Juice Shop | `/redirect?url=` | no finding; differential suppressed it |
 
 Broken Crystals is an intentionally vulnerable benchmark. Its confirmed rows
-verify detector coverage, not newly discovered vulnerabilities.
+verify detector coverage, not newly discovered vulnerabilities. The evidence
+directory includes `bench.py`, which scores the PoC against
+`examples/labs/expected/brokencrystals-expected.json` (12/12 recall).
 
 ## Open validation items
 
