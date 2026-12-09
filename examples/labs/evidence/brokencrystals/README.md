@@ -6,7 +6,7 @@ No target outside `127.0.0.1` was touched.
 - App: `neuralegion/brokencrystals@sha256:3bc197f0e932...`
 - Client: `neuralegion/brokencrystals-client@sha256:9f48285f1077...`
 - UI: `http://127.0.0.1:3000`
-- Harness commit: working tree (fixes on top of `bc42897`)
+- Harness commit: `07d14ca`
 
 ## Confirmed issues
 
