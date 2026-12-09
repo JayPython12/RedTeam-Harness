@@ -42,8 +42,8 @@ _SEEN = set()
 
 
 def finding(severity, title, url, detail="", evidence="", request=None,
-            response=None, confidence="confirmed"):
-    key = (title, url)
+            response=None, confidence="confirmed", param=None):
+    key = (title, url, param)
     if key in _SEEN:
         return None
     _SEEN.add(key)
@@ -163,6 +163,8 @@ def run(targets: List[str], cmd_injection: str = None, auth_token: str = None,
         print("[REFUSE] cmd_injection: endpoints list is required", flush=True)
         return []
     latex = cfg.get("latex") is True
+    FINDINGS.clear()
+    _SEEN.clear()
 
     session = requests.Session()
     session.headers.update({"User-Agent": "Mozilla/5.0 (Pentest; RedTeam/1.0)"})
@@ -224,7 +226,7 @@ def run(targets: List[str], cmd_injection: str = None, auth_token: str = None,
                         request={"method": method, "url": url},
                         response={"status": resp.status_code,
                                   "excerpt": text[:300]},
-                        confidence="candidate")
+                        confidence="candidate", param=param)
                     break
 
             for payload, label, expected in derived_payloads():
@@ -244,7 +246,8 @@ def run(targets: List[str], cmd_injection: str = None, auth_token: str = None,
                         text[:350],
                         request={"method": method, "url": url},
                         response={"status": resp.status_code,
-                                  "excerpt": text[:300]})
+                                  "excerpt": text[:300]},
+                        param=param)
                     break
 
             if oob_domain:
@@ -259,7 +262,7 @@ def run(targets: List[str], cmd_injection: str = None, auth_token: str = None,
                             url, f"param={param} token={token}",
                             json.dumps(hit)[:400],
                             request={"method": method, "url": url},
-                            response={"status": None})
+                            response={"status": None}, param=param)
                         break
 
             # Time-based fallback using the same endpoint.
@@ -277,7 +280,7 @@ def run(targets: List[str], cmd_injection: str = None, auth_token: str = None,
                         getattr(resp, "text", "")[:250],
                         request={"method": method, "url": url},
                         response={"status": getattr(resp, "status_code", None)},
-                        confidence="candidate")
+                        confidence="candidate", param=param)
                     break
 
             # Direct command execution (argument injection) for endpoints that
@@ -295,7 +298,7 @@ def run(targets: List[str], cmd_injection: str = None, auth_token: str = None,
                             text[:350],
                             request={"method": method, "url": url},
                             response={"status": resp.status_code,
-                                      "excerpt": text[:300]})
+                                      "excerpt": text[:300]}, param=param)
                         break
     return FINDINGS
 

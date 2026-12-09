@@ -2,7 +2,8 @@
 """Fail if tracked files contain likely live secrets.
 
 High-signal token shapes only, so ordinary words like "password" do not fail
-the gate. Test fixtures and examples are skipped unless --all is passed; use
+the gate. Documentation/test fixtures are skipped by default, but examples and
+lab evidence are scanned; use --all to include the test fixtures too, and
 gitleaks (if installed) for full-history scanning.
 """
 import re
@@ -22,7 +23,8 @@ PATTERNS = [
 ]
 
 # Files that are clearly synthetic or documentation, skipped by default.
-SKIP_DIRS = {"examples", "docs", "eval", "engagements", "cases", "output"}
+SKIP_DIRS = {"docs", "eval", "engagements", "cases", "output"}
+SKIP_FILES = {"examples/identities.json"}
 SKIP_PREFIXES = ("verify_",)
 SECRET_NAMES = re.compile(
     r"(^|/)(\.env(\..*)?|id_rsa|id_ed25519|credentials\.json|"
@@ -41,9 +43,11 @@ def tracked_files():
 
 
 def skipped(path, scan_all):
+    text = path.as_posix()
+    if text in SKIP_FILES:
+        return True
     if scan_all:
         return False
-    text = path.as_posix()
     if any(part in SKIP_DIRS for part in path.parts):
         return True
     return path.name.startswith(SKIP_PREFIXES)

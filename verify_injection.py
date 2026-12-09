@@ -34,7 +34,7 @@ class Server:
         try: self.sock.close()
         except OSError: pass
 
-def run_case(name, body, expect_finding, target=None, query=None, body_fn=None):
+def run_case(name, body, expect_finding, target=None, query=None, body_fn=None, want_title=None):
     captured.clear()
     s = Server(body=body, body_fn=body_fn)
     try:
@@ -46,7 +46,10 @@ def run_case(name, body, expect_finding, target=None, query=None, body_fn=None):
     finally:
         s.close()
     got = bool(captured)
-    ok = (got == expect_finding)
+    if want_title:
+        ok = any(want_title in c[1] for c in captured)
+    else:
+        ok = (got == expect_finding)
     print(f"[{'PASS' if ok else 'FAIL'}] {name}: expected={expect_finding} got={got} ({len(captured)} findings)")
     for c in captured[:3]:
         print("        ->", c[1])
@@ -68,14 +71,15 @@ p3 = run_case("real XSS reflection in body", xss, True, query="q=test")
 # 4. Real SSTI ({{7*7}} -> 49 in body) — must fire
 ssti = b'<html><body>Result: 0</body></html>'
 def ssti_body(raw):
-    return b"<html><body>Result: 49</body></html>" if (b"7%2A7" in raw or b"7*7" in raw) else ssti
+    return (b"<html><body>Result: 51317</body></html>"
+            if (b"7331%2A7" in raw or b"7331*7" in raw) else ssti)
 p4 = run_case("real SSTI result in body", ssti, True, query="q=test",
               body_fn=ssti_body)
 
 # 4d. SSTI in a raw text/plain body — must fire
 def body_ssti_fn(raw):
-    if b"POST" in raw and b"{{=7*7}}" in raw:
-        return b"49"
+    if b"POST" in raw and b"{{=7331*7}}" in raw:
+        return b"51317"
     return ssti
 p4d = run_case("body SSTI doT expression", ssti, True, body_fn=body_ssti_fn)
 
@@ -91,9 +95,21 @@ def thymeleaf_body(raw):
 p4c = run_case("Thymeleaf SSTI result in body", thymeleaf, True, query="q=test",
                body_fn=thymeleaf_body)
 
-# 5. File with root:/bin content — must fire (path traversal / LFI)
+# 5. File with passwd-shaped content — must fire only when the attack request
+# asks for the file, not because the baseline page happens to contain it.
 lfi = b'root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:/usr/sbin:/usr/sbin/nologin'
-p5 = run_case("real /etc/passwd content", lfi, True)
+def lfi_body(raw):
+    attack = (b"etc/passwd" in raw or b"etc%2fpasswd" in raw.lower()
+              or b"..%2f" in raw.lower())
+    return lfi if attack else b"<html>readme page</html>"
+p5 = run_case("real /etc/passwd content", lfi, True, query="q=test",
+              body_fn=lfi_body, want_title="Path Traversal/LFI")
+
+# 5b. Common PHP/documentation strings must not be mistaken for LFI.
+lfi_noise = (b"<html>www-data: HTTP_HOST SCRIPT_FILENAME /bin/sh "
+             b"daemon: nobody:</html>")
+p5b = run_case("LFI noise without passwd shape", lfi_noise, False,
+                query="q=test")
 
 
 # 6. SQLi: duplicate payloads must collapse to one finding per parameter, and
@@ -160,7 +176,7 @@ I.test_xxe("http://x/", XXESession("root:x:0:0:root:/root:/bin/bash"))
 xxe_real_ok = any(item[0] == "CRITICAL" for item in captured)
 print(f"[{'PASS' if xxe_real_ok else 'FAIL'}] passwd shape still fires XXE")
 
-all_ok = all([p1, p3, p4, p4b, p4c, p4d, p5, sqli_ok, bool_ok, xxe_fp_ok, xxe_real_ok])
+all_ok = all([p1, p3, p4, p4b, p4c, p4d, p5, p5b, sqli_ok, bool_ok, xxe_fp_ok, xxe_real_ok])
 # New SQLi families are present.
 payload_labels = {label for _payload, label in getattr(I, "SQLI_PAYLOADS", [])}
 new_labels = {"oracle_pipe_sleep", "sqlite_randomblob", "waf_mysql_version_comment",

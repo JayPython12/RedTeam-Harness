@@ -16,7 +16,7 @@ vulnerable labs, not bounty targets.
 | `injection` (XXE) | WebGoat, `/WebGoat/xxe/simple` and `/xxe/content-type` | `sha256:95c23e70...` | `b5cc5b7` | parser accepted, no harness finding | `lessonCompleted:true`; no file content in response, so no impact evidence |
 | `injection` (blind XXE) | WebGoat, `/WebGoat/xxe/blind` | `sha256:95c23e70...` | `8c37c0c` | **CRITICAL confirmed** | `--oob-local` external DTD fetched by `Java/25.0.4.1`; callback `GET /xxe-dtd-…` |
 | `injection` (XXE, in-band) | Broken Crystals, `/api/metadata` | `sha256:3bc197f0...` | `df1da36` | **CRITICAL confirmed** | external entity returned `/etc/passwd` in the response |
-| `injection` (SSTI body) | Broken Crystals, `/api/render` | `sha256:3bc197f0...` | `df1da36` | **CRITICAL confirmed** | `{{=7*7}}` -> `49`; doT JS execution -> `uid=1000(node)` |
+| `injection` (SSTI body) | Broken Crystals, `/api/render` | `sha256:3bc197f0...` | `df1da36` | **CRITICAL confirmed** | `{{=7331*7}}` -> `51317`; doT JS execution -> `uid=1000(node)` |
 | `cmd_injection` (direct) | Broken Crystals, `/api/spawn` | `sha256:3bc197f0...` | `df1da36` | **CRITICAL confirmed** | `command=id` -> `uid=1000(node)`; `command=cat /etc/passwd` |
 | `injection` (LFI) | Broken Crystals, `/api/file` | `sha256:3bc197f0...` | `df1da36` | **CRITICAL confirmed** | `path=/etc/passwd` returned `/etc/passwd` |
 | `injection` (open redirect) | Broken Crystals, `/api/goto` | `sha256:3bc197f0...` | `df1da36` | **HIGH confirmed** | `url=https://evil.example` -> `Location: https://evil.example` |
@@ -38,6 +38,48 @@ were fixed, and the matrix now asserts real shell behavior plus return codes.
   (`echo {echo,x}`) on bash and zsh, but not in command position in the tested
   zsh form (`true; {echo,x}`)
 - `derived_payloads()` output is never present in the request
+
+## Command-injection detector contracts
+
+The shell mode uses the three-part contract: gate off must make no requests,
+reflected-only output is not a finding, and derived output (the product of a
+command, not a string in the payload) is the CRITICAL proof.
+
+`direct: true` is for endpoints that pass the parameter to `exec`/`spawn`
+without a shell (for example Broken Crystals `/api/spawn?command=`). Shell
+metacharacters do not apply there; the module instead requires:
+
+- **baseline** — a benign argument that the endpoint accepts and answers
+  predictably (for example `echo harness-baseline`). If this hangs or errors,
+  the endpoint cannot be tested safely.
+- **control** — a second benign value used to establish the normal response
+  and timing, so an ordinary page cannot satisfy the marker check.
+- **direct payloads** — `id`, `cat /etc/passwd`, and `uname -a`, each with a
+  strong output regex. The expected output must be absent from the payload,
+  the baseline, and the control. A bare command echo is not proof.
+
+### HTTP 500 handling
+
+A 500 response by itself is **inconclusive**, never a finding. `requests`
+treats 4xx/5xx responses as falsy, so the detector now distinguishes
+`resp is None` (request failed) from a real error response and inspects the
+body. It reports only when the marker, derived value, or direct-command
+pattern appears in that body and is absent from the baseline/control. A 500
+without the expected output is skipped, not upgraded.
+
+## Negative controls
+
+These prove the detector is not firing on ordinary page content.
+
+| Module | Lab | Request | Expected |
+|---|---|---|---|
+| `injection` (LFI) | Broken Crystals | `/api/file?path=readme.txt` | no finding |
+| `injection` (SSTI) | Broken Crystals | `POST /api/render` body `hello` | no finding |
+| `injection` (LFI) | local fixture | page containing `www-data:`, `HTTP_HOST`, `/bin/sh` | no finding |
+| `ssrf` | OWASP Juice Shop | `/redirect?url=` | no finding; differential suppressed it |
+
+Broken Crystals is an intentionally vulnerable benchmark. Its confirmed rows
+verify detector coverage, not newly discovered vulnerabilities.
 
 ## Open validation items
 

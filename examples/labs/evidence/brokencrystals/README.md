@@ -54,4 +54,11 @@ from `/api/config` are redacted before they are written to the HTML/JSON.
 - `test_path_traversal` detects `/api/file?path=/etc/passwd`.
 - `test_open_redirect` detects `/api/goto?url=`.
 
-Screenshots are in `screenshots/`.
+## Screenshots
+
+- [Overview — all eight confirmed findings](screenshots/01-overview.png)
+- [Direct command execution](screenshots/02-command-execution.png)
+- [Arbitrary file read](screenshots/03-arbitrary-file-read.png)
+- [SSTI expression evaluation](screenshots/04-ssti-math.png)
+- [SSTI to JavaScript execution](screenshots/05-ssti-rce.png)
+- [XXE file read](screenshots/06-xxe.png)

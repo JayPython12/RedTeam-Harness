@@ -631,15 +631,21 @@ def test_xxe_svg_upload(url: str, session: requests.Session, oob=None):
 # ─────────────────────────────────────────────────────────
 
 SSTI_DETECTION = [
-    # (payload, expected_result, engine_hint)
-    ("{{7*7}}", "49", "Jinja2/Twig"),
-    ("${7*7}", "49", "FreeMarker/Groovy"),
-    ("<%= 7*7 %>", "49", "ERB/EJS"),
-    ("#{7*7}", "49", "Ruby"),
-    ("{{7*'7'}}", "7777777", "Jinja2"),
-    ("${{7*7}}", "49", "FreeMarker"),
-    ("*{7*7}", "49", "Thymeleaf"),
-    ("{7*7}", "49", "Smarty"),
+    # (payload, expected_result, engine_hint). The expected value is a
+    # non-obvious derived marker so ordinary page content cannot satisfy it.
+    ("{{7331*7}}", "51317", "Jinja2/Twig"),
+    ("{{=7331*7}}", "51317", "doT/Handlebars"),
+    ("${7331*7}", "51317", "FreeMarker/Groovy/JSP"),
+    ("<%= 7331*7 %>", "51317", "ERB/EJS"),
+    ("#{7331*7}", "51317", "Ruby"),
+    ("{{7*'7'}}", "7777777", "Jinja2 string multiply"),
+    ("${{7331*7}}", "51317", "FreeMarker"),
+    ("*{7331*7}", "51317", "Thymeleaf"),
+    ("{7331*7}", "51317", "Smarty"),
+    ("[[7331*7]]", "51317", "Generic"),
+    ("__${7331*7}__::.x", "51317", "Thymeleaf/Spring"),
+    ("#set($x=7331*7)$x", "51317", "Velocity"),
+    ("@(7331*7)", "51317", "Razor"),
 ]
 
 SSTI_RCE = {
@@ -682,28 +688,6 @@ SSTI_RCE = {
 
 SSTI_ERROR_PROBE = "${{<%[%'\"}}%\\."
 
-SSTI_DETECTION += [
-    ("{{7331*3}}", "21993", "Jinja2/Twig"),
-    ("${7331*3}", "21993", "FreeMarker/JSP"),
-    ("<%= 7331*3 %>", "21993", "ERB/EJS"),
-    ("#{7331*3}", "21993", "Ruby"),
-    ("[[7331*3]]", "21993", "Generic"),
-    ("*{7331*3}", "21993", "Thymeleaf"),
-    ("{7331*3}", "21993", "Smarty"),
-    ("<%= 7*7 %>", "49", "ERB/EJS"),
-    ("#{7*7}", "49", "Ruby"),
-    ("[[7*7]]", "49", "Generic"),
-    ("{{7*'7'}}", "7777777", "Jinja2"),
-    ("${7*7}", "49", "JSP/EL"),
-    # Engine-specific arithmetic probes.
-    ("*{7331*7}", "51317", "Thymeleaf"),
-    ("[[${7331*7}]]", "51317", "Thymeleaf"),
-    ("__${7331*7}__::.x", "51317", "Thymeleaf/Spring"),
-    ("#set($x=7331*7)$x", "51317", "Velocity"),
-    ("@(7331*7)", "51317", "Razor"),
-    ("${7331*7}", "51317", "JSP/EL"),
-    ("<%= 7331*7 %>", "51317", "EJS/ERB"),
-]
 
 def test_ssti(url: str, session: requests.Session, params: List[Dict]):
     """Test for Server-Side Template Injection with a baseline guard."""
@@ -780,15 +764,6 @@ def test_ssti(url: str, session: requests.Session, params: List[Dict]):
             pass
 
 
-BODY_SSTI_PAYLOADS = [
-    ("{{=7*7}}", "49", "doT/Handlebars expression"),
-    ("{{7*7}}", "49", "Handlebars/Jinja2"),
-    ("${7*7}", "49", "FreeMarker/Groovy"),
-    ("#{7*7}", "49", "Ruby/Thymeleaf"),
-    ("<%= 7*7 %>", "49", "EJS/ERB"),
-]
-
-
 def test_ssti_body(url: str, session: requests.Session):
     """SSTI in a raw request body (text/plain endpoints such as template APIs)."""
     try:
@@ -798,7 +773,7 @@ def test_ssti_body(url: str, session: requests.Session):
         baseline_text = baseline.text or ""
     except Exception:  # noqa: BLE001
         return
-    for payload, expected, engine in BODY_SSTI_PAYLOADS:
+    for payload, expected, engine in SSTI_DETECTION:
         try:
             r = session.post(url, data=payload,
                              headers={"Content-Type": "text/plain"},
@@ -846,11 +821,10 @@ FILE_PARAMS = [
     "filename", "name", "resource", "action", "module",
 ]
 
-LFI_INDICATORS = [
-    "root:x:", "root::", "/bin/bash", "/bin/sh",
-    "daemon:", "nobody:", "www-data:",
-    "DOCUMENT_ROOT", "HTTP_HOST", "SCRIPT_FILENAME",
-    "Windows IP Configuration",
+LFI_PATTERNS = [
+    PASSWD_RE,       # passwd-shaped lines, not a bare "root:"
+    HOSTS_RE,        # 127.0.0.1 localhost
+    re.compile(r"\[boot loader\]", re.I),
 ]
 
 PATH_TRAVERSAL_PAYLOADS += [
@@ -945,23 +919,30 @@ def test_php_wrappers(url: str, session: requests.Session, params: List[Dict],
 
 
 def test_path_traversal(url: str, session: requests.Session, params: List[Dict]):
-    """Test for path traversal and LFI."""
+    """Test for path traversal and LFI with a benign baseline guard."""
     # Combine discovered params + known file params
     all_params = list({p["name"] for p in params} | set(FILE_PARAMS))
 
     for param_name in all_params:
+        try:
+            baseline = session.get(_with_param(url, param_name, "readme.txt"),
+                                   verify=False, timeout=8)
+            baseline_text = baseline.text or ""
+        except Exception:  # noqa: BLE001
+            baseline_text = ""
         for payload in PATH_TRAVERSAL_PAYLOADS[:16]:
             try:
                 test_url = _with_param(url, param_name, payload)
                 r = session.get(test_url, verify=False, timeout=8)
-
-                for indicator in LFI_INDICATORS:
-                    if indicator in r.text:
-                        finding("CRITICAL", f"Path Traversal/LFI: {param_name}",
-                                test_url, payload,
-                                r.text[max(0, r.text.find(indicator)-30):
-                                       r.text.find(indicator)+200])
-                        break
+                body = r.text or ""
+                match = next((m for m in (p.search(body) for p in LFI_PATTERNS)
+                              if m), None)
+                if match is None or match.re.search(baseline_text):
+                    continue
+                start = max(0, match.start() - 20)
+                finding("CRITICAL", f"Path Traversal/LFI: {param_name}",
+                        test_url, payload, body[start:start + 220])
+                break
             except Exception:
                 pass
 

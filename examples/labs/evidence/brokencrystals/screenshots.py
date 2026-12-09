@@ -10,7 +10,36 @@ HERE = Path(__file__).resolve().parent
 SHOTS = HERE / "screenshots"
 
 
+MASK_JS = """() => {
+  const patterns = [
+    [/AIza[0-9A-Za-z_-]{35}/g, '[REDACTED_GOOGLE_KEY]'],
+    [/postgres:\\/\\/[^\\s"'<>]+/g, 'postgres://[REDACTED]'],
+    [/(password|passwd|secret|token|api[_-]?key)(\\s*[:=]\\s*)[^\\s,;<]+/gi,
+     '$1$2[REDACTED]'],
+  ];
+  const mask = (root) => {
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = w.nextNode())) {
+      let t = n.nodeValue;
+      for (const [re, rep] of patterns) t = t.replace(re, rep);
+      if (t !== n.nodeValue) n.nodeValue = t;
+    }
+  };
+  if (document.body) mask(document.body);
+}"""
+
+
+def mask_page(page):
+    for frame in page.frames:
+        try:
+            frame.evaluate(MASK_JS)
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def save(page, name, full=True):
+    mask_page(page)
     SHOTS.mkdir(exist_ok=True)
     path = SHOTS / name
     page.screenshot(path=str(path), full_page=full)

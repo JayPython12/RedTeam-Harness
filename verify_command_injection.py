@@ -35,7 +35,8 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         REQUESTS.append(("GET", self.path))
-        q = parse_qs(urlparse(self.path).query).get("host", [""])[0]
+        qs = parse_qs(urlparse(self.path).query)
+        q = (qs.get("host") or qs.get("cmd") or [""])[0]
         if MODE == "reflect":
             return self._send(f"<pre>{q}</pre>")
         if MODE == "reflect_html":
@@ -152,6 +153,10 @@ def main():
                  [{"method": "GET", "path": "/ping", "param": "host"}], True,
                  lambda f: any("OS command execution" in x["title"] for x in f),
                  direct=True),
+        run_case("two parameters -> two findings", "vuln",
+                 [{"method": "GET", "path": "/ping", "param": "host"},
+                  {"method": "GET", "path": "/ping", "param": "cmd"}], True,
+                 lambda f: len([x for x in f if "semicolon" in x["title"]]) >= 2),
     ]
     labels = {label for _payload, label in C.payloads("rceTEST")}
     required = {"IFS echo", "quote-split echo", "brace expansion",
