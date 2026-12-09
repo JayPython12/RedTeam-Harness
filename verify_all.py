@@ -90,6 +90,8 @@ SUITES = [
     ("verify_planner.py", 60),
     ("verify_payloads.py", 60),
     ("verify_oob.py", 150),
+    ("verify_oob_local.py", 120),
+    ("verify_timeout_partial.py", 60),
     ("verify_oob_ext.py", 150),
     ("verify_blind_xss.py", 150),
     ("verify_oob_advanced.py", 180),

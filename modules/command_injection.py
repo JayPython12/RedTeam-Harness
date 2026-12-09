@@ -187,7 +187,7 @@ def run(targets: List[str], cmd_injection: str = None, auth_token: str = None,
                     # reflection. If the marker appears only inside the echoed
                     # payload, the app did not execute it.
                     reflected = norm_payload in norm
-                    outside = norm.replace(norm_payload, "", 1)
+                    outside = norm.replace(norm_payload, "")
                     if reflected and marker not in outside:
                         continue
                     # Literal marker is not proof; keep it as a candidate.

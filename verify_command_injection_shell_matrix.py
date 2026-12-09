@@ -3,7 +3,8 @@
 
 Proves two things without touching a target:
   * payloads that should expand do produce the expected marker in each shell
-  * brace expansion is shell-specific and must not be assumed everywhere
+  * brace expansion is shell-position-specific; zsh expands in word position
+    but not in command position
 """
 import shutil
 import subprocess
@@ -15,6 +16,12 @@ import modules.command_injection as C
 
 def run(shell, payload):
     proc = subprocess.run([shell, "-c", "true" + payload],
+                          capture_output=True, text=True, timeout=10)
+    return proc.stdout or "", proc.returncode
+
+
+def run_cmd(shell, command):
+    proc = subprocess.run([shell, "-c", command],
                           capture_output=True, text=True, timeout=10)
     return proc.stdout or "", proc.returncode
 
@@ -43,8 +50,9 @@ def main():
     for shell in shells:
         name = shell.rsplit("/", 1)[-1]
         for label, payload in always.items():
-            if name == "zsh" and label in ("IFS echo", "parameter IFS echo"):
-                # zsh does not word-split unquoted ${IFS}; documented difference.
+            if name == "zsh" and label == "IFS echo":
+                # zsh does not word-split unquoted ${IFS}; the parameter form
+                # with a literal space still works and is tested below.
                 continue
             out, rc = run(shell, payload)
             ok = marker in out and rc == 0
@@ -52,7 +60,12 @@ def main():
         brace_out, brace_rc = run(shell, brace)
         brace_ok = marker in brace_out and brace_rc == 0
         if name == "bash":
-            results.append((f"{shell} ({name}): brace expansion", brace_ok))
+            results.append((f"{shell} ({name}): command-position brace", brace_ok))
+        if name in ("bash", "zsh"):
+            word_out, word_rc = run_cmd(
+                shell, "echo {echo," + marker + "}")
+            results.append((f"{shell} ({name}): word-position brace",
+                            marker in word_out and word_rc == 0))
 
     derived = C.derived_payloads()
     derived_ok = all(expected not in payload

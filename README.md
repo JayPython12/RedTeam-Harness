@@ -593,6 +593,20 @@ stored/blind XSS (configured stored fields), AI tool-use exfiltration, and
 OAuth `redirect_uri` acceptance.
 Without `--oob-auto`, `--oob <domain>` keeps the old “probe sent” behaviour.
 
+For local labs (no external service), use a local listener:
+
+```bash
+python3 harness.py -t http://127.0.0.1:8080/WebGoat/xxe/blind \
+  --scope scope.yaml --modules injection \
+  --oob-local --oob-local-port 8888 \
+  --oob-local-url http://host.docker.internal:8888
+```
+
+`--oob-local` binds an HTTP listener and records callbacks. Tokens ending in
+`-dtd` are answered with an exfiltrating external DTD, so a target that resolves
+parameter entities produces a second callback. Use `--oob-local-url` when the
+target reaches the listener through a container host gateway.
+
 ### LLM / RAG checks
 
 ```bash
@@ -1244,7 +1258,7 @@ findings.
 python3 verify_all.py
 ```
 
-127 behavioural and integration suites: every module has a positive fixture and
+129 behavioural and integration suites: every module has a positive fixture and
 a negative control. Includes CLI → dispatch → finding → report end-to-end,
 scope/egress enforcement, mission/risk/audit gates, executable reproduction,
 claims verification, and independent EIP-712 signature recovery.
@@ -1280,7 +1294,7 @@ exposure.py       exposure score with coverage floor
 cve_correlate.py  KEV/EPSS technology correlation
 modules/          one file per attack class
 profiles/         EIP-712 protocol profiles
-verify_*.py       behavioural/integration suites (127 in verify_all.py)
+verify_*.py       behavioural/integration suites (129 in verify_all.py)
 verify_all.py     the gate
 claims.json       re-derived headline counts
 verify_claims.py  claims gate

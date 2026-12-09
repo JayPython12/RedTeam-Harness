@@ -220,9 +220,14 @@ def run_one(name, mod, targets, kwargs, budget_seconds):
     t.join(timeout=budget_seconds)
     elapsed = time.time() - t0
     if t.is_alive():
-        return (name, None, elapsed, "timeout")
+        # Preserve findings a module already confirmed before its budget ran
+        # out; modules append to a module-global FINDINGS list as they go.
+        partial = list(getattr(mod, "FINDINGS", []) or [])
+        return (name, partial, elapsed, "timeout")
     if holder["error"] is not None:
-        return (name, None, elapsed, f"{type(holder['error']).__name__}: {holder['error']}")
+        partial = list(getattr(mod, "FINDINGS", []) or [])
+        return (name, partial, elapsed,
+                f"{type(holder['error']).__name__}: {holder['error']}")
     return (name, holder["result"] or [], elapsed, None)
 
 
@@ -411,9 +416,13 @@ def run_module(name, mod, targets, args, all_findings):
             budget_seconds=getattr(args, "module_timeout", 120))
         if err_ == "timeout":
             print(f"\033[1;31m[MODULE TIMEOUT]\033[0m {name} exceeded "
-                  f"{getattr(args, 'module_timeout', 120)}s — partial results may be missing")
+                  f"{getattr(args, 'module_timeout', 120)}s — keeping "
+                  f"{len(results_ or [])} confirmed finding(s)")
         elif err_:
             print(f"\033[1;31m[MODULE ERROR]\033[0m {name}: {err_}")
+            if results_:
+                print(f"[MODULE ERROR] keeping {len(results_)} confirmed "
+                      "finding(s)")
         else:
             print(f"\033[0;37m[MODULE OK]\033[0m {name} completed in {elapsed_:.1f}s")
         all_findings.extend(results_ or [])
@@ -901,6 +910,17 @@ def main():
                           help="start interactsh-client and confirm callbacks automatically")
     ssrf_grp.add_argument("--oob-server", default="oast.pro",
                           help="interactsh server for --oob-auto")
+    ssrf_grp.add_argument("--oob-local", action="store_true",
+                          help="start a local HTTP callback listener (no "
+                               "external service) for blind XXE/SSRF labs")
+    ssrf_grp.add_argument("--oob-local-bind", default="0.0.0.0",
+                          help="bind address for --oob-local (default: 0.0.0.0)")
+    ssrf_grp.add_argument("--oob-local-port", type=int, default=0,
+                          help="bind port for --oob-local (default: random)")
+    ssrf_grp.add_argument("--oob-local-url",
+                          help="advertised base URL for --oob-local when the "
+                               "target reaches the listener via another host "
+                               "(e.g. http://host.docker.internal:8888)")
 
     # Output
     out_grp = parser.add_argument_group("Output")
@@ -1044,6 +1064,19 @@ def main():
         discovered_routes.append(f"GET {url}")
 
     # ── Optional OOB listener ───────────────────────────────────
+    if args.oob_auto and args.oob_local:
+        print("[OOB] choose one of --oob-auto or --oob-local")
+        sys.exit(2)
+    if args.oob_local:
+        try:
+            args.oob_handle = oob_mod.LocalOOB(
+                bind=args.oob_local_bind, port=args.oob_local_port,
+                advertise=args.oob_local_url)
+            args.oob = args.oob_handle.start()
+            print(f"[OOB] local listener: {args.oob}")
+        except Exception as e:  # noqa: BLE001
+            print(f"[OOB] unavailable: {type(e).__name__}: {e}")
+            args.oob_handle = None
     if args.oob_auto:
         try:
             args.oob_handle = oob_mod.OOB(server=args.oob_server)

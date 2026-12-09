@@ -39,6 +39,8 @@ class H(BaseHTTPRequestHandler):
             return self._send(f"<pre>{q}</pre>")
         if MODE == "reflect_html":
             return self._send(f"<pre>{html.escape(q)}</pre>")
+        if MODE == "reflect_twice":
+            return self._send(f"<pre>{q}</pre><p>searched: {q}</p>")
         if MODE == "arith" and "7331" in q:
             return self._send("<pre>51317</pre>")
         if MODE == "vuln" and "echo" in q:
@@ -54,6 +56,8 @@ class H(BaseHTTPRequestHandler):
             return self._send(f"<pre>{body}</pre>")
         if MODE == "reflect_html":
             return self._send(f"<pre>{html.escape(body)}</pre>")
+        if MODE == "reflect_twice":
+            return self._send(f"<pre>{body}</pre><p>searched: {body}</p>")
         if MODE == "arith" and "7331" in body:
             return self._send("<pre>51317</pre>")
         if MODE == "vuln" and "echo" in body:
@@ -111,6 +115,9 @@ def main():
                  [{"method": "GET", "path": "/ping", "param": "host"}], True,
                  lambda f: len(f) == 0),
         run_case("HTML-escaped reflection -> no finding", "reflect_html",
+                 [{"method": "GET", "path": "/ping", "param": "host"}], True,
+                 lambda f: len(f) == 0),
+        run_case("reflected twice -> no finding", "reflect_twice",
                  [{"method": "GET", "path": "/ping", "param": "host"}], True,
                  lambda f: len(f) == 0),
         run_case("derived arithmetic output -> CRITICAL", "arith",

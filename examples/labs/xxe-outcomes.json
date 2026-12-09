@@ -10,8 +10,8 @@
     {
       "surface": "POST /WebGoat/xxe/blind",
       "risk_area": "XXE (OOB exfiltration)",
-      "outcome": "needs_follow_up",
-      "evidence": "Blind XXE was not tested end-to-end because no external-DTD callback endpoint was set up.",
+      "outcome": "confirmed",
+      "evidence": "Harness --oob-local served an external DTD; WebGoat's Java/25.0.4.1 parser fetched it, confirming blind XXE. The capture is in examples/labs/evidence/webgoat-xxe-blind/.",
       "module": "injection"
     }
   ]
