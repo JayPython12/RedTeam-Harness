@@ -68,15 +68,27 @@ def _request(session, endpoint, base, param, value, transport):
     url = path if path.startswith(("http://", "https://")) else urljoin(base, path)
     headers = dict(endpoint.get("headers") or {})
     if method == "GET":
-        return session.get(_with_param(url, param, value), headers=headers,
-                           timeout=20, verify=False), url, method
+        try:
+            return session.get(_with_param(url, param, value), headers=headers,
+                               timeout=20, verify=False), url, method
+        except requests.RequestException as exc:
+            print(f"[!] cmd_injection: {type(exc).__name__} on {method} {url}",
+                  flush=True)
+            return None, url, method
     extra = dict(endpoint.get("body") or {})
     extra[param] = value
-    if transport == "json":
-        return session.request(method, url, json=extra,
-                               headers=headers, timeout=20, verify=False), url, method
-    return session.request(method, url, data=extra,
-                           headers=headers, timeout=20, verify=False), url, method
+    try:
+        if transport == "json":
+            return session.request(method, url, json=extra,
+                                   headers=headers, timeout=20,
+                                   verify=False), url, method
+        return session.request(method, url, data=extra,
+                               headers=headers, timeout=20,
+                               verify=False), url, method
+    except requests.RequestException as exc:
+        print(f"[!] cmd_injection: {type(exc).__name__} on {method} {url}",
+              flush=True)
+        return None, url, method
 
 
 def payloads(marker, latex=False):

@@ -12,6 +12,7 @@ vulnerable labs, not bounty targets.
 | `dom_xss` | OWASP Juice Shop | `sha256:adaf6a6c...` | `b5cc5b7` | **HIGH browser-confirmed** | `/#/search?q=`; Angular sink executed the payload |
 | `ssrf` | OWASP Juice Shop | `sha256:adaf6a6c...` | `b5cc5b7` | no finding | `/redirect?url=` is not a backend fetch; differential preflight suppressed it |
 | `cmd_injection` | DVWA 1.10, `/vulnerabilities/exec/`, security low | `sha256:dae203fe...` | `b5cc5b7` | **CRITICAL confirmed** | `;echo <marker>`; session Cookie + form `Submit` required |
+| `cmd_injection` (timing) | DVWA 1.10, `/vulnerabilities/exec/`, security medium | `sha256:dae203fe...` | working tree | **HIGH confirmed** | `;sleep 5` delayed 10.7s over a 3.1s baseline; timing fallback |
 | `injection` (XXE) | WebGoat, `/WebGoat/xxe/simple` and `/xxe/content-type` | `sha256:95c23e70...` | `b5cc5b7` | parser accepted, no harness finding | `lessonCompleted:true`; no file content in response, so no impact evidence |
 | `injection` (blind XXE) | WebGoat, `/WebGoat/xxe/blind` | `sha256:95c23e70...` | `8c37c0c` | **CRITICAL confirmed** | `--oob-local` external DTD fetched by `Java/25.0.4.1`; callback `GET /xxe-dtd-…` |
 
@@ -36,8 +37,6 @@ were fixed, and the matrix now asserts real shell behavior plus return codes.
 ## Open validation items
 
 - A content-returning XXE endpoint for in-band/error-based detector proof.
-- DVWA medium-security timing/blind command injection (`|sleep 5`,
-  `&sleep 5`) to exercise the timing fallback.
 - Generic `evidence.positive_markers` + `requires_content_regex` config for
   app-specific success signals. It must be marker **and** content evidence, not
   marker alone.

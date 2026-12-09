@@ -58,8 +58,38 @@ def main():
     ok3 = len(deduped) == 1 and deduped[0]["module"] == "credential_exposure"
     print(f"[{'PASS' if ok3 else 'FAIL'}] discovery duplicate suppression: "
           f"{len(deduped)} finding")
-    print("\nRESULT:", "ALL PASS" if ok and ok2 and ok3 else "FAILURES")
-    return 0 if ok and ok2 and ok3 else 1
+    # A stronger proof merged into an earlier candidate must supply the title.
+    upgraded = F.finalize([
+        {"module": "cmd_injection", "severity": "MEDIUM", "method": "POST",
+         "title": "Possible OS command injection (pipe echo)",
+         "url": "http://x/exec?ip=a", "detail": "literal marker present",
+         "confidence": "candidate"},
+        {"module": "cmd_injection", "severity": "CRITICAL", "method": "POST",
+         "title": "OS command injection (arithmetic pipe)",
+         "url": "http://x/exec?ip=b", "detail": "derived output",
+         "confidence": "confirmed"},
+    ])
+    ok4 = (len(upgraded) == 1 and upgraded[0]["severity"] == "CRITICAL"
+           and "arithmetic" in upgraded[0]["title"]
+           and upgraded[0]["confidence"] == "confirmed")
+    print(f"[{'PASS' if ok4 else 'FAIL'}] stronger merge adopts its title")
+
+    # A weaker confirmed item must not relabel a stronger candidate.
+    kept = F.finalize([
+        {"module": "injection", "severity": "CRITICAL", "method": "GET",
+         "title": "SQL injection (UNION)", "url": "http://x/q?a=1",
+         "confidence": "candidate"},
+        {"module": "injection", "severity": "LOW", "method": "GET",
+         "title": "SQL injection (error string)", "url": "http://x/q?a=2",
+         "confidence": "confirmed"},
+    ])
+    ok5 = (len(kept) == 1 and kept[0]["title"] == "SQL injection (UNION)"
+           and kept[0]["severity"] == "CRITICAL")
+    print(f"[{'PASS' if ok5 else 'FAIL'}] weaker merge keeps stronger title")
+
+    all_ok = ok and ok2 and ok3 and ok4 and ok5
+    print("\nRESULT:", "ALL PASS" if all_ok else "FAILURES")
+    return 0 if all_ok else 1
 
 
 if __name__ == "__main__":

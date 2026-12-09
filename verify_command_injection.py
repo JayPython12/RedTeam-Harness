@@ -8,6 +8,7 @@ import json
 import sys
 import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -43,6 +44,9 @@ class H(BaseHTTPRequestHandler):
             return self._send(f"<pre>{q}</pre><p>searched: {q}</p>")
         if MODE == "arith" and "7331" in q:
             return self._send("<pre>51317</pre>")
+        if MODE == "timing" and "sleep 5" in q:
+            time.sleep(5)
+            return self._send("<pre>ok</pre>")
         if MODE == "vuln" and "echo" in q:
             marker = q.split("echo", 1)[1].strip().split()[0]
             return self._send(f"<pre>{marker}</pre>")
@@ -60,6 +64,9 @@ class H(BaseHTTPRequestHandler):
             return self._send(f"<pre>{body}</pre><p>searched: {body}</p>")
         if MODE == "arith" and "7331" in body:
             return self._send("<pre>51317</pre>")
+        if MODE == "timing" and "sleep 5" in body:
+            time.sleep(5)
+            return self._send("<pre>ok</pre>")
         if MODE == "vuln" and "echo" in body:
             marker = body.split("echo", 1)[1].strip().strip('"').split()[0]
             return self._send(f"<pre>{marker}</pre>")
@@ -123,6 +130,10 @@ def main():
         run_case("derived arithmetic output -> CRITICAL", "arith",
                  [{"method": "GET", "path": "/ping", "param": "host"}], True,
                  lambda f: any("arithmetic" in x["title"] for x in f)),
+        run_case("time-based fallback -> HIGH", "timing",
+                 [{"method": "GET", "path": "/ping", "param": "host"}], True,
+                 lambda f: any(x["severity"] == "HIGH"
+                               and "time-based" in x["title"] for x in f)),
     ]
     labels = {label for _payload, label in C.payloads("rceTEST")}
     required = {"IFS echo", "quote-split echo", "brace expansion",

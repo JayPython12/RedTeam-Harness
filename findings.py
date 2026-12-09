@@ -164,10 +164,21 @@ def normalize(f):
 
 def _merge(a, b):
     """Merge b into a, keeping the worst severity and the best proof."""
-    if SEV_RANK[b["severity"]] < SEV_RANK[a["severity"]]:
+    old_rank = SEV_RANK[a["severity"]]
+    sev_up = SEV_RANK[b["severity"]] < old_rank
+    conf_up = (b["confidence"] == "confirmed"
+               and a.get("confidence") != "confirmed")
+    if sev_up:
         a["severity"] = b["severity"]
-    if b["confidence"] == "confirmed":
+    if conf_up:
         a["confidence"] = "confirmed"
+    # When b strengthens the finding, its title/detail describe the stronger
+    # proof. Keep a's weaker wording only when b is not at least as severe.
+    if b.get("title") and (sev_up or
+                           (conf_up and SEV_RANK[b["severity"]] <= old_rank)):
+        a["title"] = b["title"]
+        if b.get("detail"):
+            a["detail"] = b["detail"]
     a["provenance"] = provenance.strongest(a.get("provenance"),
                                           b.get("provenance"))
     evidence = [str(a.get("evidence") or "").strip(),
