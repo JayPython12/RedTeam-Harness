@@ -13,7 +13,7 @@ vulnerable labs, not bounty targets.
 | `ssrf` | OWASP Juice Shop | `sha256:adaf6a6c...` | `b5cc5b7` | no finding | `/redirect?url=` is not a backend fetch; differential preflight suppressed it |
 | `cmd_injection` | DVWA 1.10, `/vulnerabilities/exec/`, security low | `sha256:dae203fe...` | `b5cc5b7` | **CRITICAL confirmed** | `;echo <marker>`; session Cookie + form `Submit` required |
 | `injection` (XXE) | WebGoat, `/WebGoat/xxe/simple` and `/xxe/content-type` | `sha256:95c23e70...` | `b5cc5b7` | parser accepted, no harness finding | `lessonCompleted:true`; no file content in response, so no impact evidence |
-| `injection` (blind XXE) | WebGoat, `/WebGoat/xxe/blind` | `sha256:95c23e70...` | working tree | **CRITICAL confirmed** | `--oob-local` external DTD fetched by `Java/25.0.4.1`; callback `GET /xxe-dtd-…` |
+| `injection` (blind XXE) | WebGoat, `/WebGoat/xxe/blind` | `sha256:95c23e70...` | `8c37c0c` | **CRITICAL confirmed** | `--oob-local` external DTD fetched by `Java/25.0.4.1`; callback `GET /xxe-dtd-…` |
 
 ## Command-injection shell matrix
 
