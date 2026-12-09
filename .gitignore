@@ -30,3 +30,6 @@ recon_out/
 # Engagement workspaces and case evidence may contain customer data
 engagements/
 cases/
+
+# Local lab run artifacts (logs, cookies, scopes, reports)
+output/lab-full/

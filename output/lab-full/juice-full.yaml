@@ -1,4 +1,0 @@
-engagement: juice-full
-in_scope: ["127.0.0.1", "localhost"]
-allow_private: true
-max_rps: 5

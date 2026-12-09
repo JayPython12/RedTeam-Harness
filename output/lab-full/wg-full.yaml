@@ -1,6 +1,0 @@
-engagement: webgoat-full
-in_scope: ["127.0.0.1", "localhost"]
-allow_private: true
-max_rps: 5
-headers:
-  Cookie: "JSESSIONID=6AFE585A80F13E73DA6CF1B644A1D6C6"
