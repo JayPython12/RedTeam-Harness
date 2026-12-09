@@ -10,7 +10,8 @@ No target outside `127.0.0.1` was touched.
 
 ## Confirmed issues
 
-All eight were reproduced unauthenticated with `poc.py`:
+Eight issues were reproduced unauthenticated with `poc.py`; four more were
+reproduced with the seeded `admin`/`user` accounts via `poc_authz.py`.
 
 | Severity | Issue | Request |
 |---|---|---|
@@ -27,6 +28,22 @@ The `/api/spawn` endpoint is not shell-based: it splits the value and calls
 `spawn(exec, args)`. Shell-metacharacter payloads therefore miss it, which is
 why `cmd_injection` gained a configurable `direct: true` mode with
 `baseline`/`control` values.
+
+## Multi-identity authorization
+
+`poc_authz.py` logs in as `admin` and `user` and proves the differential:
+
+| Check | Result |
+|---|---|
+| owner `GET /api/v2/userinfo/admin` | 200 (control) |
+| tester `GET /api/v2/userinfo/admin` | 200 with admin JSON (BOLA) |
+| anonymous `GET /api/v2/userinfo/admin` | 403 (control) |
+| anonymous `GET /api/users/fullinfo/admin` | 200 with full record (unauth exposure) |
+| tester `GET /api/users/one/admin/adminpermission` | 200 `{"isAdmin":true}` (BOLA) |
+| tester `GET /api/users/id/1` | 200 admin record (BOLA) |
+
+The harness `authz` module reports six CRITICAL findings from this config.
+Card and phone values are redacted in the evidence.
 
 ## Reproduce
 
@@ -62,3 +79,4 @@ from `/api/config` are redacted before they are written to the HTML/JSON.
 - [SSTI expression evaluation](screenshots/04-ssti-math.png)
 - [SSTI to JavaScript execution](screenshots/05-ssti-rce.png)
 - [XXE file read](screenshots/06-xxe.png)
+- [Multi-identity BOLA/BFLA](screenshots/07-bola.png)

