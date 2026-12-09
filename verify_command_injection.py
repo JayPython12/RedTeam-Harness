@@ -47,6 +47,13 @@ class H(BaseHTTPRequestHandler):
         if MODE == "timing" and "sleep 5" in q:
             time.sleep(5)
             return self._send("<pre>ok</pre>")
+        if MODE == "direct":
+            if q == "id":
+                return self._send("uid=1000(node) gid=1000(node)")
+            if q == "cat /etc/passwd":
+                return self._send("root:x:0:0:root:/root:/bin/bash")
+            if q == "uname -a":
+                return self._send("Linux direct-test")
         if MODE == "vuln" and "echo" in q:
             marker = q.split("echo", 1)[1].strip().split()[0]
             return self._send(f"<pre>{marker}</pre>")
@@ -67,13 +74,20 @@ class H(BaseHTTPRequestHandler):
         if MODE == "timing" and "sleep 5" in body:
             time.sleep(5)
             return self._send("<pre>ok</pre>")
+        if MODE == "direct":
+            if body.strip() == "id":
+                return self._send("uid=1000(node) gid=1000(node)")
+            if body.strip() == "cat /etc/passwd":
+                return self._send("root:x:0:0:root:/root:/bin/bash")
+            if body.strip() == "uname -a":
+                return self._send("Linux direct-test")
         if MODE == "vuln" and "echo" in body:
             marker = body.split("echo", 1)[1].strip().strip('"').split()[0]
             return self._send(f"<pre>{marker}</pre>")
         return self._send("<pre>ok</pre>")
 
 
-def run_case(name, mode, endpoints, confirm, check):
+def run_case(name, mode, endpoints, confirm, check, direct=False):
     global MODE
     MODE = mode
     C.FINDINGS.clear()
@@ -86,8 +100,8 @@ def run_case(name, mode, endpoints, confirm, check):
         cfg = f"{d}/cmd.json"
         scope = f"{d}/scope.yaml"
         json.dump({"confirm": confirm, "allow_payload": confirm,
-                   "allow_state_change": True, "endpoints": endpoints},
-                  open(cfg, "w"))
+                   "allow_state_change": True, "direct": direct,
+                   "endpoints": endpoints}, open(cfg, "w"))
         open(scope, "w").write('engagement: cmd-test\nin_scope: ["127.0.0.1"]\n')
         from scope import Scope, install_guard
         install_guard(Scope.load(scope))
@@ -134,6 +148,10 @@ def main():
                  [{"method": "GET", "path": "/ping", "param": "host"}], True,
                  lambda f: any(x["severity"] == "HIGH"
                                and "time-based" in x["title"] for x in f)),
+        run_case("direct command output -> CRITICAL", "direct",
+                 [{"method": "GET", "path": "/ping", "param": "host"}], True,
+                 lambda f: any("OS command execution" in x["title"] for x in f),
+                 direct=True),
     ]
     labels = {label for _payload, label in C.payloads("rceTEST")}
     required = {"IFS echo", "quote-split echo", "brace expansion",

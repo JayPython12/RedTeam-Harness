@@ -33,3 +33,6 @@ cases/
 
 # Local lab run artifacts (logs, cookies, scopes, reports)
 output/lab-full/
+
+# Broken Crystals lab run artifacts
+output/brokencrystals/

@@ -730,6 +730,11 @@ Optional `"headers"` at the top level supplies session/auth headers, and an
 endpoint-level `"body"` object carries extra form/JSON fields (for example a
 required `Submit` button). Use a lab or owned account cookie; do not commit it.
 
+For endpoints that call `exec`/`spawn` directly without a shell, set
+`"direct": true` and choose a `baseline`/`control` that exists (for example
+`echo harness-baseline`). The module then tests `id`, `cat /etc/passwd`, and
+`uname -a`, and reports **CRITICAL** only on strong command output.
+
 ### Dependency confusion
 
 ```bash

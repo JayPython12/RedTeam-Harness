@@ -72,6 +72,13 @@ def ssti_body(raw):
 p4 = run_case("real SSTI result in body", ssti, True, query="q=test",
               body_fn=ssti_body)
 
+# 4d. SSTI in a raw text/plain body — must fire
+def body_ssti_fn(raw):
+    if b"POST" in raw and b"{{=7*7}}" in raw:
+        return b"49"
+    return ssti
+p4d = run_case("body SSTI doT expression", ssti, True, body_fn=body_ssti_fn)
+
 # 4b. Modern XSS payload reflection — must fire
 modern = b'<html><body><input autofocus onfocus=alert(1)></body></html>'
 p4b = run_case("modern XSS payload reflection", modern, True, query="q=test")
@@ -153,7 +160,7 @@ I.test_xxe("http://x/", XXESession("root:x:0:0:root:/root:/bin/bash"))
 xxe_real_ok = any(item[0] == "CRITICAL" for item in captured)
 print(f"[{'PASS' if xxe_real_ok else 'FAIL'}] passwd shape still fires XXE")
 
-all_ok = all([p1, p3, p4, p4b, p4c, p5, sqli_ok, bool_ok, xxe_fp_ok, xxe_real_ok])
+all_ok = all([p1, p3, p4, p4b, p4c, p4d, p5, sqli_ok, bool_ok, xxe_fp_ok, xxe_real_ok])
 # New SQLi families are present.
 payload_labels = {label for _payload, label in getattr(I, "SQLI_PAYLOADS", [])}
 new_labels = {"oracle_pipe_sleep", "sqlite_randomblob", "waf_mysql_version_comment",

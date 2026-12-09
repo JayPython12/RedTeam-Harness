@@ -15,6 +15,11 @@ vulnerable labs, not bounty targets.
 | `cmd_injection` (timing) | DVWA 1.10, `/vulnerabilities/exec/`, security medium | `sha256:dae203fe...` | `582734e` | **HIGH confirmed** | `;sleep 5` delayed 10.7s over a 3.1s baseline; timing fallback |
 | `injection` (XXE) | WebGoat, `/WebGoat/xxe/simple` and `/xxe/content-type` | `sha256:95c23e70...` | `b5cc5b7` | parser accepted, no harness finding | `lessonCompleted:true`; no file content in response, so no impact evidence |
 | `injection` (blind XXE) | WebGoat, `/WebGoat/xxe/blind` | `sha256:95c23e70...` | `8c37c0c` | **CRITICAL confirmed** | `--oob-local` external DTD fetched by `Java/25.0.4.1`; callback `GET /xxe-dtd-…` |
+| `injection` (XXE, in-band) | Broken Crystals, `/api/metadata` | `sha256:3bc197f0...` | working tree | **CRITICAL confirmed** | external entity returned `/etc/passwd` in the response |
+| `injection` (SSTI body) | Broken Crystals, `/api/render` | `sha256:3bc197f0...` | working tree | **CRITICAL confirmed** | `{{=7*7}}` -> `49`; doT JS execution -> `uid=1000(node)` |
+| `cmd_injection` (direct) | Broken Crystals, `/api/spawn` | `sha256:3bc197f0...` | working tree | **CRITICAL confirmed** | `command=id` -> `uid=1000(node)`; `command=cat /etc/passwd` |
+| `injection` (LFI) | Broken Crystals, `/api/file` | `sha256:3bc197f0...` | working tree | **CRITICAL confirmed** | `path=/etc/passwd` returned `/etc/passwd` |
+| `injection` (open redirect) | Broken Crystals, `/api/goto` | `sha256:3bc197f0...` | working tree | **HIGH confirmed** | `url=https://evil.example` -> `Location: https://evil.example` |
 
 ## Command-injection shell matrix
 
@@ -36,7 +41,6 @@ were fixed, and the matrix now asserts real shell behavior plus return codes.
 
 ## Open validation items
 
-- A content-returning XXE endpoint for in-band/error-based detector proof.
 - Generic `evidence.positive_markers` + `requires_content_regex` config for
   app-specific success signals. It must be marker **and** content evidence, not
   marker alone.

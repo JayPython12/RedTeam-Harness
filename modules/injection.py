@@ -780,6 +780,40 @@ def test_ssti(url: str, session: requests.Session, params: List[Dict]):
             pass
 
 
+BODY_SSTI_PAYLOADS = [
+    ("{{=7*7}}", "49", "doT/Handlebars expression"),
+    ("{{7*7}}", "49", "Handlebars/Jinja2"),
+    ("${7*7}", "49", "FreeMarker/Groovy"),
+    ("#{7*7}", "49", "Ruby/Thymeleaf"),
+    ("<%= 7*7 %>", "49", "EJS/ERB"),
+]
+
+
+def test_ssti_body(url: str, session: requests.Session):
+    """SSTI in a raw request body (text/plain endpoints such as template APIs)."""
+    try:
+        baseline = session.post(url, data="ssti-baseline",
+                                headers={"Content-Type": "text/plain"},
+                                verify=False, timeout=8)
+        baseline_text = baseline.text or ""
+    except Exception:  # noqa: BLE001
+        return
+    for payload, expected, engine in BODY_SSTI_PAYLOADS:
+        try:
+            r = session.post(url, data=payload,
+                             headers={"Content-Type": "text/plain"},
+                             verify=False, timeout=8)
+        except Exception:  # noqa: BLE001
+            continue
+        body = r.text or ""
+        if expected in body and expected not in baseline_text \
+                and expected not in payload:
+            finding("CRITICAL", f"SSTI (body, {engine})", url, payload,
+                    f"Response contained '{expected}' — template evaluated: "
+                    f"{body[:250]}")
+            return
+
+
 # ─────────────────────────────────────────────────────────
 # Path Traversal / LFI
 # ─────────────────────────────────────────────────────────
@@ -1111,6 +1145,7 @@ def run(targets: List[str], auth_token: str = None, oob_domain: str = None,
         test_sqli_entrypoints(target, session)
         test_xxe(target, session, oob=oob)
         test_ssti(target, session, params)
+        test_ssti_body(target, session)
         test_path_traversal(target, session, params)
         test_php_wrappers(target, session, params, oob=oob,
                           oob_domain=oob_domain)

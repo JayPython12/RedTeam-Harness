@@ -10,6 +10,9 @@ Config (--cmd-injection cmd.json):
   "confirm": true,
   "allow_payload": true,
   "allow_state_change": false,
+  "direct": false,
+  "baseline": "echo harness-baseline",
+  "control": "echo harness-control",
   "endpoints": [
     {"method": "GET", "path": "/ping", "param": "host"},
     {"method": "POST", "path": "/api/convert", "param": "name",
@@ -20,6 +23,7 @@ Config (--cmd-injection cmd.json):
 """
 import html
 import json
+import re
 import secrets
 import time
 from typing import List
@@ -133,6 +137,13 @@ def derived_payloads():
     ]
 
 
+DIRECT_COMMANDS = [
+    ("id", r"uid=\d+\(", "id output"),
+    ("cat /etc/passwd", r"root:x:0:0:", "passwd read"),
+    ("uname -a", r"\bLinux\b", "uname output"),
+]
+
+
 def run(targets: List[str], cmd_injection: str = None, auth_token: str = None,
         oob_domain: str = None, oob=None):
     if not cmd_injection:
@@ -175,20 +186,22 @@ def run(targets: List[str], cmd_injection: str = None, auth_token: str = None,
             param = str(endpoint.get("param") or "cmd")
             transport = str(endpoint.get("transport") or "query").lower()
             marker = "rce" + secrets.token_hex(4)
-            baseline, url, _ = _request(session, endpoint, base, param, "test",
-                                        transport)
-            if not baseline:
+            baseline_value = str(cfg.get("baseline") or "test")
+            control_value = str(cfg.get("control") or "127.0.0.1")
+            baseline, url, _ = _request(session, endpoint, base, param,
+                                        baseline_value, transport)
+            if baseline is None:
                 continue
             base_time = time.monotonic()
             base_resp, _, _ = _request(session, endpoint, base, param,
-                                       "127.0.0.1", transport)
+                                       control_value, transport)
             base_elapsed = time.monotonic() - base_time
-            base_text = base_resp.text if base_resp else ""
+            base_text = base_resp.text if base_resp is not None else ""
 
             for payload, label in payloads(marker, latex):
                 resp, _, _ = _request(session, endpoint, base, param, payload,
                                       transport)
-                if not resp:
+                if resp is None:
                     continue
                 text = resp.text or ""
                 norm = html.unescape(text)
@@ -217,7 +230,7 @@ def run(targets: List[str], cmd_injection: str = None, auth_token: str = None,
             for payload, label, expected in derived_payloads():
                 resp, _, _ = _request(session, endpoint, base, param, payload,
                                       transport)
-                if not resp:
+                if resp is None:
                     continue
                 text = resp.text or ""
                 norm = html.unescape(text)
@@ -266,6 +279,24 @@ def run(targets: List[str], cmd_injection: str = None, auth_token: str = None,
                         response={"status": getattr(resp, "status_code", None)},
                         confidence="candidate")
                     break
+
+            # Direct command execution (argument injection) for endpoints that
+            # pass the parameter straight to exec/spawn without a shell.
+            if cfg.get("direct") is True:
+                for command, pattern, label in DIRECT_COMMANDS:
+                    resp, _, _ = _request(session, endpoint, base, param,
+                                          command, transport)
+                    text = getattr(resp, "text", "") or ""
+                    if resp is not None and re.search(pattern, text) \
+                            and not re.search(pattern, base_norm):
+                        finding(
+                            "CRITICAL", f"OS command execution ({label})", url,
+                            f"direct command output for: {command}",
+                            text[:350],
+                            request={"method": method, "url": url},
+                            response={"status": resp.status_code,
+                                      "excerpt": text[:300]})
+                        break
     return FINDINGS
 
 
