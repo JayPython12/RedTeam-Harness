@@ -1,0 +1,377 @@
+{
+  "nodes": [
+    {
+      "id": "internet",
+      "kind": "internet",
+      "label": "Internet"
+    },
+    {
+      "id": "endpoint:127.0.0.1/metrics",
+      "kind": "endpoint",
+      "label": "GET 127.0.0.1/metrics",
+      "host": "127.0.0.1",
+      "path": "/metrics"
+    },
+    {
+      "id": "resource:broken-function-auth-metrics",
+      "kind": "resource",
+      "label": "Broken function auth: /metrics",
+      "host": "127.0.0.1"
+    },
+    {
+      "id": "endpoint:127.0.0.1/api/users",
+      "kind": "endpoint",
+      "label": "GET 127.0.0.1/api/users",
+      "host": "127.0.0.1",
+      "path": "/api/users"
+    },
+    {
+      "id": "endpoint:127.0.0.1/register",
+      "kind": "endpoint",
+      "label": "GET 127.0.0.1/register",
+      "host": "127.0.0.1",
+      "path": "/register"
+    },
+    {
+      "id": "identity:attacker",
+      "kind": "identity",
+      "label": "attacker"
+    },
+    {
+      "id": "resource:race-condition-concurrent-registration-15-concurrent-success",
+      "kind": "resource",
+      "label": "Race condition (concurrent-registration): 15 concurrent successes",
+      "host": "127.0.0.1"
+    },
+    {
+      "id": "endpoint:0.1:30000.1:3000",
+      "kind": "endpoint",
+      "label": "GET 0.1:30000.1:3000",
+      "host": "0.1:3000",
+      "path": "0.1:3000"
+    },
+    {
+      "id": "endpoint:127.0.0.1127.0.0.1",
+      "kind": "endpoint",
+      "label": "GET 127.0.0.1127.0.0.1",
+      "host": "127.0.0.1",
+      "path": "127.0.0.1"
+    },
+    {
+      "id": "endpoint:127.0.0.1/",
+      "kind": "endpoint",
+      "label": "GET 127.0.0.1/",
+      "host": "127.0.0.1",
+      "path": "/"
+    },
+    {
+      "id": "session:attacker",
+      "kind": "session",
+      "label": "attacker session"
+    },
+    {
+      "id": "resource:cors-preflight-advertises-write-methods",
+      "kind": "resource",
+      "label": "CORS preflight advertises write methods",
+      "host": "127.0.0.1"
+    },
+    {
+      "id": "endpoint:127.0.0.1:3000127.0.0.1:3000",
+      "kind": "endpoint",
+      "label": "GET 127.0.0.1:3000127.0.0.1:3000",
+      "host": "127.0.0.1:3000",
+      "path": "127.0.0.1:3000"
+    }
+  ],
+  "edges": [
+    {
+      "from": "internet",
+      "to": "endpoint:127.0.0.1/metrics",
+      "action": "reach endpoint",
+      "finding": "F-4fcc99b8",
+      "title": "Unauthenticated admin access: /metrics",
+      "severity": "INFO",
+      "confidence": "candidate",
+      "inferred": false,
+      "status": "theoretical",
+      "phase": "recon",
+      "operator": "Recon"
+    },
+    {
+      "from": "endpoint:127.0.0.1/metrics",
+      "to": "resource:broken-function-auth-metrics",
+      "action": "read exposed data",
+      "finding": "F-3c4a7ccf",
+      "title": "Broken function auth: /metrics",
+      "severity": "HIGH",
+      "confidence": "candidate",
+      "inferred": false,
+      "status": "theoretical",
+      "phase": "initial_access",
+      "operator": "Exploiter"
+    },
+    {
+      "from": "internet",
+      "to": "endpoint:127.0.0.1/api/users",
+      "action": "reach endpoint",
+      "finding": "F-c8ab7521",
+      "title": "Content-type confusion: XML accepted at JSON endpoint /api/users",
+      "severity": "INFO",
+      "confidence": "candidate",
+      "inferred": false,
+      "status": "theoretical",
+      "phase": "recon",
+      "operator": "Recon"
+    },
+    {
+      "from": "internet",
+      "to": "endpoint:127.0.0.1/register",
+      "action": "reach endpoint",
+      "finding": "F-9522d749",
+      "title": "Race condition (concurrent-registration): 15 concurrent successes",
+      "severity": "INFO",
+      "confidence": "candidate",
+      "inferred": false,
+      "status": "theoretical",
+      "phase": "recon",
+      "operator": "Recon"
+    },
+    {
+      "from": "identity:attacker",
+      "to": "resource:race-condition-concurrent-registration-15-concurrent-success",
+      "action": "abuse race window",
+      "finding": "F-9522d749",
+      "title": "Race condition (concurrent-registration): 15 concurrent successes",
+      "severity": "HIGH",
+      "confidence": "candidate",
+      "inferred": false,
+      "status": "theoretical",
+      "phase": "initial_access",
+      "operator": "Exploiter"
+    },
+    {
+      "from": "internet",
+      "to": "endpoint:0.1:30000.1:3000",
+      "action": "reach endpoint",
+      "finding": "F-4db637ad",
+      "title": "Could not resolve SPF TXT record",
+      "severity": "INFO",
+      "confidence": "candidate",
+      "inferred": false,
+      "status": "theoretical",
+      "phase": "recon",
+      "operator": "Recon"
+    },
+    {
+      "from": "internet",
+      "to": "endpoint:127.0.0.1127.0.0.1",
+      "action": "reach endpoint",
+      "finding": "F-ef36be37",
+      "title": "Missing DMARC record (_dmarc.domain not found)",
+      "severity": "INFO",
+      "confidence": "candidate",
+      "inferred": false,
+      "status": "theoretical",
+      "phase": "recon",
+      "operator": "Recon"
+    },
+    {
+      "from": "internet",
+      "to": "endpoint:127.0.0.1127.0.0.1",
+      "action": "abuse misconfiguration",
+      "finding": "F-ef36be37",
+      "title": "Missing DMARC record (_dmarc.domain not found)",
+      "severity": "MEDIUM",
+      "confidence": "candidate",
+      "inferred": false,
+      "status": "theoretical",
+      "phase": "initial_access",
+      "operator": "Exploiter"
+    },
+    {
+      "from": "internet",
+      "to": "endpoint:127.0.0.1/",
+      "action": "reach endpoint",
+      "finding": "F-e506b7e2",
+      "title": "No Content-Security-Policy header",
+      "severity": "INFO",
+      "confidence": "candidate",
+      "inferred": false,
+      "status": "theoretical",
+      "phase": "recon",
+      "operator": "Recon"
+    },
+    {
+      "from": "identity:attacker",
+      "to": "session:attacker",
+      "action": "steal session",
+      "finding": "F-e506b7e2",
+      "title": "No Content-Security-Policy header",
+      "severity": "LOW",
+      "confidence": "candidate",
+      "inferred": false,
+      "status": "theoretical",
+      "phase": "recon",
+      "operator": "Recon"
+    },
+    {
+      "from": "identity:attacker",
+      "to": "resource:cors-preflight-advertises-write-methods",
+      "action": "read cross-origin data",
+      "finding": "F-4bfffe94",
+      "title": "CORS preflight advertises write methods",
+      "severity": "INFO",
+      "confidence": "candidate",
+      "inferred": false,
+      "status": "theoretical",
+      "phase": "collection",
+      "operator": "Exfiltrator"
+    },
+    {
+      "from": "internet",
+      "to": "endpoint:127.0.0.1:3000127.0.0.1:3000",
+      "action": "reach endpoint",
+      "finding": "F-d8b4679a",
+      "title": "Open TCP port",
+      "severity": "INFO",
+      "confidence": "candidate",
+      "inferred": false,
+      "status": "theoretical",
+      "phase": "recon",
+      "operator": "Recon"
+    }
+  ],
+  "entries": [
+    "internet",
+    "identity:attacker"
+  ],
+  "paths": [
+    {
+      "nodes": [
+        {
+          "id": "identity:attacker",
+          "kind": "identity",
+          "label": "attacker"
+        },
+        {
+          "id": "resource:race-condition-concurrent-registration-15-concurrent-success",
+          "kind": "resource",
+          "label": "Race condition (concurrent-registration): 15 concurrent successes"
+        }
+      ],
+      "edges": [
+        {
+          "from": "identity:attacker",
+          "to": "resource:race-condition-concurrent-registration-15-concurrent-success",
+          "action": "abuse race window",
+          "finding": "F-9522d749",
+          "title": "Race condition (concurrent-registration): 15 concurrent successes",
+          "severity": "HIGH",
+          "confidence": "candidate",
+          "inferred": false,
+          "status": "theoretical",
+          "phase": "initial_access",
+          "operator": "Exploiter"
+        }
+      ],
+      "severity": "HIGH",
+      "confidence": "candidate",
+      "status": "theoretical",
+      "findings": [
+        "F-9522d749"
+      ],
+      "length": 1
+    },
+    {
+      "nodes": [
+        {
+          "id": "internet",
+          "kind": "internet",
+          "label": "Internet"
+        },
+        {
+          "id": "endpoint:127.0.0.1/metrics",
+          "kind": "endpoint",
+          "label": "GET 127.0.0.1/metrics"
+        },
+        {
+          "id": "resource:broken-function-auth-metrics",
+          "kind": "resource",
+          "label": "Broken function auth: /metrics"
+        }
+      ],
+      "edges": [
+        {
+          "from": "internet",
+          "to": "endpoint:127.0.0.1/metrics",
+          "action": "reach endpoint",
+          "finding": "F-4fcc99b8",
+          "title": "Unauthenticated admin access: /metrics",
+          "severity": "INFO",
+          "confidence": "candidate",
+          "inferred": false,
+          "status": "theoretical",
+          "phase": "recon",
+          "operator": "Recon"
+        },
+        {
+          "from": "endpoint:127.0.0.1/metrics",
+          "to": "resource:broken-function-auth-metrics",
+          "action": "read exposed data",
+          "finding": "F-3c4a7ccf",
+          "title": "Broken function auth: /metrics",
+          "severity": "HIGH",
+          "confidence": "candidate",
+          "inferred": false,
+          "status": "theoretical",
+          "phase": "initial_access",
+          "operator": "Exploiter"
+        }
+      ],
+      "severity": "HIGH",
+      "confidence": "candidate",
+      "status": "theoretical",
+      "findings": [
+        "F-3c4a7ccf",
+        "F-4fcc99b8"
+      ],
+      "length": 2
+    },
+    {
+      "nodes": [
+        {
+          "id": "identity:attacker",
+          "kind": "identity",
+          "label": "attacker"
+        },
+        {
+          "id": "session:attacker",
+          "kind": "session",
+          "label": "attacker session"
+        }
+      ],
+      "edges": [
+        {
+          "from": "identity:attacker",
+          "to": "session:attacker",
+          "action": "steal session",
+          "finding": "F-e506b7e2",
+          "title": "No Content-Security-Policy header",
+          "severity": "LOW",
+          "confidence": "candidate",
+          "inferred": false,
+          "status": "theoretical",
+          "phase": "recon",
+          "operator": "Recon"
+        }
+      ],
+      "severity": "LOW",
+      "confidence": "candidate",
+      "status": "theoretical",
+      "findings": [
+        "F-e506b7e2"
+      ],
+      "length": 1
+    }
+  ]
+}

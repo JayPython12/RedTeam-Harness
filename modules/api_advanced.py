@@ -224,39 +224,51 @@ ADMIN_PATHS = [
     "/api/internal", "/internal/api", "/api/private",
     "/api/users/all", "/api/all-users",
     "/api/debug", "/debug", "/api/health/details",
+    "/api/v1/users?admin=true",
+]
+
+# Observability and docs endpoints are handled by framework_misconfig /
+# credential_exposure with their own calibrated severities; calling them
+# "admin access" produced CRITICAL false positives.
+OBSERVABILITY_PATHS = [
     "/api/metrics", "/metrics", "/actuator", "/actuator/env",
     "/actuator/health", "/actuator/info", "/actuator/mappings",
     "/swagger-ui.html", "/swagger-ui/", "/api-docs", "/openapi.json",
-    "/api/v1/users?admin=true",
 ]
+
+
+def _json_response(response):
+    ctype = (response.headers.get("Content-Type") or "").lower()
+    return "json" in ctype or (response.text or "").lstrip().startswith(("{", "["))
+
 
 def test_broken_function_auth(base_url: str, session: requests.Session,
                                user_session: Optional[requests.Session] = None):
     """Test admin/internal endpoints with user-level token."""
-    target_session = user_session or session
     print(f"\033[1;35m[*] Broken function auth: {base_url}\033[0m")
 
     for path in ADMIN_PATHS:
         url = urljoin(base_url, path)
         try:
-            r = target_session.get(url, verify=False, timeout=8)
-            if r.status_code in [200, 201]:
-                body = r.text
-                # Check for admin-looking content
-                indicators = ["user", "admin", "settings", "config", "log",
-                              "token", "secret", "password", "metric"]
-                if any(ind in body.lower() for ind in indicators) and len(body) > 50:
-                    finding("HIGH", f"Broken function auth: {path}",
-                            url, "Admin/internal endpoint accessible with user token",
-                            body[:300])
+            # BFLA needs a *user* session to compare against; without one this
+            # is just an unauthenticated request.
+            if user_session is not None:
+                r = user_session.get(url, verify=False, timeout=8)
+                if r.status_code in [200, 201] and _json_response(r):
+                    body = r.text
+                    indicators = ["admin", "settings", "config", "log",
+                                  "token", "secret", "password"]
+                    if any(ind in body.lower() for ind in indicators) and len(body) > 50:
+                        finding("HIGH", f"Broken function auth: {path}",
+                                url, "Admin/internal endpoint accessible with user token",
+                                body[:300])
 
-            # Also try with no auth
             r_unauth = session.get(url, verify=False, timeout=8)
-            if r_unauth.status_code in [200, 201] and len(r_unauth.text) > 50:
-                if r_unauth.text != r.text:
-                    finding("CRITICAL", f"Unauthenticated admin access: {path}",
-                            url, "No auth required for admin endpoint",
-                            r_unauth.text[:300])
+            if (r_unauth.status_code in [200, 201] and _json_response(r_unauth)
+                    and len(r_unauth.text) > 50):
+                finding("CRITICAL", f"Unauthenticated admin access: {path}",
+                        url, "No auth required for admin endpoint",
+                        r_unauth.text[:300])
         except Exception:
             pass
 

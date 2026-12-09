@@ -1,0 +1,438 @@
+[
+  {
+    "module": "api_advanced",
+    "severity": "CRITICAL",
+    "title": "Unauthenticated admin access: /metrics",
+    "url": "http://127.0.0.1:3000/metrics",
+    "detail": "No auth required for admin endpoint",
+    "evidence": "# HELP juiceshop_llm_input_tokens_total Number of total input tokens processed\n# TYPE juiceshop_llm_input_tokens_total counter\njuiceshop_llm_input_tokens_total{app=\"juiceshop\"} 0\n\n# HELP juiceshop_llm_input_tokens Number of input tokens processed\n# TYPE juiceshop_llm_input_tokens counter\n\n# HELP jui",
+    "class": "api_advanced",
+    "method": "GET",
+    "path": "/metrics",
+    "endpoint": "GET 127.0.0.1:3000/metrics",
+    "param": null,
+    "confidence": "candidate",
+    "provenance": "tool",
+    "request": {
+      "method": "GET",
+      "url": "http://127.0.0.1:3000/metrics"
+    },
+    "response": {
+      "status": null,
+      "excerpt": "# HELP juiceshop_llm_input_tokens_total Number of total input tokens processed\n# TYPE juiceshop_llm_input_tokens_total counter\njuiceshop_llm_input_tokens_total{app=\"juiceshop\"} 0\n\n# HELP juiceshop_llm_input_tokens Number of input tokens processed\n# TYPE juiceshop_llm_input_tokens counter\n\n# HELP jui"
+    },
+    "fingerprint": "4fcc99b857140ba2",
+    "id": "F-4fcc99b8",
+    "seen_at": "2026-12-09T06:52:51.740420+00:00",
+    "redacted": true,
+    "api_top10": [
+      "API3",
+      "API4"
+    ]
+  },
+  {
+    "module": "api_advanced",
+    "severity": "HIGH",
+    "title": "Broken function auth: /metrics",
+    "url": "http://127.0.0.1:3000/metrics",
+    "detail": "Admin/internal endpoint accessible with user token",
+    "evidence": "# HELP juiceshop_llm_input_tokens_total Number of total input tokens processed\n# TYPE juiceshop_llm_input_tokens_total counter\njuiceshop_llm_input_tokens_total{app=\"juiceshop\"} 0\n\n# HELP juiceshop_llm_input_tokens Number of input tokens processed\n# TYPE juiceshop_llm_input_tokens counter\n\n# HELP jui",
+    "class": "exposure",
+    "method": "GET",
+    "path": "/metrics",
+    "endpoint": "GET 127.0.0.1:3000/metrics",
+    "param": null,
+    "confidence": "candidate",
+    "provenance": "tool",
+    "attack": [
+      {
+        "id": "T1213",
+        "name": "Data from Information Repositories",
+        "tactic": "Collection"
+      },
+      {
+        "id": "T1083",
+        "name": "File and Directory Discovery",
+        "tactic": "Discovery"
+      }
+    ],
+    "cwe": "CWE-200",
+    "wstg": [
+      "WSTG-INFO-01",
+      "WSTG-INFO-05",
+      "WSTG-CONF-02"
+    ],
+    "remediation": "Remove the file/endpoint from production or require authorization; never expose debug/config data.",
+    "request": {
+      "method": "GET",
+      "url": "http://127.0.0.1:3000/metrics"
+    },
+    "response": {
+      "status": null,
+      "excerpt": "# HELP juiceshop_llm_input_tokens_total Number of total input tokens processed\n# TYPE juiceshop_llm_input_tokens_total counter\njuiceshop_llm_input_tokens_total{app=\"juiceshop\"} 0\n\n# HELP juiceshop_llm_input_tokens Number of input tokens processed\n# TYPE juiceshop_llm_input_tokens counter\n\n# HELP jui"
+    },
+    "fingerprint": "3c4a7ccf4ebe4596",
+    "id": "F-3c4a7ccf",
+    "seen_at": "2026-12-09T06:52:51.740114+00:00",
+    "redacted": true,
+    "api_top10": [
+      "API3",
+      "API4",
+      "API8"
+    ]
+  },
+  {
+    "module": "protocol_attacks",
+    "severity": "HIGH",
+    "title": "Content-type confusion: XML accepted at JSON endpoint /api/users",
+    "url": "http://127.0.0.1:3000/api/users",
+    "detail": "application/xml accepted where JSON expected",
+    "evidence": "{\"status\":\"success\",\"data\":{\"username\":\"\",\"role\":\"customer\",\"deluxeToken\":\"\",\"lastLoginIp\":\"0.0.0.0\",\"profileImage\":\"/assets/public/images/uploads/default.svg\",\"isActive\":true,\"id\":32,\"updatedAt\":\"2026-12-09T06:51:38.350Z\",\"createdAt\":\"2026-12-09T06:51:38.350Z\",\"email\":null,\"deletedAt\":null}}\n---\n{\"status\":\"success\",\"data\":{\"username\":\"\",\"role\":\"customer\",\"deluxeToken\":\"\",\"lastLoginIp\":\"0.0.0.0\",\"profileImage\":\"/assets/public/images/uploads/default.svg\",\"isActive\":true,\"id\":33,\"updatedAt\":\"202\n---\n{\"status\":\"success\",\"data\":{\"username\":\"\",\"role\":\"customer\",\"deluxeToken\":\"\",\"lastLoginIp\":\"0.0.0.0\",\"profileImage\":\"/assets/public/images/uploads/default.svg\",\"isActive\":true,\"id\":34,\"updatedAt\":\"202",
+    "class": "protocol_attacks",
+    "method": "GET",
+    "path": "/api/users",
+    "endpoint": "GET 127.0.0.1:3000/api/users",
+    "param": null,
+    "confidence": "candidate",
+    "provenance": "tool",
+    "request": {
+      "method": "GET",
+      "url": "http://127.0.0.1:3000/api/users"
+    },
+    "response": {
+      "status": null,
+      "excerpt": "{\"status\":\"success\",\"data\":{\"username\":\"\",\"role\":\"customer\",\"deluxeToken\":\"\",\"lastLoginIp\":\"0.0.0.0\",\"profileImage\":\"/assets/public/images/uploads/default.svg\",\"isActive\":true,\"id\":32,\"updatedAt\":\"2026-12-09T06:51:38.350Z\",\"createdAt\":\"2026-12-09T06:51:38.350Z\",\"email\":null,\"deletedAt\":null}}"
+    },
+    "fingerprint": "c8ab752198484e2e",
+    "id": "F-c8ab7521",
+    "seen_at": "2026-12-09T06:52:51.742220+00:00",
+    "modules": [
+      "protocol_attacks"
+    ],
+    "redacted": true,
+    "api_top10": []
+  },
+  {
+    "module": "race_smuggling",
+    "severity": "HIGH",
+    "title": "Race condition (concurrent-registration): 15 concurrent successes",
+    "url": "http://127.0.0.1:3000/register",
+    "detail": "Expected \u22641 success, got 15",
+    "evidence": "Status distribution: {200: 15}",
+    "class": "race",
+    "method": "GET",
+    "path": "/register",
+    "endpoint": "GET 127.0.0.1:3000/register",
+    "param": null,
+    "confidence": "candidate",
+    "provenance": "tool",
+    "attack": [
+      {
+        "id": "T1190",
+        "name": "Exploit Public-Facing Application",
+        "tactic": "Initial Access"
+      }
+    ],
+    "cwe": "CWE-362",
+    "wstg": [
+      "WSTG-BUSL-04"
+    ],
+    "remediation": "Make check-and-act atomic with a lock, unique constraint, or idempotency key.",
+    "request": {
+      "method": "GET",
+      "url": "http://127.0.0.1:3000/register"
+    },
+    "response": {
+      "status": null,
+      "excerpt": "Status distribution: {200: 15}"
+    },
+    "fingerprint": "9522d74908450c2f",
+    "id": "F-9522d749",
+    "seen_at": "2026-12-09T06:52:51.741721+00:00",
+    "redacted": true,
+    "api_top10": [
+      "API4"
+    ]
+  },
+  {
+    "module": "infra",
+    "severity": "MEDIUM",
+    "title": "Could not resolve SPF TXT record",
+    "url": "0.1:3000",
+    "detail": "DNS resolution failed",
+    "evidence": "",
+    "class": "infra",
+    "method": "GET",
+    "path": "/",
+    "endpoint": "GET /0.1:{id}",
+    "param": null,
+    "confidence": "candidate",
+    "provenance": "tool",
+    "request": {
+      "method": "GET",
+      "url": "0.1:3000"
+    },
+    "response": {
+      "status": null,
+      "excerpt": ""
+    },
+    "fingerprint": "4db637ad7ff871cf",
+    "id": "F-4db637ad",
+    "seen_at": "2026-12-09T06:52:51.741158+00:00",
+    "redacted": true,
+    "api_top10": [
+      "API8"
+    ]
+  },
+  {
+    "module": "recon_api",
+    "severity": "MEDIUM",
+    "title": "Missing DMARC record (_dmarc.domain not found)",
+    "url": "127.0.0.1",
+    "detail": "No DMARC policy",
+    "evidence": "",
+    "confidence": "candidate",
+    "class": "misconfig",
+    "method": "GET",
+    "path": "/",
+    "endpoint": "GET /{id}.0.0.1",
+    "param": null,
+    "provenance": "tool",
+    "attack": [
+      {
+        "id": "T1190",
+        "name": "Exploit Public-Facing Application",
+        "tactic": "Initial Access"
+      },
+      {
+        "id": "T1083",
+        "name": "File and Directory Discovery",
+        "tactic": "Discovery"
+      }
+    ],
+    "cwe": "CWE-16",
+    "wstg": [
+      "WSTG-CONF-01",
+      "WSTG-CONF-07"
+    ],
+    "remediation": "Disable debug surfaces and apply secure defaults per environment.",
+    "request": {
+      "method": "GET",
+      "url": "127.0.0.1"
+    },
+    "response": {
+      "status": null,
+      "excerpt": ""
+    },
+    "fingerprint": "ef36be3736a1d3af",
+    "id": "F-ef36be37",
+    "seen_at": "2026-12-09T06:52:51.736094+00:00",
+    "modules": [
+      "recon_api",
+      "infra"
+    ],
+    "related_urls": [
+      "127.0.0.1",
+      "0.1:3000"
+    ],
+    "redacted": true,
+    "api_top10": [
+      "API8",
+      "API9"
+    ]
+  },
+  {
+    "module": "csp",
+    "severity": "LOW",
+    "title": "No Content-Security-Policy header",
+    "url": "http://127.0.0.1:3000/",
+    "detail": "no CSP; any XSS executes without a policy barrier",
+    "evidence": "CSP header absent",
+    "confidence": "candidate",
+    "class": "xss",
+    "method": "GET",
+    "path": "/",
+    "endpoint": "GET 127.0.0.1:3000/",
+    "param": null,
+    "provenance": "tool",
+    "attack": [
+      {
+        "id": "T1059.007",
+        "name": "Command and Scripting Interpreter: JavaScript",
+        "tactic": "Execution"
+      },
+      {
+        "id": "T1185",
+        "name": "Browser Session Hijacking",
+        "tactic": "Collection"
+      }
+    ],
+    "cwe": "CWE-79",
+    "wstg": [
+      "WSTG-INPV-01",
+      "WSTG-INPV-02"
+    ],
+    "remediation": "Context-aware output encoding plus a restrictive CSP; avoid raw HTML sinks for untrusted data.",
+    "request": {
+      "method": "GET",
+      "url": "http://127.0.0.1:3000/"
+    },
+    "response": {
+      "status": null,
+      "excerpt": "CSP header absent"
+    },
+    "fingerprint": "e506b7e2c8248ca2",
+    "id": "F-e506b7e2",
+    "seen_at": "2026-12-09T06:52:51.743563+00:00",
+    "redacted": true,
+    "api_top10": [
+      "API8"
+    ]
+  },
+  {
+    "module": "subdomains",
+    "severity": "INFO",
+    "title": "Active subdomain inventory",
+    "url": "127.0.0.1",
+    "detail": "1 name(s); wrote recon_out/subdomains_active_127.0.0.1.json",
+    "evidence": "{\"127.0.0.1\": [\"127.0.0.1\"]}",
+    "confidence": "candidate",
+    "class": "subdomains",
+    "method": "GET",
+    "path": "/",
+    "endpoint": "GET /{id}.0.0.1",
+    "param": null,
+    "provenance": "tool",
+    "request": {
+      "method": "GET",
+      "url": "127.0.0.1"
+    },
+    "response": {
+      "status": null,
+      "excerpt": "{\"127.0.0.1\": [\"127.0.0.1\"]}"
+    },
+    "fingerprint": "a2375687a7ca67bd",
+    "id": "F-a2375687",
+    "seen_at": "2026-12-09T06:52:51.737441+00:00",
+    "redacted": true,
+    "api_top10": [
+      "API9"
+    ]
+  },
+  {
+    "module": "cors",
+    "severity": "INFO",
+    "title": "CORS preflight advertises write methods",
+    "url": "http://127.0.0.1:3000",
+    "payload_origin": "https://evil.com",
+    "evidence": "ACAO: * | ACAM: GET,HEAD,PUT,PATCH,POST,DELETE",
+    "class": "cors",
+    "method": "GET",
+    "path": "/",
+    "endpoint": "GET 127.0.0.1:3000/",
+    "param": null,
+    "confidence": "candidate",
+    "provenance": "tool",
+    "attack": [
+      {
+        "id": "T1185",
+        "name": "Browser Session Hijacking",
+        "tactic": "Collection"
+      },
+      {
+        "id": "T1190",
+        "name": "Exploit Public-Facing Application",
+        "tactic": "Initial Access"
+      }
+    ],
+    "cwe": "CWE-942",
+    "wstg": [
+      "WSTG-CLNT-11"
+    ],
+    "remediation": "Reflect only exact allowlisted origins; do not combine a wildcard or reflected origin with credentials.",
+    "request": {
+      "method": "GET",
+      "url": "http://127.0.0.1:3000"
+    },
+    "response": {
+      "status": null,
+      "excerpt": "ACAO: * | ACAM: GET,HEAD,PUT,PATCH,POST,DELETE"
+    },
+    "fingerprint": "4bfffe94a29080a4",
+    "id": "F-4bfffe94",
+    "seen_at": "2026-12-09T06:52:51.739802+00:00",
+    "detail": null,
+    "redacted": true,
+    "api_top10": [
+      "API8"
+    ]
+  },
+  {
+    "module": "ports",
+    "severity": "INFO",
+    "title": "Open TCP port",
+    "url": "127.0.0.1:3000",
+    "detail": "HTTP HTTP/1.1 200 OK server=-",
+    "evidence": "HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: SAMEORIGIN\r\nFeature-Policy: payment 'self'\r\nX-Recruiting: /#/jobs\r\nAccept-Ranges: bytes\r\nCache-Control: public, max-age=0\r\nLast-Modified: Thu, 19 Nov 2026 22:46:51 GMT\r\nETag: W/\"2667-1a1f5fdc378\"\r\nCont\n---\nHTTP/1.1 404 \r\nContent-Type: text/html;charset=utf-8\r\nContent-Language: en\r\nContent-Length: 683\r\nDate: Wed, 09 Dec 2026 06:41:47 GMT\r\nConnection: close\n---\n{\"127.0.0.1\": [{\"port\": 3000, \"detail\": \"HTTP HTTP/1.1 200 OK server=-\"}, {\"port\": 8080, \"detail\": \"HTTP HTTP/1.1 404  server=-\"}]}",
+    "confidence": "candidate",
+    "class": "ports",
+    "method": "GET",
+    "path": "/",
+    "endpoint": "GET /{id}.0.0.1:{id}",
+    "param": null,
+    "provenance": "tool",
+    "request": {
+      "method": "GET",
+      "url": "127.0.0.1:3000"
+    },
+    "response": {
+      "status": null,
+      "excerpt": "HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: SAMEORIGIN\r\nFeature-Policy: payment 'self'\r\nX-Recruiting: /#/jobs\r\nAccept-Ranges: bytes\r\nCache-Control: public, max-age=0\r\nLast-Modified: Thu, 19 Nov 2026 22:46:51 GMT\r\nETag: W/\"2667-1a1f5fdc378\"\r\nCont"
+    },
+    "fingerprint": "d8b4679aaf97597c",
+    "id": "F-d8b4679a",
+    "seen_at": "2026-12-09T06:52:51.738035+00:00",
+    "modules": [
+      "ports"
+    ],
+    "related_urls": [
+      "127.0.0.1:3000",
+      "127.0.0.1:8080",
+      "127.0.0.1"
+    ],
+    "redacted": true,
+    "api_top10": [
+      "API9"
+    ]
+  },
+  {
+    "module": "recon_api",
+    "severity": "INFO",
+    "title": "Passive recon inventory",
+    "url": "127.0.0.1",
+    "detail": "1 subdomain(s); wrote recon_out/recon_api_127.0.0.1.json and recon_out/subdomains.txt",
+    "evidence": "{\"rdap\": {\"handle\": null, \"status\": [], \"nameservers\": [], \"events\": {}}, \"dns\": {}}",
+    "confidence": "candidate",
+    "class": "recon_api",
+    "method": "GET",
+    "path": "/",
+    "endpoint": "GET /{id}.0.0.1",
+    "param": null,
+    "provenance": "tool",
+    "request": {
+      "method": "GET",
+      "url": "127.0.0.1"
+    },
+    "response": {
+      "status": null,
+      "excerpt": "{\"rdap\": {\"handle\": null, \"status\": [], \"nameservers\": [], \"events\": {}}, \"dns\": {}}"
+    },
+    "fingerprint": "4d992a590430fd6e",
+    "id": "F-4d992a59",
+    "seen_at": "2026-12-09T06:52:51.735578+00:00",
+    "redacted": true,
+    "api_top10": [
+      "API9"
+    ]
+  }
+]

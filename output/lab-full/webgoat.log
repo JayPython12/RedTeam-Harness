@@ -1,0 +1,702 @@
+
+[1;31m
+ ██████╗ ███████╗██████╗ ████████╗███████╗ █████╗ ███╗   ███╗
+ ██╔══██╗██╔════╝██╔══██╗╚══██╔══╝██╔════╝██╔══██╗████╗ ████║
+ ██████╔╝█████╗  ██║  ██║   ██║   █████╗  ███████║██╔████╔██║
+ ██╔══██╗██╔══╝  ██║  ██║   ██║   ██╔══╝  ██╔══██║██║╚██╔╝██║
+ ██║  ██║███████╗██████╔╝   ██║   ███████╗██║  ██║██║ ╚═╝ ██║
+ ╚═╝  ╚═╝╚══════╝╚═════╝    ╚═╝   ╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝
+[0m
+ [1;33mWeb / API / DeFi Red Team Harness[0m
+ [0;37mFor authorized pentesting only. Use responsibly.[0m
+
+[OOB] local listener: host.docker.internal:8899
+[SCOPE] engagement=webgoat-full in_scope=['127.0.0.1', 'localhost'] exclude=(none) window=(unbounded) headers=Cookie max_rps=5.0 allow_private=True assessment=(unspecified)
+[TOOLS] 61 tools (6 dangerous) sha256=160dd1d74376ab20...
+[1;32m[*] Targets:[0m http://127.0.0.1:8080/WebGoat/
+[1;32m[*] Modules:[0m desync, defi, defi_adv, creds, ssrf, idor, injection, recon, recon_api, subdomains, ports, tls, vhost, auth, cors, api_advanced, infra, race, bizlogic, deser, oauth, oidc, fileupload, cloud, websocket, framework, protocol, defi_poc, cache_poison, nextjs_rce, agent_binding, authz, race_engine, graphql_authz, flow_engine, ssrf_proof, jwt_audit, discovery, oauth_flow, coverage_fuzz, openapi_drive, shadow_api, ai, database, mobile, xss, paths, csrf, waf, captcha, cloud_id, objects, xss_context, xss_multi, dom_xss, upload_xss, csp, cmd_injection, dep_confusion, sqli, wordpress
+[1;32m[*] Output:[0m  output/lab-full/webgoat
+[1;32m[*] Start:[0m   2026-12-09 06:34 UTC
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] DESYNC[0m
+[0;37mHTTP desync: CL.TE / TE.CL / CL.0 / TE.TE raw sockets[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=desync budget=90s
+[1;35m[*] Desync → http://127.0.0.1:8080/WebGoat/ (baseline 0.08s)[0m
+[0;37m[MODULE OK][0m desync completed in 3.5s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] DEFI[0m
+[0;37mDeFi/Web3: RPC, secrets, ABI, oracle, replay, flash loan[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=defi budget=90s
+
+[1;35m[*] DeFi/Web3 → http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] DeFi JS secret scan: http://127.0.0.1:8080/WebGoat/[0m
+[0;37m[MODULE OK][0m defi completed in 8.1s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] DEFI_ADV[0m
+[0;37mProxy vulns, permit phishing, multicall reentrancy, bridge, RPC key[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=defi_adv budget=90s
+
+[1;35m[*] DeFi Advanced → http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] RPC key scope: http://127.0.0.1:8080/WebGoat/[0m
+[0;37m[MODULE OK][0m defi_adv completed in 2.8s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] CREDS[0m
+[0;37mGit exposure, .env, backups, admin panels, source maps, Swagger[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=creds budget=90s
+
+[1;35m[*] Credential Exposure → http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Git exposure: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] .env file scan: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Backup file scan: http://127.0.0.1:8080/WebGoat/[0m
+[1;31m[MODULE TIMEOUT][0m creds exceeded 90s — keeping 0 confirmed finding(s)
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] SSRF[0m
+[0;37mSSRF: metadata endpoints, localhost bypass, protocol smuggling[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=ssrf budget=90s
+
+[1;35m[*] SSRF → http://127.0.0.1:8080/WebGoat/[0m
+   [-] no parameter changed the response (8 checked) — nothing to probe
+[0;37m[MODULE OK][0m ssrf completed in 7.5s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] IDOR[0m
+[0;37mIDOR: ID enum, horizontal privesc, encoded IDs, GraphQL, DeFi[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=idor budget=90s
+
+[1;35m[*] IDOR → http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Parameter IDOR on http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] DeFi IDOR enumeration on http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Admin panels + default creds: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Source map exposure: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Swagger/OpenAPI: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Prometheus metrics: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Heap/debug dumps: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] IDOR numeric enum: http://127.0.0.1:8080/api/users/{id}[0m
+[1;35m[*] IDOR numeric enum: http://127.0.0.1:8080/api/Users/{id}[0m
+[1;35m[*] IDOR numeric enum: http://127.0.0.1:8080/api/v1/users/{id}[0m
+[1;35m[*] IDOR numeric enum: http://127.0.0.1:8080/api/account/{id}[0m
+[1;35m[*] IDOR numeric enum: http://127.0.0.1:8080/user/{id}[0m
+[1;35m[*] IDOR numeric enum: http://127.0.0.1:8080/rest/basket/{id}[0m
+[0;37m[MODULE OK][0m idor completed in 51.7s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] INJECTION[0m
+[0;37mXSS, SQLi, XXE, SSTI, path traversal, CRLF, host header[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=injection budget=90s
+
+[1;35m[*] Injection → http://127.0.0.1:8080/WebGoat/[0m
+   Discovered 5 parameters
+[1;31m[MODULE TIMEOUT][0m injection exceeded 90s — keeping 0 confirmed finding(s)
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] RECON[0m
+[0;37mSubdomain enum, live host probe, port scan, tech fingerprint[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+
+[1;36m[RECON][0m Subdomain enumeration: 127.0.0.1:8080
+[1;31m[MODULE TIMEOUT][0m recon exceeded 90s — partial results may be missing
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] RECON_API[0m
+[0;37mPassive CT/RDAP/DNS/Shodan asset discovery (no target probes)[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=recon_api budget=90s
+
+[1;35m[*] Passive recon → 127.0.0.1[0m
+   [*] crt.sh: 0 name(s)
+   [*] rdap: registrar=-
+   [*] dns: none
+[INFO][0m Passive recon inventory :: 1 subdomain(s); wrote recon_out/recon_api_127.0.0.1.json and recon_out/subdomains.txt
+[INFO][0m DMARC record missing :: _dmarc TXT lookup returned no record
+[0;37m[MODULE OK][0m recon_api completed in 6.6s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] SUBDOMAINS[0m
+[0;37mActive DNS subdomain brute-force + wildcard detection[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=subdomains budget=90s
+
+[1;35m[*] Active subdomains → 127.0.0.1[0m
+   [*] resolved 1 name(s) (apex 127.0.0.1)
+[INFO][0m Active subdomain inventory :: 1 name(s); wrote recon_out/subdomains_active_127.0.0.1.json
+[0;37m[MODULE OK][0m subdomains completed in 0.1s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] PORTS[0m
+[0;37mActive TCP port scan + service banners + TLS cert expiry[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=ports budget=90s
+
+[1;35m[*] Port scan → 127.0.0.1[0m
+[INFO][0m Open TCP port :: HTTP HTTP/1.1 200 OK server=-
+[INFO][0m Open TCP port :: HTTP HTTP/1.1 404  server=-
+   [*] 2 open port(s) -> recon_out/ports_127.0.0.1.json
+[INFO][0m Active port inventory :: 2 open port(s); wrote recon_out/ports_*.json
+[0;37m[MODULE OK][0m ports completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] TLS[0m
+[0;37mTLS certificate/SAN/expiry/protocol inventory[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=tls budget=90s
+
+[1;35m[*] TLS inventory → 127.0.0.1[0m
+   [*] 0 TLS endpoint(s) -> recon_out/tls_127.0.0.1.json
+[0;37m[MODULE OK][0m tls completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] VHOST[0m
+[0;37mVirtual-host discovery via Host-header differential[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=vhost budget=90s
+[SKIP] vhost: no candidate hostnames
+[0;37m[MODULE OK][0m vhost completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] AUTH[0m
+[0;37mAPI auth bypass: JWT, method override, mass assignment, OAuth[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=auth budget=90s
+
+[1;35m[*] API Auth Bypass → http://127.0.0.1:8080/WebGoat/[0m
+[0;37m[MODULE OK][0m auth completed in 14.7s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] CORS[0m
+[0;37mCORS: reflected origin, null, subdomain bypass, CSRF chain[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=cors budget=90s
+
+[1;35m[*] CORS → http://127.0.0.1:8080/WebGoat/[0m
+
+  CORS headers on http://127.0.0.1:8080/WebGoat/:
+    Access-Control-Allow-Origin: not set
+    Access-Control-Allow-Credentials: not set
+    Access-Control-Allow-Methods: not set
+    Access-Control-Allow-Headers: not set
+    Vary: not set
+[0;37m[MODULE OK][0m cors completed in 26.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] API_ADVANCED[0m
+[0;37mGraphQL introspection/batch, BOPLA, rate limit, JWT kid, HPP[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=api_advanced budget=90s
+
+[1;35m[*] Advanced API → http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Broken function auth: http://127.0.0.1:8080/WebGoat/[0m
+
+[1;36m[RECON][0m Total unique subdomains: 0 → output/lab-full/webgoat/127.0.0.1:8080/recon/subdomains_raw.txt
+
+[1;36m[RECON][0m Recon complete → output/lab-full/webgoat/127.0.0.1:8080/recon/recon_report.json
+[1;35m[*] Rate limit bypass: http://127.0.0.1:8080/api/auth/login[0m
+[0;37m[MODULE OK][0m api_advanced completed in 49.9s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] INFRA[0m
+[0;37mSubdomain takeover, S3/GCS, exposed files, headers, TLS, DNS[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=infra budget=90s
+
+[1;35m[*] Infra → http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Exposed file scan: http://127.0.0.1:8080/WebGoat/[0m
+[0;31m[HIGH][0m Missing/weak header: Strict-Transport-Security
+   http://127.0.0.1:8080/WebGoat/
+   Value: 'absent'
+[0;33m[MEDIUM][0m Missing/weak header: Content-Security-Policy
+   http://127.0.0.1:8080/WebGoat/
+   Value: 'absent'
+[0;34m[LOW][0m Missing/weak header: X-Content-Type-Options
+   http://127.0.0.1:8080/WebGoat/
+   Value: 'absent'
+[0;34m[LOW][0m Missing/weak header: X-Frame-Options
+   http://127.0.0.1:8080/WebGoat/
+   Value: 'absent'
+[0;34m[LOW][0m Missing/weak header: Referrer-Policy
+   http://127.0.0.1:8080/WebGoat/
+   Value: 'absent'
+[0;34m[LOW][0m Missing/weak header: Permissions-Policy
+   http://127.0.0.1:8080/WebGoat/
+   Value: 'absent'
+[1;35m[*] S3 bucket enumeration for 0.1:8080[0m
+[1;35m[*] DNS security check: 0.1:8080[0m
+[0;33m[MEDIUM][0m Could not resolve SPF TXT record
+   0.1:8080
+[0;33m[MEDIUM][0m Missing DMARC record (_dmarc.domain not found)
+   0.1:8080
+[0;37m[MODULE OK][0m infra completed in 50.1s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] RACE[0m
+[0;37mRace conditions (TOCTOU), HTTP smuggling (CL.TE/TE.CL), cache[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=race budget=90s
+
+[1;35m[*] Race/Smuggling/Cache → http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Race condition (double spend): http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Race condition (registration): http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] HTTP Request Smuggling → 127.0.0.1:8080[0m
+[1;35m[*] Cache poisoning probe: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Cache deception probe: http://127.0.0.1:8080/WebGoat/[0m
+[0;37m[MODULE OK][0m race completed in 21.7s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] BIZLOGIC[0m
+[0;37mNeg amounts, price tamper, workflow skip, OTP, session, ATO[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=bizlogic budget=90s
+
+[1;35m[*] Business Logic → http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Negative amount / price manipulation: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Price parameter tampering: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Workflow step skip: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Coupon stacking: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Feature flag / plan bypass: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] OTP brute-force (no lockout): http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Email enumeration timing: http://127.0.0.1:8080/api/auth/forgot-password[0m
+[0;37m[MODULE OK][0m bizlogic completed in 35.3s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] DESER[0m
+[0;37mJava/Python pickle/PHP/Node.js deserialization, ViewState[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=deser budget=90s
+
+[1;35m[*] Deserialization → http://127.0.0.1:8080/WebGoat/[0m
+   OOB domain: host.docker.internal:8899
+[1;35m[*] Deserialization detection: http://127.0.0.1:8080/WebGoat/[0m
+[0;37m[MODULE OK][0m deser completed in 7.4s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] OAUTH[0m
+[0;37mPKCE downgrade, state fixation, SAML XSW, SSO linking bypass[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=oauth budget=90s
+
+[1;35m[*] OAuth/SSO → http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] OAuth discovery: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] PKCE downgrade test: http://127.0.0.1:8080/oauth/authorize[0m
+[1;35m[*] OAuth state test: http://127.0.0.1:8080/oauth/authorize[0m
+[1;35m[*] Token Referer leakage scan: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] redirect_uri bypass: http://127.0.0.1:8080/oauth/authorize[0m
+[1;35m[*] SAML XSW test: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] SSO account linking bypass: http://127.0.0.1:8080/WebGoat/[0m
+[0;33m[MEDIUM][0m SSO account linking endpoint confirmed for None
+   http://127.0.0.1:8080/api/auth/link
+   <!doctype html><html lang="en"><head><title>HTTP Status 404 – Not Found</title><style type="text/css">body {font-family:Tahoma,Arial,sans-serif;} h1, 
+[0;33m[MEDIUM][0m SSO account linking endpoint confirmed for None
+   http://127.0.0.1:8080/auth/link
+   <!doctype html><html lang="en"><head><title>HTTP Status 404 – Not Found</title><style type="text/css">body {font-family:Tahoma,Arial,sans-serif;} h1, 
+[0;33m[MEDIUM][0m SSO account linking endpoint confirmed for None
+   http://127.0.0.1:8080/api/account/link-social
+   <!doctype html><html lang="en"><head><title>HTTP Status 404 – Not Found</title><style type="text/css">body {font-family:Tahoma,Arial,sans-serif;} h1, 
+[0;33m[MEDIUM][0m SSO account linking endpoint confirmed for None
+   http://127.0.0.1:8080/account/sso/link
+   <!doctype html><html lang="en"><head><title>HTTP Status 404 – Not Found</title><style type="text/css">body {font-family:Tahoma,Arial,sans-serif;} h1, 
+[0;33m[MEDIUM][0m SSO account linking endpoint confirmed for None
+   http://127.0.0.1:8080/api/sso/link
+   <!doctype html><html lang="en"><head><title>HTTP Status 404 – Not Found</title><style type="text/css">body {font-family:Tahoma,Arial,sans-serif;} h1, 
+[0;33m[MEDIUM][0m SSO account linking endpoint confirmed for None
+   http://127.0.0.1:8080/social/link
+   <!doctype html><html lang="en"><head><title>HTTP Status 404 – Not Found</title><style type="text/css">body {font-family:Tahoma,Arial,sans-serif;} h1, 
+[0;33m[MEDIUM][0m SSO account linking endpoint confirmed for None
+   http://127.0.0.1:8080/api/oauth/link
+   <!doctype html><html lang="en"><head><title>HTTP Status 404 – Not Found</title><style type="text/css">body {font-family:Tahoma,Arial,sans-serif;} h1, 
+[0;33m[MEDIUM][0m SSO account linking endpoint confirmed for None
+   http://127.0.0.1:8080/connect/link
+   <!doctype html><html lang="en"><head><title>HTTP Status 404 – Not Found</title><style type="text/css">body {font-family:Tahoma,Arial,sans-serif;} h1, 
+[1;35m[*] Authorization code interception check: http://127.0.0.1:8080/WebGoat/[0m
+[0;37m[MODULE OK][0m oauth completed in 15.8s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] OIDC[0m
+[0;37mOIDC/Keycloak metadata, redirect_uri validation, CORS (read-only)[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=oidc budget=90s
+
+[1;35m[*] OIDC surface → http://127.0.0.1:8080/WebGoat/[0m
+   [-] no OIDC metadata discovered
+[0;37m[MODULE OK][0m oidc completed in 1.6s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] FILEUPLOAD[0m
+[0;37mMIME bypass, polyglot, zip slip, ImageTragick, SVG XXE[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=fileupload budget=90s
+[SKIP] fileupload: no --upload config (uploads are state-changing)
+[0;37m[MODULE OK][0m fileupload completed in 0.2s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] CLOUD[0m
+[0;37mIMDSv2 SSRF, ECS/Lambda/K8s/Docker, container escape, GQL[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=cloud budget=90s
+
+[1;35m[*] Cloud/Container → http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] AWS IMDSv2 SSRF: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] ECS metadata SSRF: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Lambda env exposure: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] GCP metadata SSRF: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Azure IMDS SSRF: http://127.0.0.1:8080/WebGoat/[0m
+[1;31m[MODULE TIMEOUT][0m cloud exceeded 90s — keeping 0 confirmed finding(s)
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] WEBSOCKET[0m
+[0;37mWS origin bypass, unauth upgrade, replay, SSRF, CSWSH, DoS[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=websocket budget=90s
+
+[1;35m[*] WebSocket Attacks → http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] WebSocket discovery: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Unauthenticated WS upgrade: ws://127.0.0.1:8080/WebGoat//ws[0m
+[1;35m[*] WS origin bypass: ws://127.0.0.1:8080/WebGoat//ws[0m
+[1;35m[*] WS subprotocol confusion: ws://127.0.0.1:8080/WebGoat//ws[0m
+[1;35m[*] WS message replay: ws://127.0.0.1:8080/WebGoat//ws[0m
+[1;35m[*] WS message fuzz: ws://127.0.0.1:8080/WebGoat//ws[0m
+[1;35m[*] WS frame validation: ws://127.0.0.1:8080/WebGoat//ws[0m
+[1;35m[*] WS SSRF: ws://127.0.0.1:8080/WebGoat//ws[0m
+[1;35m[*] CSWSH: ws://127.0.0.1:8080/WebGoat//ws[0m
+[1;35m[*] WS DoS detection: ws://127.0.0.1:8080/WebGoat//ws[0m
+[1;35m[*] WS→HTTP smuggling: http://127.0.0.1:8080/WebGoat/[0m
+[0;37m[MODULE OK][0m websocket completed in 10.3s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] FRAMEWORK[0m
+[0;37mSpring Actuator, Laravel, Django, WP, Drupal, Log4Shell, Struts[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=framework budget=90s
+
+[1;35m[*] Framework Misconfig → http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Spring Boot Actuator: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Docker daemon: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Kubernetes API: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Laravel: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Container escape indicators: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Django: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Rails: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] WordPress: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Drupal: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Struts2 OGNL: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Log4Shell (CVE-2021-44228): http://127.0.0.1:8080/WebGoat/[0m
+   [OOB] Log4Shell payloads sent — check host.docker.internal:8899 for DNS/LDAP hits
+[1;35m[*] Debug/admin pages: http://127.0.0.1:8080/WebGoat/[0m
+[0;37m[MODULE OK][0m framework completed in 39.1s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] PROTOCOL[0m
+[0;37mgRPC, WebDAV, SMTP injection, JSONP, JSON interop, HTTP/2[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=protocol budget=90s
+
+[1;35m[*] Protocol Attacks → http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] WebDAV authz: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] JSONP: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] JSON interop bugs: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] Content-type confusion: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] DNS rebinding surface: http://127.0.0.1:8080/WebGoat/[0m
+[1;35m[*] HTTPS downgrade: http://127.0.0.1:8080/WebGoat/[0m
+[0;37m[MODULE OK][0m protocol completed in 37.2s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] DEFI_POC[0m
+[0;37mFoundry fork-based DeFi PoC runner (needs FORK_RPC+ALLOW_FOUNDRY)[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[!] defi_poc needs FORK_RPC + ALLOW_FOUNDRY=1 — skipping
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] CACHE_POISON[0m
+[0;37mCache poisoning canary, Host-header, cache deception[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=cache_poison budget=90s
+[1;35m[*] Cache poison → http://127.0.0.1:8080/WebGoat/[0m
+[0;37m[MODULE OK][0m cache_poison completed in 19.7s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] NEXTJS_RCE[0m
+[0;37mReact2Shell CVE-2025-55182 Next.js Server Action probe[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=nextjs_rce budget=90s
+[1;35m[*] Next.js surface → http://127.0.0.1:8080/WebGoat/[0m
+   [-] not Next.js — skip
+[0;37m[MODULE OK][0m nextjs_rce completed in 0.8s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] AGENT_BINDING[0m
+[0;37mAgent/session signer↔target binding + replay (payload-driven, owned-only)[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=agent_binding budget=90s
+[SKIP] agent_binding: no --agent-payload supplied
+[0;37m[MODULE OK][0m agent_binding completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] AUTHZ[0m
+[0;37mMulti-identity BOLA/BFLA/auth-bypass differential (owner/tester/anonymous)[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=authz budget=90s
+[SKIP] authz: need --identities and --authz
+[0;37m[MODULE OK][0m authz completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] RACE_ENGINE[0m
+[0;37mConcurrency TOCTOU/double-spend (barrier burst, success invariant)[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=race_engine budget=90s
+[SKIP] race_engine: no --race config
+[0;37m[MODULE OK][0m race_engine completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] GRAPHQL_AUTHZ[0m
+[0;37mGraphQL introspection + field-level BOLA/BFLA differential[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=graphql_authz budget=90s
+[SKIP] graphql_authz: need --identities and --graphql
+[0;37m[MODULE OK][0m graphql_authz completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] FLOW_ENGINE[0m
+[0;37mStateful business-logic flows: skip/mutate/replay invariants[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=flow_engine budget=90s
+[SKIP] flow_engine: no --flow config
+[0;37m[MODULE OK][0m flow_engine completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] SSRF_PROOF[0m
+[0;37mSSRF proof: cloud metadata credential extraction (AWS/GCP/Azure)[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=ssrf_proof budget=90s
+[SKIP] ssrf_proof: no --ssrf config
+[0;37m[MODULE OK][0m ssrf_proof completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] JWT_AUDIT[0m
+[0;37mJWT acceptance: alg=none, strip, expiry/claim tamper, kid/jku[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=jwt_audit budget=90s
+[SKIP] jwt_audit: no --jwt-audit config
+[0;37m[MODULE OK][0m jwt_audit completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] DISCOVERY[0m
+[0;37mMutation fuzzing + differential anomaly (novel candidate finder)[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=discovery budget=90s
+[SKIP] discovery: no --discovery config
+[0;37m[MODULE OK][0m discovery completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] OAUTH_FLOW[0m
+[0;37mOAuth redirect_uri/state/PKCE downgrade checks[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=oauth_flow budget=90s
+[SKIP] oauth_flow: no --oauth config
+[0;37m[MODULE OK][0m oauth_flow completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] COVERAGE_FUZZ[0m
+[0;37mCoverage-guided mutation fuzzing (signature corpus)[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=coverage_fuzz budget=90s
+[SKIP] coverage_fuzz: no --coverage config
+[0;37m[MODULE OK][0m coverage_fuzz completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] OPENAPI_DRIVE[0m
+[0;37mSchema-driven OpenAPI authz (path/query/body from spec)[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=openapi_drive budget=90s
+[SKIP] openapi_drive: no --openapi config
+[0;37m[MODULE OK][0m openapi_drive completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] SHADOW_API[0m
+[0;37mShadow/zombie API inventory: spec diff + legacy auth regression[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=shadow_api budget=90s
+[SKIP] shadow_api: no --shadow config
+[0;37m[MODULE OK][0m shadow_api completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] AI[0m
+[0;37mLLM/RAG: model listing, reproducible prompt-leak anchor, sources[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=ai budget=90s
+[SKIP] ai_app: no --ai config
+[0;37m[MODULE OK][0m ai completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] DATABASE[0m
+[0;37mExposed Redis/Mongo/ES/CouchDB/Memcached + SQL banners (read-only)[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=database budget=90s
+[0;37m[MODULE OK][0m database completed in 0.8s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] MOBILE[0m
+[0;37mStatic APK/IPA audit: manifest, exported components, secrets[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=mobile budget=90s
+[SKIP] mobile: no .apk/.ipa path supplied (use --mobile)
+[0;37m[MODULE OK][0m mobile completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] XSS[0m
+[0;37mStored/blind XSS confirmed by an OOB callback[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=xss budget=90s
+[SKIP] blind_xss: no --xss config
+[0;37m[MODULE OK][0m xss completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] PATHS[0m
+[0;37mWordlist API path discovery (read-only, soft-404 aware)[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=paths budget=90s
+[*] path_probe: 9 paths
+[0;37m[MODULE OK][0m paths completed in 3.9s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] CSRF[0m
+[0;37mCSRF: missing form tokens + forged-origin state changes[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=csrf budget=90s
+[0;37m[MODULE OK][0m csrf completed in 0.8s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] WAF[0m
+[0;37mWAF-aware payload retries with an application oracle[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=waf budget=90s
+[SKIP] waf_evolve: no --waf config
+[0;37m[MODULE OK][0m waf completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] CAPTCHA[0m
+[0;37mCAPTCHA enforcement audit (missing/empty/replay tokens)[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=captcha budget=90s
+[0;37m[MODULE OK][0m captcha completed in 0.9s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] CLOUD_ID[0m
+[0;37mRead-only Entra/Graph identity inventory and over-permission[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=cloud_id budget=90s
+[SKIP] cloud_id: no --cloud-id config
+[0;37m[MODULE OK][0m cloud_id completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] OBJECTS[0m
+[0;37mObject factory: create as owner, test read/write/delete as tester[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=objects budget=90s
+[SKIP] objects: no --objects config
+[0;37m[MODULE OK][0m objects completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] XSS_CONTEXT[0m
+[0;37mContext-aware XSS: classify reflection, context payloads, browser proof[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=xss_context budget=90s
+[SKIP] xss_context: no --xss-context config
+[0;37m[MODULE OK][0m xss_context completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] XSS_MULTI[0m
+[0;37mMulti-reflection / HPP XSS with browser proof[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=xss_multi budget=90s
+[SKIP] xss_multi: no --xss-multi config
+[0;37m[MODULE OK][0m xss_multi completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] DOM_XSS[0m
+[0;37mRuntime DOM XSS: query/hash sinks, innerHTML, browser proof[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=dom_xss budget=90s
+[SKIP] dom_xss: no --dom-xss config
+[0;37m[MODULE OK][0m dom_xss completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] UPLOAD_XSS[0m
+[0;37mStored XSS via upload filename/SVG content with browser proof[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=upload_xss budget=90s
+[SKIP] upload_xss: no --upload-xss config
+[0;37m[MODULE OK][0m upload_xss completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] CSP[0m
+[0;37mContent-Security-Policy parser and weakness report[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=csp budget=90s
+[1;31m[LOW][0m No Content-Security-Policy header :: no CSP; any XSS executes without a policy barrier
+[0;37m[MODULE OK][0m csp completed in 0.7s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] CMD_INJECTION[0m
+[0;37mOS/LaTeX command injection with canary output or timing[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=cmd_injection budget=90s
+[SKIP] cmd_injection: no --cmd-injection config
+[0;37m[MODULE OK][0m cmd_injection completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] DEP_CONFUSION[0m
+[0;37mDependency confusion: private package names missing publicly[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=dep_confusion budget=90s
+[SKIP] dep_confusion: no --dep-confusion config
+[0;37m[MODULE OK][0m dep_confusion completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] SQLI[0m
+[0;37mSQLi proof via UNION metadata extraction (version/user/db)[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=sqli budget=90s
+[SKIP] sqli_extract: no --sqli config
+[0;37m[MODULE OK][0m sqli completed in 0.0s
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] WORDPRESS[0m
+[0;37mWordPress core/plugin surface: versions, REST, xmlrpc, files[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=wordpress budget=90s
+[SKIP] wordpress: http://127.0.0.1:8080/WebGoat/ does not look like WordPress
+[0;37m[MODULE OK][0m wordpress completed in 0.4s
+
+[1;33m[FILTER][0m suppressed 8 catch-all existence claim(s) (SPA/soft-404)
+
+[1;32m[COVERAGE][0m 904 paths (2 vulnerable) -> output/lab-full/webgoat/coverage.json
+
+[1;32m════════════════════════════════════════════════════════════[0m
+[1;32m SCAN COMPLETE[0m  (782.0s)
+[1;32m════════════════════════════════════════════════════════════[0m
+  [0;31mHIGH[0m: 1
+  [0;33mMEDIUM[0m: 3
+  [0;34mLOW[0m: 1
+  [0;37mINFO[0m: 4
+
+  Total: 9 findings across 1 target(s)
+
+[1;33m[SCOPE][0m blocked 137 out-of-scope request(s)
+[CORPUS] 913 transaction(s), 0 discovered-but-untested, 0 cross-role object(s)
+[EXPOSURE] not scored: known weight 0% is below the 50% floor; missing evidence is not safety
+
+[1;32m[REPORT][0m
+  JSON: output/lab-full/webgoat/reports/findings_20261209_064757.json
+  MD:   output/lab-full/webgoat/reports/report_20261209_064757.md
+  PATHS: output/lab-full/webgoat/reports/attack_paths_20261209_064757.json (1)
+  THREAT: output/lab-full/webgoat/reports/threat_model_20261209_064757.json

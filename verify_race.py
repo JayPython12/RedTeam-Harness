@@ -13,7 +13,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, ".")
 sys.path.insert(0, "modules")
 import modules.race_engine as R  # noqa: E402
+import modules.race_smuggling as RS  # noqa: E402
 importlib.reload(R)
+importlib.reload(RS)
 
 captured = []
 R.finding = lambda sev, title, url, detail="", evidence="": \
@@ -94,8 +96,35 @@ GATED = {"allow_state_change": False, "concurrency": 8, "requests": [
     {"method": "POST", "path": "/redeem", "expect_successes": 1}]}
 
 
+class FakeResponse:
+    def __init__(self, status, body, ctype):
+        self.status_code = status
+        self.text = body
+        self.headers = {"Content-Type": ctype}
+
+
+def race_false_positive_checks():
+    captured = []
+    RS.finding = lambda *args: captured.append(args)
+    html = [FakeResponse(200, "<html>login</html>", "text/html")
+            for _ in range(15)]
+    RS.analyze_race_responses(html, "http://x/register",
+                              "concurrent-registration")
+    html_ok = not captured
+    json_ok = [FakeResponse(200, '{"status":"success","id":1}',
+                            "application/json") for _ in range(15)]
+    RS.analyze_race_responses(json_ok, "http://x/register",
+                              "concurrent-registration",
+                              success_filter=RS._registration_success)
+    json_ok = bool(captured)
+    return html_ok, json_ok
+
+
 def main():
+    html_ok, json_ok = race_false_positive_checks()
     results = [
+        html_ok,
+        json_ok,
         run_case("fixed: locked check-then-act -> one success", "fixed", CFG,
                  lambda c: len(c) == 0),
         run_case("vulnerable: unlocked check-then-act -> CRITICAL", "vuln", CFG,
@@ -109,6 +138,8 @@ def main():
                  lambda c: any(s == "CRITICAL" and "Race condition" in t
                                for s, t, _ in c)),
     ]
+    print(f"[{'PASS' if html_ok else 'FAIL'}] HTML catch-all is not a race success")
+    print(f"[{'PASS' if json_ok else 'FAIL'}] JSON registration success still fires")
     print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")
     return 0 if all(results) else 1
 

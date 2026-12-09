@@ -1,0 +1,64 @@
+{
+  "generated_at": "2026-12-09T06:59:08.172515+00:00",
+  "engagement": "juice-full",
+  "assessment": {},
+  "attacker_profiles": [
+    "Unauthenticated internet attacker"
+  ],
+  "trust_boundaries": [
+    "Internet -> target"
+  ],
+  "attack_surface": {
+    "targets": [
+      "http://127.0.0.1:3000"
+    ],
+    "in_scope": [
+      "127.0.0.1",
+      "localhost"
+    ],
+    "assessment_type": "security assessment",
+    "client": "(internal)",
+    "modules": [
+      "api_advanced",
+      "race"
+    ],
+    "finding_classes": [],
+    "coverage_outcomes": {
+      "no_issue_found": 0,
+      "ruled_out": 0,
+      "not_applicable": 0,
+      "needs_follow_up": 0
+    },
+    "request_coverage": {
+      "paths": 68,
+      "tested": 68,
+      "vulnerable": 0
+    }
+  },
+  "critical_assets": [],
+  "assumptions": [],
+  "exclusions": [],
+  "severity_notes": [],
+  "severity_calibration": [
+    {
+      "level": "CRITICAL",
+      "meaning": "RCE, cross-tenant data access, authentication bypass, or unauthorized fund/asset movement"
+    },
+    {
+      "level": "HIGH",
+      "meaning": "stored XSS with execution, BOLA/BFLA write, SSRF with credentials, or admin-only action as a lower role"
+    },
+    {
+      "level": "MEDIUM",
+      "meaning": "reflected XSS candidate without browser proof, information exposure, missing security control with a plausible chain"
+    },
+    {
+      "level": "LOW",
+      "meaning": "hardening gap or policy weakness with no demonstrated impact"
+    },
+    {
+      "level": "INFO",
+      "meaning": "inventory, coverage, or methodology observation"
+    }
+  ]
+}

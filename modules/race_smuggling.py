@@ -90,9 +90,19 @@ def race_condition_burst(url: str, session: requests.Session,
     return responses
 
 
+def _is_html(response):
+    ctype = (response.headers.get("Content-Type") or "").lower()
+    return "html" in ctype
+
+
 def analyze_race_responses(responses: List[requests.Response], url: str,
-                            label: str, expected_success_count: int = 1):
-    """Analyze race responses for TOCTOU vulnerabilities."""
+                            label: str, expected_success_count: int = 1,
+                            success_filter=None):
+    """Analyze race responses for TOCTOU vulnerabilities.
+
+    HTML catch-all pages are excluded: an SPA returning 200 for every path is
+    not proof that the raced operation succeeded.
+    """
     if not responses:
         return
 
@@ -100,7 +110,12 @@ def analyze_race_responses(responses: List[requests.Response], url: str,
     for r in responses:
         status_counts[r.status_code] = status_counts.get(r.status_code, 0) + 1
 
-    success_count = status_counts.get(200, 0) + status_counts.get(201, 0)
+    def succeeded(r):
+        if r.status_code not in (200, 201) or _is_html(r):
+            return False
+        return success_filter(r) if success_filter is not None else True
+
+    success_count = sum(1 for r in responses if succeeded(r))
 
     if success_count > expected_success_count:
         finding("HIGH", f"Race condition ({label}): {success_count} concurrent successes",
@@ -137,6 +152,17 @@ def test_double_spend(base_url: str, session: requests.Session):
         analyze_race_responses(responses, url, f"double-spend:{path}", expected_success_count=1)
 
 
+def _registration_success(response):
+    """A registration succeeded only if the body looks like a created user."""
+    ctype = (response.headers.get("Content-Type") or "").lower()
+    if "json" not in ctype:
+        return False
+    text = (response.text or "").lower()
+    return any(token in text for token in
+               ('"token"', '"authentication"', '"created"', '"success"',
+                '"user"', '"id"'))
+
+
 def test_concurrent_registration(base_url: str, session: requests.Session):
     """Test account creation for duplicate registration via race."""
     reg_paths = [
@@ -152,7 +178,7 @@ def test_concurrent_registration(base_url: str, session: requests.Session):
         url = urljoin(base_url, path)
         try:
             probe = session.post(url, json=body, verify=False, timeout=5)
-            if probe.status_code in [404, 405]:
+            if probe.status_code in [404, 405] or _is_html(probe):
                 continue
         except Exception:
             continue
@@ -160,7 +186,9 @@ def test_concurrent_registration(base_url: str, session: requests.Session):
         # Create new unique email for each test
         test_body = {**body, "email": f"racetest+{int(time.time()*1000)}@example.com"}
         responses = race_condition_burst(url, session, "POST", test_body, num_requests=15)
-        analyze_race_responses(responses, url, "concurrent-registration", expected_success_count=1)
+        analyze_race_responses(responses, url, "concurrent-registration",
+                               expected_success_count=1,
+                               success_filter=_registration_success)
 
 
 def test_toctou_file_operations(base_url: str, session: requests.Session):

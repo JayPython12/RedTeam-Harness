@@ -63,6 +63,7 @@ SUITES = [
     ("verify_retest.py", 150),
     ("verify_authz.py", 150),
     ("verify_race.py", 150),
+    ("verify_api_advanced_fp.py", 60),
     ("verify_graphql.py", 150),
     ("verify_flow.py", 150),
     ("verify_ssrf_proof.py", 150),

@@ -1,0 +1,14 @@
+{
+  "nodes": [
+    {
+      "id": "internet",
+      "kind": "internet",
+      "label": "Internet"
+    }
+  ],
+  "edges": [],
+  "entries": [
+    "internet"
+  ],
+  "paths": []
+}
