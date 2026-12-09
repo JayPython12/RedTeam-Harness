@@ -33,6 +33,17 @@
     "evidence": "{\"statusCode\":403,\"message\":\"Forbidden resource\",\"error\":\"Forbidden\"}"
   },
   {
+    "name": "control_tester_own",
+    "title": "Tester reads own record",
+    "method": "GET",
+    "path": "/api/v2/userinfo/user",
+    "status": 200,
+    "expected_status": 200,
+    "confirmed": true,
+    "class": "control",
+    "evidence": "{\"email\":\"user\",\"firstName\":\"user\",\"lastName\":\"user\",\"company\":\"Brightsec\"}"
+  },
+  {
     "name": "unauth_fullinfo",
     "title": "Anonymous full user record",
     "method": "GET",

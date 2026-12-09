@@ -49,6 +49,8 @@ def run(base):
          "/api/v2/userinfo/admin", user, 200, "access-control"),
         ("control_anon", "Anonymous request is denied", "GET",
          "/api/v2/userinfo/admin", None, 403, "access-control"),
+        ("control_tester_own", "Tester reads own record", "GET",
+         "/api/v2/userinfo/user", user, 200, "control"),
         ("unauth_fullinfo", "Anonymous full user record", "GET",
          "/api/users/fullinfo/admin", None, 200, "exposure"),
         ("bola_adminpermission", "User reads admin permission flag", "GET",

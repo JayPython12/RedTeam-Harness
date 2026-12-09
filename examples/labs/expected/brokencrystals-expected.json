@@ -1,19 +1,279 @@
 {
   "lab": "Broken Crystals",
   "intentionally_vulnerable": true,
-  "source": "NeuraLegion/brokencrystals benchmark; local lab only",
+  "source": "https://github.com/NeuraLegion/brokencrystals#vulnerabilities-overview",
   "expected": [
-    { "id": "command_execution", "severity": "CRITICAL", "class": "command-execution" },
-    { "id": "command_passwd_read", "severity": "CRITICAL", "class": "command-execution" },
-    { "id": "arbitrary_file_read", "severity": "CRITICAL", "class": "path-traversal" },
-    { "id": "ssti_math", "severity": "CRITICAL", "class": "ssti" },
-    { "id": "ssti_rce", "severity": "CRITICAL", "class": "ssti" },
-    { "id": "xxe_file_read", "severity": "CRITICAL", "class": "xxe" },
-    { "id": "secret_exposure", "severity": "HIGH", "class": "secret-exposure" },
-    { "id": "open_redirect", "severity": "HIGH", "class": "open-redirect" },
-    { "id": "bola_userinfo", "severity": "CRITICAL", "class": "authz" },
-    { "id": "bola_adminpermission", "severity": "CRITICAL", "class": "authz" },
-    { "id": "bola_user_by_id", "severity": "CRITICAL", "class": "authz" },
-    { "id": "unauth_fullinfo", "severity": "CRITICAL", "class": "exposure" }
+    {
+      "id": "command_execution",
+      "severity": "CRITICAL",
+      "required": true,
+      "match": {
+        "module": "cmd_injection",
+        "path_contains": "/api/spawn",
+        "title_contains": "OS command execution"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#os-command-injection"
+    },
+    {
+      "id": "arbitrary_file_read",
+      "severity": "CRITICAL",
+      "required": true,
+      "match": {
+        "module": "injection",
+        "path_contains": "/api/file",
+        "title_contains": "Path Traversal/LFI"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#local-file-inclusion-lfi"
+    },
+    {
+      "id": "ssti",
+      "severity": "CRITICAL",
+      "required": true,
+      "match": {
+        "module": "injection",
+        "path_contains": "/api/render",
+        "title_contains": "SSTI"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#server-side-template-injection-ssti"
+    },
+    {
+      "id": "xxe",
+      "severity": "CRITICAL",
+      "required": true,
+      "match": {
+        "module": "injection",
+        "path_contains": "/api/metadata",
+        "title_contains": "XXE"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#xml-external-entity-xxe"
+    },
+    {
+      "id": "open_redirect",
+      "severity": "HIGH",
+      "required": true,
+      "match": {
+        "module": "injection",
+        "path_contains": "/api/goto",
+        "title_contains": "Open Redirect"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#unvalidated-redirect"
+    },
+    {
+      "id": "bola_userinfo",
+      "severity": "CRITICAL",
+      "required": true,
+      "match": {
+        "module": "authz",
+        "path_contains": "/api/v2/userinfo/",
+        "title_contains": "Cross-account"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#excessive-data-exposure"
+    },
+    {
+      "id": "bola_fullinfo",
+      "severity": "CRITICAL",
+      "required": true,
+      "match": {
+        "module": "authz",
+        "path_contains": "/api/users/fullinfo/",
+        "title_contains": "Cross-account"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#excessive-data-exposure"
+    },
+    {
+      "id": "bola_adminpermission",
+      "severity": "CRITICAL",
+      "required": true,
+      "match": {
+        "module": "authz",
+        "path_contains": "/api/users/one/",
+        "title_contains": "Cross-account"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#broken-function-level-authorization"
+    },
+    {
+      "id": "bola_user_by_id",
+      "severity": "CRITICAL",
+      "required": true,
+      "match": {
+        "module": "authz",
+        "path_contains": "/api/users/id/",
+        "title_contains": "Cross-account"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#id-enumeration"
+    },
+    {
+      "id": "unauth_fullinfo",
+      "severity": "CRITICAL",
+      "required": true,
+      "match": {
+        "module": "authz",
+        "path_contains": "/api/users/fullinfo/",
+        "title_contains": "Unauthenticated"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#excessive-data-exposure"
+    },
+    {
+      "id": "unauth_user_by_id",
+      "severity": "CRITICAL",
+      "required": true,
+      "match": {
+        "module": "authz",
+        "path_contains": "/api/users/id/",
+        "title_contains": "Unauthenticated"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#id-enumeration"
+    },
+    {
+      "id": "secret_exposure",
+      "severity": "HIGH",
+      "required": false,
+      "known_gap": true,
+      "match": {
+        "module": "credential_exposure",
+        "path_contains": "/api/config"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#secret-tokens"
+    },
+    {
+      "id": "jwt_kid_sqli",
+      "severity": "HIGH",
+      "required": false,
+      "known_gap": true,
+      "match": {
+        "module": "jwt_audit",
+        "path_contains": "/jwt/kid-sql"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#broken-jwt-authentication"
+    },
+    {
+      "id": "jwt_weak_key",
+      "severity": "HIGH",
+      "required": false,
+      "known_gap": true,
+      "match": {
+        "module": "jwt_audit",
+        "path_contains": "/jwt/weak-key"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#broken-jwt-authentication"
+    },
+    {
+      "id": "prototype_pollution",
+      "severity": "MEDIUM",
+      "required": false,
+      "known_gap": true,
+      "match": {
+        "path_contains": "/api/email/sendSupportEmail"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#prototype-pollution"
+    },
+    {
+      "id": "mass_assignment",
+      "severity": "CRITICAL",
+      "required": false,
+      "known_gap": true,
+      "match": {
+        "path_contains": "/api/users/basic"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#mass-assignment"
+    },
+    {
+      "id": "cors",
+      "severity": "MEDIUM",
+      "required": false,
+      "known_gap": true,
+      "match": {
+        "module": "cors",
+        "path_contains": "/"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#cross-site-request-forgery-csrf"
+    },
+    {
+      "id": "sqli",
+      "severity": "CRITICAL",
+      "required": false,
+      "known_gap": true,
+      "match": {
+        "module": "injection",
+        "path_contains": "/api/testimonials/count",
+        "title_contains": "SQL"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#sql-injection-sqli"
+    },
+    {
+      "id": "ssrf",
+      "severity": "HIGH",
+      "required": false,
+      "known_gap": true,
+      "match": {
+        "module": "ssrf",
+        "path_contains": "/api/file"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#server-side-request-forgery-ssrf"
+    },
+    {
+      "id": "bopla",
+      "severity": "HIGH",
+      "required": false,
+      "known_gap": true,
+      "match": {
+        "path_contains": "/api/users/me"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#broken-object-property-level-authorization-bopla"
+    },
+    {
+      "id": "id_enumeration",
+      "severity": "MEDIUM",
+      "required": false,
+      "known_gap": true,
+      "match": {
+        "module": "idor",
+        "path_contains": "/api/users/id/"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#id-enumeration"
+    },
+    {
+      "id": "file_upload",
+      "severity": "HIGH",
+      "required": false,
+      "known_gap": true,
+      "match": {
+        "module": "fileupload",
+        "path_contains": "/api/users/one/"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#file-upload"
+    },
+    {
+      "id": "vcs_exposure",
+      "severity": "MEDIUM",
+      "required": false,
+      "known_gap": true,
+      "match": {
+        "path_contains": "/.git/config"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#version-control-system"
+    },
+    {
+      "id": "xss",
+      "severity": "HIGH",
+      "required": false,
+      "known_gap": true,
+      "match": {
+        "module": "injection",
+        "path_contains": "/api/metadata",
+        "title_contains": "XSS"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#cross-site-scripting-xss"
+    },
+    {
+      "id": "weak_login",
+      "severity": "HIGH",
+      "required": false,
+      "known_gap": true,
+      "match": {
+        "path_contains": "/api/auth/login"
+      },
+      "ref": "https://github.com/NeuraLegion/brokencrystals#brute-force-login"
+    }
   ]
 }

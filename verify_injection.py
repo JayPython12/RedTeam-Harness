@@ -176,7 +176,41 @@ I.test_xxe("http://x/", XXESession("root:x:0:0:root:/root:/bin/bash"))
 xxe_real_ok = any(item[0] == "CRITICAL" for item in captured)
 print(f"[{'PASS' if xxe_real_ok else 'FAIL'}] passwd shape still fires XXE")
 
-all_ok = all([p1, p3, p4, p4b, p4c, p4d, p5, p5b, sqli_ok, bool_ok, xxe_fp_ok, xxe_real_ok])
+# 8. PHP wrapper reflection is not execution; only the marker alone fires.
+class PhpResp:
+    status_code = 200
+    headers = {"Content-Type": "text/html"}
+    def __init__(self, body):
+        self.text = body
+
+
+class PhpEcho:
+    def get(self, *a, **k):
+        return PhpResp("<html>ok</html>")
+    def post(self, url, params=None, data=None, **k):
+        return PhpResp(data)
+
+
+class PhpExec:
+    def get(self, *a, **k):
+        return PhpResp("<html>ok</html>")
+    def post(self, url, params=None, data=None, **k):
+        import re
+        m = re.search(r'echo "([^"]+)"', data or "")
+        return PhpResp(m.group(1) if m else "ok")
+
+
+captured.clear()
+I.test_php_wrappers("http://x/", PhpEcho(), [{"name": "file"}])
+php_reflection_ok = not captured
+print(f"[{'PASS' if php_reflection_ok else 'FAIL'}] PHP wrapper reflection is not execution")
+captured.clear()
+I.test_php_wrappers("http://x/", PhpExec(), [{"name": "file"}])
+php_exec_ok = any("php://input execution" in c[1] for c in captured)
+print(f"[{'PASS' if php_exec_ok else 'FAIL'}] PHP wrapper marker-only execution still fires")
+
+all_ok = all([p1, p3, p4, p4b, p4c, p4d, p5, p5b, sqli_ok, bool_ok,
+              xxe_fp_ok, xxe_real_ok, php_reflection_ok, php_exec_ok])
 # New SQLi families are present.
 payload_labels = {label for _payload, label in getattr(I, "SQLI_PAYLOADS", [])}
 new_labels = {"oracle_pipe_sleep", "sqlite_randomblob", "waf_mysql_version_comment",

@@ -80,9 +80,43 @@ These prove the detector is not firing on ordinary page content.
 | `ssrf` | OWASP Juice Shop | `/redirect?url=` | no finding; differential suppressed it |
 
 Broken Crystals is an intentionally vulnerable benchmark. Its confirmed rows
-verify detector coverage, not newly discovered vulnerabilities. The evidence
-directory includes `bench.py`, which scores the PoC against
-`examples/labs/expected/brokencrystals-expected.json` (12/12 recall).
+verify detector coverage, not newly discovered vulnerabilities.
+
+### Multi-identity authz (Broken Crystals)
+
+| Endpoint | Identity | Observed | Differential | Severity |
+|---|---|---|---|---|
+| `GET /api/v2/userinfo/admin` | owner admin | 200 admin JSON | control | — |
+| `GET /api/v2/userinfo/admin` | tester user | 200 admin JSON | BOLA | CRITICAL |
+| `GET /api/v2/userinfo/admin` | anonymous | 403 | control | — |
+| `GET /api/v2/userinfo/user` | tester user | 200 own JSON | control (token honored) | — |
+| `GET /api/users/fullinfo/admin` | tester user | 200 full record | BOLA | CRITICAL |
+| `GET /api/users/fullinfo/admin` | anonymous | 200 full record | unauth exposure | CRITICAL |
+| `GET /api/users/one/admin/adminpermission` | tester user | 200 `isAdmin:true` | BOLA | CRITICAL |
+| `GET /api/users/id/1` | tester user | 200 admin record | BOLA | CRITICAL |
+| `GET /api/users/id/1` | anonymous | 200 admin record | unauth exposure | CRITICAL |
+
+### Ground-truth bench
+
+`examples/labs/expected/brokencrystals-expected.json` cites the benchmark’s
+published vulnerability list and includes documented gaps. `bench.py` scores
+`harness-findings.json` (actual detector output, not PoC output):
+
+```
+expected=25 required=11 required_hit=11 gaps_open=14 extras=0
+total_recall=44%
+```
+
+The gate is: all required findings detected and zero extras. The 14 open gaps
+are listed with references so they are visible, not hidden.
+
+### Screenshot masking
+
+PoC screenshot generators call `mask_page()` before every capture. Masked
+values include Google/AWS-style keys, `postgres://` URLs, password/token
+assignments, phone numbers, and authorization headers. New screenshot steps
+must use the same helper and should capture curated pages, not arbitrary live
+URLs.
 
 ## Open validation items
 

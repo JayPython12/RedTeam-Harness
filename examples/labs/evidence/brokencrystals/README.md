@@ -24,6 +24,9 @@ reproduced with the seeded `admin`/`user` accounts via `poc_authz.py`.
 | HIGH | Secret exposure (DB URL, Google key) | `GET /api/config` |
 | HIGH | Open redirect | `GET /api/goto?url=https://evil.example` |
 
+The PoC uses `{{=7*7}}`; the harness detector uses the derived
+`{{=7331*7}}` -> `51317` so ordinary page content cannot satisfy it.
+
 The `/api/spawn` endpoint is not shell-based: it splits the value and calls
 `spawn(exec, args)`. Shell-metacharacter payloads therefore miss it, which is
 why `cmd_injection` gained a configurable `direct: true` mode with
@@ -41,21 +44,27 @@ why `cmd_injection` gained a configurable `direct: true` mode with
 | anonymous `GET /api/users/fullinfo/admin` | 200 with full record (unauth exposure) |
 | tester `GET /api/users/one/admin/adminpermission` | 200 `{"isAdmin":true}` (BOLA) |
 | tester `GET /api/users/id/1` | 200 admin record (BOLA) |
+| tester `GET /api/v2/userinfo/user` | 200 own record (control; token is not ignored) |
 
 The harness `authz` module reports six CRITICAL findings from this config.
 Card and phone values are redacted in the evidence.
 
 ## Ground-truth bench
 
-`../expected/brokencrystals-expected.json` lists the benchmark issues this
-evidence should cover. `bench.py` scores the confirmed PoC results against it:
+`../expected/brokencrystals-expected.json` is independent of the PoC: it cites
+the Broken Crystals vulnerability list and includes documented issues the
+harness does not currently detect. `bench.py` scores the committed
+`harness-findings.json` (actual detector output), not `poc-results.json`:
 
 ```bash
 python3 bench.py
-# expected=12 confirmed=12 recall=100% precision_extra=0
+# expected=25 required=11 required_hit=11 gaps_open=14 extras=0
+# total_recall=44%
 ```
 
-This makes the lab a recall/precision check rather than a set of self-tests.
+Required expectations gate the run; documented gaps are reported separately
+so recall is not pinned to whatever the harness already finds. The PoC's
+12/12 reproduction is a separate check.
 
 ## Reproduce
 

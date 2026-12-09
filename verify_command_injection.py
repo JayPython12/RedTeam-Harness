@@ -157,6 +157,10 @@ def main():
                  [{"method": "GET", "path": "/ping", "param": "host"},
                   {"method": "GET", "path": "/ping", "param": "cmd"}], True,
                  lambda f: len([x for x in f if "semicolon" in x["title"]]) >= 2),
+        run_case("same parameter repeated -> one finding", "vuln",
+                 [{"method": "GET", "path": "/ping", "param": "host"},
+                  {"method": "GET", "path": "/ping", "param": "host"}], True,
+                 lambda f: len([x for x in f if "semicolon" in x["title"]]) == 1),
     ]
     labels = {label for _payload, label in C.payloads("rceTEST")}
     required = {"IFS echo", "quote-split echo", "brace expansion",

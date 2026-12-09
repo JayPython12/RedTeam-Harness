@@ -883,9 +883,10 @@ def test_php_wrappers(url: str, session: requests.Session, params: List[Dict],
         try:
             r = session.post(url, params={param: "php://input"}, data=php,
                              verify=False, timeout=8)
-            if marker in (r.text or ""):
+            text = r.text or ""
+            if marker in text and php not in text:
                 finding("CRITICAL", f"PHP php://input execution: {param}", url,
-                        "php://input", (r.text or "")[:300])
+                        "php://input", text[:300])
         except Exception:
             pass
 
@@ -895,10 +896,11 @@ def test_php_wrappers(url: str, session: requests.Session, params: List[Dict],
         try:
             r = session.get(_with_param(url, param, data_url), verify=False,
                             timeout=8)
-            if marker in (r.text or ""):
+            text = r.text or ""
+            if marker in text and php not in text and data_url not in text:
                 finding("CRITICAL", f"PHP data:// execution: {param}",
                         _with_param(url, param, data_url), data_url,
-                        (r.text or "")[:300])
+                        text[:300])
         except Exception:
             pass
 
