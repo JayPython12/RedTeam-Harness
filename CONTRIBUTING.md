@@ -30,6 +30,14 @@ Runs every `verify_*.py` with a per-suite timeout and summarises. This is
 the gate: a change is not done until the suite is green. The end-to-end
 test (`verify_harness_e2e.py`) covers CLI -> dispatch -> finding -> report.
 
+Install the secret-scanning pre-commit hook once per clone:
+
+    ./scripts/install-hooks.sh
+
+`verify_no_secrets.py` scans tracked source and config files for high-signal
+token shapes. `python3 verify_no_secrets.py --all` includes test/example
+fixtures for a manual audit; use gitleaks for full git-history scanning.
+
 ## Vetting a module
 
 A module is "vetted" only when BOTH hold:

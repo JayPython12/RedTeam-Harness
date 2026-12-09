@@ -926,6 +926,9 @@ def main():
     out_grp = parser.add_argument_group("Output")
     out_grp.add_argument("-o", "--output", default="./output",
                          help="Output directory (default: ./output)")
+    out_grp.add_argument("--dump-requests", metavar="FILE",
+                         help="write captured HTTP exchanges as a redacted HAR "
+                              "file for reproduction")
 
     # Safety
     safety_grp = parser.add_argument_group("Safety")
@@ -1181,6 +1184,7 @@ def main():
 
     scope_mod.install_guard(sc, limiter, coverage=cov,
                             scoped_headers=scoped_headers)
+    scope_mod.set_har(getattr(args, "dump_requests", None))
     scope_mod.set_trace(getattr(args, "trace", False))
 
     # Determine which modules to run
@@ -1430,6 +1434,9 @@ def main():
             print("[AUDIT] refusing to generate a report from an unverified run")
             if getattr(args, "oob_handle", None):
                 args.oob_handle.stop()
+            if getattr(args, "dump_requests", None):
+                count = scope_mod.write_har(args.dump_requests)
+                print(f"[HAR] wrote {count} exchange(s) -> {args.dump_requests}")
             return 1
         print(f"[AUDIT] report gate PASS: {audit_info.get('chain_reason')}")
 
@@ -1509,6 +1516,9 @@ def main():
 
     if getattr(args, "oob_handle", None):
         args.oob_handle.stop()
+    if getattr(args, "dump_requests", None):
+        count = scope_mod.write_har(args.dump_requests)
+        print(f"[HAR] wrote {count} exchange(s) -> {args.dump_requests}")
     return 0
 
 

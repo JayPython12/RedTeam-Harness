@@ -607,6 +607,18 @@ python3 harness.py -t http://127.0.0.1:8080/WebGoat/xxe/blind \
 parameter entities produces a second callback. Use `--oob-local-url` when the
 target reaches the listener through a container host gateway.
 
+### Request capture (HAR)
+
+```bash
+python3 harness.py -t https://target.example --scope scope.yaml \
+  --modules injection --dump-requests audit.har
+```
+
+Writes every guarded request/response as a HAR 1.2 file. Authorization,
+Cookie, `X-Api-Key`, token-like query parameters, and password-like body fields
+are redacted, so the file can be opened in Burp or browser devtools without
+leaking session material.
+
 ### LLM / RAG checks
 
 ```bash
@@ -1258,7 +1270,7 @@ findings.
 python3 verify_all.py
 ```
 
-129 behavioural and integration suites: every module has a positive fixture and
+131 behavioural and integration suites: every module has a positive fixture and
 a negative control. Includes CLI → dispatch → finding → report end-to-end,
 scope/egress enforcement, mission/risk/audit gates, executable reproduction,
 claims verification, and independent EIP-712 signature recovery.
@@ -1294,7 +1306,7 @@ exposure.py       exposure score with coverage floor
 cve_correlate.py  KEV/EPSS technology correlation
 modules/          one file per attack class
 profiles/         EIP-712 protocol profiles
-verify_*.py       behavioural/integration suites (129 in verify_all.py)
+verify_*.py       behavioural/integration suites (131 in verify_all.py)
 verify_all.py     the gate
 claims.json       re-derived headline counts
 verify_claims.py  claims gate

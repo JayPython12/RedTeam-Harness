@@ -23,8 +23,17 @@ def main():
            and "zzz" not in f["evidence"] and "a=b" not in f["detail"]
            and "AKIA" not in f["response"]["excerpt"] and f["redacted"])
     print(f"[{'PASS' if ok2 else 'FAIL'}] finding redaction")
-    print("\nRESULT:", "ALL PASS" if ok and ok2 else "FAILURES")
-    return 0 if ok and ok2 else 1
+
+    url = R.redact_url("https://x/api?q=1&token=abc123&api_key=xyz789")
+    body = R.redact_body('{"password":"hunter2","token":"abc123"}')
+    ok3 = ("abc123" not in url and "xyz789" not in url
+           and "hunter2" not in body and "abc123" not in body
+           and "[REDACTED]" in url and "[REDACTED]" in body)
+    print(f"[{'PASS' if ok3 else 'FAIL'}] URL/body redaction")
+
+    all_ok = ok and ok2 and ok3
+    print("\nRESULT:", "ALL PASS" if all_ok else "FAILURES")
+    return 0 if all_ok else 1
 
 if __name__ == "__main__":
     sys.exit(main())

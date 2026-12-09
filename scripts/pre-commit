@@ -1,0 +1,5 @@
+#!/usr/bin/env sh
+# Block commits that add likely live secrets to tracked files.
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+exec python3 verify_no_secrets.py

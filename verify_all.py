@@ -21,6 +21,8 @@ SUITES = [
     ("verify_cleanup_gate.py", 60),
     ("verify_reproduce.py", 90),
     ("verify_claims.py", 60),
+    ("verify_no_secrets.py", 60),
+    ("verify_har_dump.py", 60),
     ("verify_tools.py", 60),
     ("verify_profiles.py", 60),
     ("verify_identity.py", 120),

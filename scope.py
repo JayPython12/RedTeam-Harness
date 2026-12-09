@@ -49,7 +49,7 @@ from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import parse_qsl, urlparse
+from urllib.parse import parse_qsl, urlencode, urlparse
 
 try:
     import requests
@@ -73,6 +73,9 @@ _STATE = {
     "stop_check": None,
     "request_hook": None,
     "allowed_ips": set(),
+    "har_path": None,
+    "har_entries": [],
+    "har_lock": threading.Lock(),
 }
 _PATCHED = False
 _PATCHED_SEND = False
@@ -812,7 +815,12 @@ def _guarded_send(self, request, **kwargs):
             for header in list(request.headers):
                 if str(header).lower() == name:
                     request.headers.pop(header, None)
+    stream = bool(kwargs.get("stream"))
+    started = datetime.now(timezone.utc)
+    t0 = time.monotonic()
     response = self._original_send(request, **kwargs)
+    if _STATE.get("har_path"):
+        _har_record(request, response, started, t0, stream)
     if _STATE.get("trace"):
         parsed = urlparse(request.url)
         target = f"{parsed.scheme}://{parsed.netloc}{parsed.path or '/'}"
@@ -828,6 +836,103 @@ def _guarded_send(self, request, **kwargs):
 def set_trace(enabled):
     """Print one line per HTTP hop (method, path, query names, status)."""
     _STATE["trace"] = bool(enabled)
+
+
+_HAR_MAX_BODY = 64 * 1024
+
+
+def set_har(path):
+    """Enable redacted HAR capture for the next scan (disable with None)."""
+    _STATE["har_path"] = str(path) if path else None
+    with _STATE["har_lock"]:
+        _STATE["har_entries"] = []
+
+
+def _har_record(request, response, started, t0, stream):
+    import redact
+    safe_url = redact.redact_url(request.url)
+    parsed = urlparse(safe_url)
+    query = [{"name": k, "value": v}
+             for k, v in parse_qsl(parsed.query, keep_blank_values=True)]
+    request_headers = [{"name": k, "value": str(v)}
+                       for k, v in redact.redact_headers(
+                           dict(request.headers)).items()]
+    body = request.body or b""
+    if isinstance(body, bytes):
+        body = body.decode("utf-8", "replace")
+    body = redact.redact_body(body)
+    request_obj = {
+        "method": request.method,
+        "url": safe_url,
+        "httpVersion": "HTTP/1.1",
+        "cookies": [],
+        "headers": request_headers,
+        "queryString": query,
+        "headersSize": -1,
+        "bodySize": len(body),
+    }
+    if body:
+        request_obj["postData"] = {
+            "mimeType": request.headers.get("Content-Type", ""),
+            "text": body[:_HAR_MAX_BODY],
+        }
+    content = b""
+    if not stream:
+        try:
+            content = response.content or b""
+        except Exception:  # noqa: BLE001
+            content = b""
+    text = ""
+    if content:
+        text = redact.redact_text(
+            content[:_HAR_MAX_BODY].decode("utf-8", "replace"))
+    response_obj = {
+        "status": response.status_code,
+        "statusText": response.reason or "",
+        "httpVersion": "HTTP/1.1",
+        "cookies": [],
+        "headers": [{"name": k, "value": str(v)}
+                    for k, v in redact.redact_headers(
+                        dict(response.headers)).items()],
+        "content": {
+            "size": len(content),
+            "mimeType": response.headers.get("Content-Type", ""),
+            "text": text,
+        },
+        "redirectURL": response.headers.get("Location", ""),
+        "headersSize": -1,
+        "bodySize": len(content),
+    }
+    elapsed_ms = (time.monotonic() - t0) * 1000.0
+    entry = {
+        "startedDateTime": started.isoformat(),
+        "time": elapsed_ms,
+        "request": request_obj,
+        "response": response_obj,
+        "cache": {},
+        "timings": {"send": 0, "wait": elapsed_ms, "receive": 0},
+        "serverIPAddress": "",
+    }
+    with _STATE["har_lock"]:
+        _STATE["har_entries"].append(entry)
+
+
+def write_har(path=None):
+    """Write captured exchanges as HAR 1.2. Returns the entry count."""
+    path = path or _STATE.get("har_path")
+    if not path:
+        return 0
+    with _STATE["har_lock"]:
+        entries = list(_STATE["har_entries"])
+    document = {"log": {
+        "version": "1.2",
+        "creator": {"name": "RedTeam-Harness", "version": "1.0"},
+        "entries": entries,
+    }}
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(document, indent=1))
+    return len(entries)
 
 
 def current_scope():

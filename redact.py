@@ -25,6 +25,25 @@ PATTERNS = [
 SENSITIVE_HEADERS = {"authorization", "cookie", "set-cookie", "x-api-key",
                      "proxy-authorization"}
 
+_URL_SECRET = re.compile(
+    r"(?i)([?&](?:token|secret|password|passwd|api[_-]?key|key|code|otp|"
+    r"session|auth)=)[^&#\s]+")
+_BODY_SECRET = re.compile(
+    r"(?i)([\"']?(?:token|secret|password|passwd|api[_-]?key|authorization)"
+    r"[\"']?\s*[:=]\s*)([\"']?)([^\"',}\s&]+)")
+
+
+def redact_url(url):
+    if not url:
+        return url
+    return redact_text(_URL_SECRET.sub(r"\1[REDACTED]", str(url)))
+
+
+def redact_body(text):
+    if not text:
+        return text
+    return _BODY_SECRET.sub(r"\1\2[REDACTED]", redact_text(text))
+
 
 def redact_text(text):
     if not text:
