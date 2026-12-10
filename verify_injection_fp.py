@@ -18,7 +18,7 @@ class H(BaseHTTPRequestHandler):
         if MODE == "spa":
             body = b"<html><body>49 <script>app()</script></body></html>"
         else:
-            body = (b"<html><body>Result: 49</body></html>" if "7*7" in q
+            body = (b"<html><body>Result: 51317</body></html>" if "7331*7" in q
                     else b"<html><body>Result: 0</body></html>")
         self.send_response(200); self.send_header("Content-Type", "text/html")
         self.send_header("Content-Length", str(len(body))); self.end_headers()
