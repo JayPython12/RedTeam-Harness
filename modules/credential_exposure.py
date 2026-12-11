@@ -423,6 +423,92 @@ def test_admin_default_creds(base_url: str, session):
 # JavaScript Source Maps
 # ─────────────────────────────────────────────────────────
 
+JS_SECRET_PATTERNS = [
+    ("private key", "CRITICAL",
+     re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----")),
+    ("Supabase service_role key", "CRITICAL",
+     re.compile(r"service_role[^A-Za-z0-9]{0,20}(eyJ[A-Za-z0-9_-]{10,}\."
+                r"[A-Za-z0-9_-]{10,})")),
+    ("Stripe live secret key", "HIGH",
+     re.compile(r"\bsk_live_[0-9A-Za-z]{16,}\b")),
+    ("AWS access key", "HIGH",
+     re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
+    ("GitHub token", "HIGH",
+     re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|"
+                r"github_pat_[A-Za-z0-9_]{20,})\b")),
+    ("Slack token", "HIGH",
+     re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b")),
+]
+
+
+def _mask_secret(value: str) -> str:
+    if len(value) <= 12:
+        return value[:4] + "..."
+    return value[:6] + "..." + value[-4:]
+
+
+def test_js_secrets(base_url: str, session):
+    """Scan JS bundles and source maps for unmistakable live secrets.
+
+    Only prefix-anchored, high-confidence formats are reported; public
+    Firebase/Supabase anon config and generic "apiKey" strings are ignored.
+    Secrets are masked and never validated against third-party APIs.
+    """
+    print(f"\033[1;35m[*] JS secret scan: {base_url}\033[0m")
+    r = probe(session, base_url)
+    if not r:
+        return
+
+    refs = re.findall(r'src=["\']([^"\']+\.js(?:\?[^"\']*)?)["\']', r.text or "")
+    refs += re.findall(r'"(/[^"]+\.js)"', r.text or "")
+    seen, texts = set(), []
+    for ref in refs[:20]:
+        js_url = urljoin(base_url, ref.split("?")[0])
+        if js_url in seen:
+            continue
+        seen.add(js_url)
+        try:
+            rr = session.get(js_url, timeout=10)
+        except Exception:  # noqa: BLE001
+            continue
+        if rr.status_code != 200 or len(rr.content) > 3_000_000:
+            continue
+        texts.append((js_url, rr.text or ""))
+        map_url = js_url + ".map"
+        try:
+            rm = session.get(map_url, timeout=10)
+            if rm.status_code == 200 and len(rm.content) < 5_000_000:
+                try:
+                    data = rm.json()
+                    for chunk in (data.get("sourcesContent") or [])[:50]:
+                        if isinstance(chunk, str):
+                            texts.append((map_url, chunk))
+                except Exception:  # noqa: BLE001
+                    pass
+        except Exception:  # noqa: BLE001
+            pass
+
+    reported = set()
+    for source_url, text in texts:
+        for label, severity, pattern in JS_SECRET_PATTERNS:
+            for m in pattern.finditer(text):
+                secret = m.group(0)
+                if label == "Supabase service_role key":
+                    secret = m.group(1)
+                key = (label, secret)
+                if key in reported:
+                    continue
+                reported.add(key)
+                finding(severity, f"Secret in JavaScript: {label}",
+                        source_url,
+                        _mask_secret(secret),
+                        "High-confidence key format in client-side bundle; "
+                        "not validated externally. Rotate/verify only with "
+                        "authorization.")
+                if len(reported) >= 20:
+                    return
+
+
 def test_source_maps(base_url: str, session):
     print(f"\033[1;35m[*] Source map exposure: {base_url}\033[0m")
 
@@ -642,7 +728,8 @@ def run(targets: List[str], auth_token: str = None, quick: bool = False,
 
     tests = (
         test_git_exposure, test_env_files, test_backup_files,
-        test_admin_default_creds, test_source_maps, test_swagger_exposure,
+        test_admin_default_creds, test_js_secrets, test_source_maps,
+        test_swagger_exposure,
         test_metrics_exposure, test_heap_dumps,
     )
 

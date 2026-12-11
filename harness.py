@@ -369,6 +369,7 @@ def run_module(name, mod, targets, args, all_findings):
             "agent_payload": getattr(args, "agent_payload", None),
             "agent_profile": getattr(args, "agent_profile", None),
             "endpoints": getattr(args, "endpoints_list", None),
+            "routes": getattr(args, "route_list", None),
             "identities": getattr(args, "identities", None),
             "authz": getattr(args, "authz", None),
             "race": getattr(args, "race", None),
@@ -772,7 +773,7 @@ def main():
                          help="Run all modules including deep scans")
     mod_grp.add_argument("--defi", action="store_true",
                          help="Enable DeFi/Web3 specific modules")
-    mod_grp.add_argument("--module-timeout", type=int, default=120,
+    mod_grp.add_argument("--module-timeout", type=int, default=300,
                          help="Per-module wall-clock timeout in seconds (default 120)")
     mod_grp.add_argument("--creds-quick", action="store_true",
                          help="Quick creds scan: 12 requests, not 600")
@@ -789,7 +790,11 @@ def main():
                               "for modules that accept seeding (cors)")
     mod_grp.add_argument("--routes",
                          help="routes.json from discover_http.py; drives the "
-                              "discovered-but-untested corpus section")
+                              "discovered-but-untested corpus section and is "
+                              "fed to injection/authz")
+    mod_grp.add_argument("--auto-routes", action="store_true",
+                         help="statically harvest JS/OpenAPI routes before "
+                              "module dispatch and feed them to injection")
     mod_grp.add_argument("--trace", action="store_true",
                          help="print one line per HTTP hop (method, path, "
                               "query parameter names, status)")
@@ -1038,6 +1043,7 @@ def main():
         print(f"[*] Seeded endpoints: {len(args.endpoints_list)}")
 
     discovered_routes = []
+    route_objects = []
     if getattr(args, "routes", None):
         try:
             route_data = json.load(open(args.routes))
@@ -1050,14 +1056,18 @@ def main():
             for row in rows:
                 if isinstance(row, str):
                     method, path = "GET", row
+                    params = []
                 else:
                     method = row.get("method") or "GET"
                     path = row.get("path") or row.get("url")
+                    params = row.get("params") or []
                 if not path:
                     continue
-                url = (path if str(path).startswith(("http://", "https://"))
+                url = (str(path) if str(path).startswith(("http://", "https://"))
                        else urljoin(base, str(path)))
                 discovered_routes.append(f"{method.upper()} {url}")
+                route_objects.append({"method": method.upper(), "path": url,
+                                      "params": params, "source": "routes"})
             print(f"[ROUTES] {len(discovered_routes)} discovered endpoint(s)")
         except (OSError, ValueError) as exc:
             print(f"[ROUTES] cannot read {args.routes}: {exc}")
@@ -1065,6 +1075,9 @@ def main():
         url = (endpoint if endpoint.startswith(("http://", "https://"))
                else urljoin(targets[0] if targets else "", endpoint))
         discovered_routes.append(f"GET {url}")
+        route_objects.append({"method": "GET", "path": url,
+                              "params": [], "source": "endpoints"})
+    args.route_list = route_objects
 
     # ── Optional OOB listener ───────────────────────────────────
     if args.oob_auto and args.oob_local:
@@ -1197,6 +1210,40 @@ def main():
     scope_mod.install_guard(sc, limiter, coverage=cov,
                             headers=(sc.headers if sc is not None else cli_headers),
                             scoped_headers=scoped_headers)
+
+    if getattr(args, "auto_routes", False) and not route_objects:
+        try:
+            from discover_http import discover as _discover_routes
+            seen_routes = set()
+            for t in targets:
+                eps, _gql, found = _discover_routes(
+                    t, headers=(sc.headers if sc is not None else cli_headers),
+                    scope=sc)
+                for row in found:
+                    path = row.get("path") or ""
+                    if not path:
+                        continue
+                    url = (path if path.startswith(("http://", "https://"))
+                           else urljoin(t, path))
+                    key = (str(row.get("method") or "GET").upper(), url)
+                    if key in seen_routes:
+                        continue
+                    seen_routes.add(key)
+                    route_objects.append({**row, "path": url})
+                for ep in eps:
+                    url = (ep if ep.startswith(("http://", "https://"))
+                           else urljoin(t, ep))
+                    key = ("GET", url)
+                    if key in seen_routes:
+                        continue
+                    seen_routes.add(key)
+                    route_objects.append({"method": "GET", "path": url,
+                                          "params": [], "source": "discover"})
+            args.route_list = route_objects
+            print(f"[ROUTES] auto-discovered {len(route_objects)} endpoint(s)")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[ROUTES] auto discovery failed: {exc}")
+
     scope_mod.set_har(getattr(args, "dump_requests", None))
     scope_mod.set_trace(getattr(args, "trace", False))
 

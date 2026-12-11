@@ -306,6 +306,23 @@ def _extract_routes(text, source, base_host):
                        m.start(), source, base_host)
         if route:
             routes.append(route)
+    # Template literals: `${host}/rest/products/search?q=${term}`. Backtick
+    # pairing is unreliable in minified JS, so scan for path-shaped strings
+    # directly and recover `${name}=` query keys near them.
+    for m in re.finditer(
+            r"/(?:rest|api|v\d+|graphql)/[A-Za-z0-9_./{}-]{1,120}"
+            r"(?:\?[^`\"'\\\s]{0,160})?", text):
+        path = m.group(0)
+        query = path.split("?", 1)[1] if "?" in path else ""
+        params = sorted(set(re.findall(
+            r"([A-Za-z_][A-Za-z0-9_]*)=\$\{", query)))
+        base_path = path.split("?", 1)[0].rstrip("./")
+        if params:
+            base_path += "?" + "&".join(f"{p}=" for p in params)
+        route = _route("GET", base_path, text, m.start(), source, base_host)
+        if route:
+            routes.append(route)
+
     var_paths = {}
     for m in ASSIGN_RE.finditer(text):
         path = _clean_path(m.group("url"), base_host)

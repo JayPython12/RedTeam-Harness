@@ -135,6 +135,21 @@ def body_ssti_rce_fn(raw):
 p4f = run_case("body SSTI -> RCE", ssti, True, body_fn=body_ssti_rce_fn,
                want_title="SSTI RCE")
 
+# 4g. Discovered-route triage: one SQLi probe must fire on a GET route.
+def route_sqli_body(raw):
+    return (b"<html><title>Error: SQLITE_ERROR: near</title></html>"
+            if b"27--" in raw or b"'--" in raw else b'{"status":"success"}')
+route_server = Server(body=b'{"status":"success"}', body_fn=route_sqli_body)
+captured.clear()
+try:
+    I._test_route(f"http://127.0.0.1:{route_server.port}/rest/search?q=test",
+                  I.requests.Session(), None, None)
+finally:
+    route_server.close()
+route_ok = any("SQL Injection" in c[1] for c in captured)
+print(f"[{'PASS' if route_ok else 'FAIL'}] discovered-route SQLi triage: "
+      f"findings={len(captured)}")
+
 # 4b. Modern XSS payload reflection — must fire
 modern = b'<html><body><input autofocus onfocus=alert(1)></body></html>'
 p4b = run_case("modern XSS payload reflection", modern, True, query="q=test")
@@ -261,7 +276,7 @@ I.test_php_wrappers("http://x/", PhpExec(), [{"name": "file"}])
 php_exec_ok = any("php://input execution" in c[1] for c in captured)
 print(f"[{'PASS' if php_exec_ok else 'FAIL'}] PHP wrapper marker-only execution still fires")
 
-all_ok = all([p1, p3, p4, p4b, p4c, p4d, p4e, p4f, fingerprint_ok,
+all_ok = all([p1, p3, p4, p4b, p4c, p4d, p4e, p4f, route_ok, fingerprint_ok,
               p5, p5b, sqli_ok, bool_ok,
               xxe_fp_ok, xxe_real_ok, php_reflection_ok, php_exec_ok])
 # New SQLi families are present.
