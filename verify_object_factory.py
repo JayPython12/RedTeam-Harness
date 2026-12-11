@@ -89,6 +89,10 @@ class H(BaseHTTPRequestHandler):
             return self._json(404, {"error": "not found"})
         if MODE == "fixed" and self._auth() == "tester":
             return self._json(403, {"error": "forbidden"})
+        if MODE == "cleanup_fail":
+            if self._auth() == "tester":
+                return self._json(403, {"error": "forbidden"})
+            return self._json(500, {"error": "cleanup unavailable"})
         del ORDERS[oid]
         return self._json(204, {})
 
@@ -210,6 +214,9 @@ def main():
         run_case("fixed: tester 403, anonymous 401", "fixed", True,
                  lambda f: not any(x["severity"] in ("CRITICAL", "HIGH")
                                    for x in f)),
+        run_case("cleanup failure surfaced, not swallowed", "cleanup_fail",
+                 True, lambda f: any("cleanup failed" in x["title"].lower()
+                                     and x["severity"] == "INFO" for x in f)),
         run_case("gate off: refused with zero requests", "vuln", False,
                  lambda f: len(f) == 0 and not REQUESTS),
         run_cli(),

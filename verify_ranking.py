@@ -17,6 +17,8 @@ ROUTES = [
     {"method": "GET", "path": "/10"},
     {"method": "GET", "path": "/rest/basket/1", "params": ["t"],
      "object_hint": True, "source": "runtime"},
+    {"method": "GET", "path": "/rest/basket/${t}/coupon/${i}",
+     "params": ["t", "i"], "source": "runtime"},
     {"method": "GET", "path": "/rest/products/search", "params": ["q"],
      "source": "runtime"},
 ]
@@ -45,6 +47,11 @@ def main():
                          "/socket.io/" not in a))
     results.append(check("authz puts object route first",
                          a and a[0] == "/rest/basket/1"))
+    results.append(check("authz root object outranks derived view",
+                         "/rest/basket/1" in a and
+                         "/rest/basket/${t}/coupon/${i}" in a and
+                         a.index("/rest/basket/1") <
+                         a.index("/rest/basket/${t}/coupon/${i}")))
     results.append(check("injection filters non-GET routes",
                          "/data-export" not in i))
     results.append(check("injection filters streaming transport",

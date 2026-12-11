@@ -139,6 +139,11 @@ def score(route, consumer: str = None) -> tuple:
     if UNSAFE_PATH.search(clean):
         total -= 10
         reasons.append("destructive")
+    object_segments = len(re.findall(
+        r"\$\{[^}]+\}|\{[^}]+\}|/\d+(?=/|$)", clean))
+    if object_segments > 1:
+        total -= 10 * (object_segments - 1)
+        reasons.append("derived-view")
     return total, reasons
 
 

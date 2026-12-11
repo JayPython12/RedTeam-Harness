@@ -418,12 +418,37 @@ def run(targets: List[str], objects: str = None, identities: str = None,
                 # harmless and keeps the check idempotent.
                 if cleanup and delete:
                     try:
-                        cleanup_resp, _, _ = _request(
+                        cleanup_resp, cleanup_url, cleanup_method = _request(
                             owner_sess, delete, base, owner, variables)
                         if _ok(cleanup_resp):
                             ledger.mark_deleted(object_id)
-                    except Exception:  # noqa: BLE001
-                        pass
+                        else:
+                            status = getattr(cleanup_resp, "status_code", None)
+                            detail = (f"HTTP {status}; object {object_id} "
+                                      f"remains active — manual cleanup required")
+                            print(f"[CLEANUP FAILED] {cleanup_method} "
+                                  f"{cleanup_url}: {detail}", flush=True)
+                            finding(
+                                "INFO",
+                                f"Object cleanup failed — orphan remains: "
+                                f"{cleanup_method} {cleanup_url}",
+                                cleanup_url, detail,
+                                getattr(cleanup_resp, "text", "") or "",
+                                request={"method": cleanup_method,
+                                         "url": cleanup_url,
+                                         "identity": "owner"},
+                                response={"status": status},
+                                confidence="operational")
+                    except Exception as exc:  # noqa: BLE001
+                        print(f"[CLEANUP FAILED] {type(exc).__name__}: {exc}",
+                              flush=True)
+                        finding(
+                            "INFO",
+                            "Object cleanup failed — orphan may remain",
+                            str(delete.get("path") or ""),
+                            f"{type(exc).__name__}: {exc}; object "
+                            f"{object_id} may remain active",
+                            confidence="operational")
 
     return FINDINGS
 
