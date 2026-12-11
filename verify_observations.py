@@ -10,6 +10,7 @@ import transactions
 import har_ingest
 import oracle
 import route_rank
+import object_plan
 
 
 class Resp:
@@ -183,6 +184,35 @@ def main():
                          paths[0] == "/api/orders/42"))
     results.append(check("ranking keeps state-changing route",
                          "/api/orders" in paths))
+
+    db3 = Path(d) / "plan.db"
+    store3 = transactions.Store(db3)
+    store3.record(
+        "POST", "https://app.test/api/orders", 201,
+        request_headers={"Content-Type": "application/json"},
+        request_body='{"sku":"TEST","qty":1}',
+        response_body='{"id":7,"status":"new"}', source="har")
+    store3.record(
+        "POST", "https://app.test/api/login", 200,
+        request_body='{"email":"a","password":"b"}',
+        response_body='{"token":"t"}', source="har")
+    store3.add_routes([
+        {"method": "GET", "path": "/api/orders/42", "params": []},
+        {"method": "GET", "path": "/api/login", "params": []},
+    ])
+    plan = object_plan.build_plan(store3)
+    results.append(check("object plan finds create/read pair",
+                         plan is not None and
+                         plan["create"]["path"] == "/api/orders"))
+    results.append(check("object plan templates the read path",
+                         plan is not None and
+                         plan["read"]["path"] == "/api/orders/{id}"))
+    results.append(check("object plan extracts id_path",
+                         plan is not None and plan["create"]["id_path"] == "id"))
+    results.append(check("object plan stays inert",
+                         plan is not None and not plan["confirm"] and
+                         not plan["allow_state_change"]))
+    store3.close()
 
     print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")
     return 0 if all(results) else 1

@@ -212,6 +212,29 @@ class Store:
             return [r for r in routes if r["object_hint"]]
         return routes
 
+    def transactions(self, limit: int = None) -> List[dict]:
+        query = ("SELECT id, source, identity, parent_id, method, url, status, "
+                 "request_headers, request_body, response_headers, "
+                 "response_body, resource_type FROM transactions "
+                 "ORDER BY id")
+        if limit:
+            query += f" LIMIT {int(limit)}"
+        with self._lock:
+            rows = self._conn.execute(query).fetchall()
+        out = []
+        for row in rows:
+            out.append({
+                "id": row[0], "source": row[1], "identity": row[2],
+                "parent_id": row[3], "method": row[4], "url": row[5],
+                "status": row[6],
+                "request_headers": json.loads(row[7] or "{}"),
+                "request_body": row[8],
+                "response_headers": json.loads(row[9] or "{}"),
+                "response_body": row[10],
+                "resource_type": row[11],
+            })
+        return out
+
     def summary(self) -> dict:
         with self._lock:
             total = self._conn.execute(

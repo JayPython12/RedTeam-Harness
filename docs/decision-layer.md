@@ -34,6 +34,20 @@ not scope.
 Only `bola`/`unauth` are CRITICAL; `candidate` is HIGH. `public` is not a
 finding by itself.
 
+## Object creation
+
+`object_plan.py` drafts an `objects.json` from observed traffic:
+
+```bash
+python3 object_plan.py --store output/transactions.db -o objects.draft.json
+```
+
+It finds a successful JSON `POST` and a matching numeric `GET`, extracts the
+id path from the response, and templates the read route (`/api/orders/{id}`).
+The draft is inert (`confirm: false`, `allow_state_change: false`) until an
+operator reviews the body/paths and enables both gates. `objects` then runs
+create-as-owner → read-as-tester → read-as-anonymous → cleanup.
+
 ## Provisioning
 
 `--provision provision.json` creates owner/tester accounts (signup + email
