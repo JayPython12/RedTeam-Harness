@@ -21,6 +21,7 @@ import ssl
 import json
 import sys
 import re
+import ipaddress
 try:
     import dns.resolver
     import dns.exception
@@ -362,6 +363,15 @@ def audit_security_headers(url: str, session: requests.Session):
 
 def check_dns_security(domain: str):
     """Check SPF, DMARC, DNSSEC, zone transfer."""
+    host = domain.split(":")[0].strip("[]")
+    try:
+        ipaddress.ip_address(host)
+        print(f"\033[1;35m[*] DNS security check: {host} — skipped (IP literal)\033[0m")
+        return
+    except ValueError:
+        pass
+    if host == "localhost" or host.replace(".", "").isdigit():
+        return
     print(f"\033[1;35m[*] DNS security check: {domain}\033[0m")
 
     # SPF

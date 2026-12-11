@@ -207,6 +207,9 @@ def test_xss(url: str, session: requests.Session, params: List[Dict]):
 
 SQLI_ERROR_PATTERNS = [
     r"SQL syntax.*MySQL",
+    r"You have an error in your SQL syntax",
+    r"MariaDB server version",
+    r"check the manual that corresponds to your (MySQL|MariaDB)",
     r"Warning.*mysql_.*",
     r"valid MySQL result",
     r"MySqlClient\.",

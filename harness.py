@@ -1182,7 +1182,20 @@ def main():
         scope_mod.set_stop_checker(mission_obj.check_stop)
         scope_mod.set_request_hook(mission_obj.on_request)
 
+    # CLI auth headers were parsed but never applied; route them through the
+    # scope guard so every module session inherits them.
+    cli_headers = {}
+    if getattr(args, "cookie", None):
+        cli_headers["Cookie"] = args.cookie
+    if getattr(args, "header", None):
+        hname, sep, hvalue = args.header.partition(":")
+        if sep and hname.strip():
+            cli_headers[hname.strip()] = hvalue.strip()
+    if sc is not None:
+        sc.headers.update(cli_headers)
+
     scope_mod.install_guard(sc, limiter, coverage=cov,
+                            headers=(sc.headers if sc is not None else cli_headers),
                             scoped_headers=scoped_headers)
     scope_mod.set_har(getattr(args, "dump_requests", None))
     scope_mod.set_trace(getattr(args, "trace", False))

@@ -561,23 +561,54 @@ DEBUG_PATHS = {
 }
 
 
+DEBUG_SIGNATURES = {
+    "/console":            ("h2 console", "web console", "interactive console"),
+    "/webconsole":         ("web console", "interactive console"),
+    "/manager/html":       ("tomcat web application manager",),
+    "/manager/text":       ("ok - listed applications", "tomcat"),
+    "/host-manager/html":  ("tomcat virtual host manager",),
+    "/jmx-console":        ("jboss jmx console", "jmx agent view"),
+    "/web-console":        ("jboss web console", "web console"),
+    "/jolokia/":           ('"value"', '"mbean"', '"request"', '"status"'),
+    "/jolokia/list":       ('"value"', '"mbean"', '"request"', '"status"'),
+    "/server-status":      ("apache server status",),
+    "/server-info":        ("apache server information",),
+    "/_debug/vars":        ('"cmdline"', '"memstats"', '"goroutines"'),
+}
+
+
 def test_debug_pages(base_url: str, session):
     print(f"\033[1;35m[*] Debug/admin pages: {base_url}\033[0m")
+    try:
+        base = probe(session, base_url)
+        baseline = (base.text or "").strip() if base else ""
+    except Exception:  # noqa: BLE001
+        baseline = ""
+
     for path, (sev, desc) in DEBUG_PATHS.items():
         url = urljoin(base_url, path)
         r = probe(session, url)
         if not r or r.status_code not in [200]:
             continue
-        body = r.text
+        body = r.text or ""
+        # SPA catch-all servers return the same index.html for every path.
+        if baseline and body.strip() == baseline:
+            continue
 
         # phpinfo patterns
         if re.search(r"PHP Version|phpinfo\(\)|php_uname", body, re.IGNORECASE):
             finding("HIGH", f"phpinfo() page accessible: {path}", url, "", body[:300])
-        elif "console" in path.lower() and len(body) > 100:
-            finding("CRITICAL", f"Interactive console accessible: {path}", url,
-                    "Execute arbitrary code via web console", body[:200])
-        else:
-            finding(sev, desc, url, f"HTTP 200", body[:200])
+            continue
+
+        sigs = DEBUG_SIGNATURES.get(path)
+        if sigs and not any(s in body.lower() for s in sigs):
+            continue
+        if not sigs and path != "/test.php":
+            # No signature for this path: require a non-HTML response.
+            ctype = (r.headers.get("Content-Type") or "").lower()
+            if "text/html" in ctype:
+                continue
+        finding(sev, desc, url, f"HTTP 200", body[:200])
 
 
 # ─────────────────────────────────────────────────────────
