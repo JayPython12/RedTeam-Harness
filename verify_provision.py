@@ -4,13 +4,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, ".")
 import provision as P
 
-STATE = {"codes": {}, "verified": set(), "messages": []}
+STATE = {"codes": {}, "verified": set(), "messages": [],
+         "mode": "normal", "reg_attempts": 0}
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
-    def _json(self, status, obj):
+    def _json(self, status, obj, headers=None):
         raw = json.dumps(obj).encode()
         self.send_response(status); self.send_header("Content-Type", "application/json")
+        for k, v in (headers or {}).items():
+            self.send_header(k, str(v))
         self.send_header("Content-Length", str(len(raw))); self.end_headers(); self.wfile.write(raw)
     def do_GET(self):
         if self.path == "/inbox":
@@ -21,6 +24,17 @@ class H(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(n) or b"{}")
         p = self.path.split("?")[0]
         if p == "/register":
+            STATE["reg_attempts"] += 1
+            if STATE["mode"] == "429" and STATE["reg_attempts"] == 1:
+                return self._json(429, {"error": "slow down"},
+                                  headers={"Retry-After": "0"})
+            if STATE["mode"] == "captcha":
+                raw = b'<html><div class="g-recaptcha"></div></html>'
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers(); self.wfile.write(raw)
+                return
             email = body.get("email", ""); code = "654321"
             STATE["codes"][email] = code
             STATE["messages"].append({"to": [email], "subject": "verify",
@@ -72,9 +86,26 @@ def main():
         except Exception:
             ok2 = True
         print(f"[{'PASS' if ok2 else 'FAIL'}] account-creation gate")
+
+        STATE["mode"] = "429"; STATE["reg_attempts"] = 0
+        try:
+            P.provision(cfg, scope); ok3 = STATE["reg_attempts"] == 2
+        except Exception:
+            ok3 = False
+        STATE["mode"] = "normal"
+        print(f"[{'PASS' if ok3 else 'FAIL'}] 429 backoff then success")
+
+        STATE["mode"] = "captcha"; STATE["reg_attempts"] = 0
+        try:
+            P.provision(cfg, scope); ok4 = False
+        except Exception as exc:
+            ok4 = "CAPTCHA" in str(exc)
+        STATE["mode"] = "normal"
+        print(f"[{'PASS' if ok4 else 'FAIL'}] CAPTCHA aborts cleanly")
     srv.shutdown()
-    print("\nRESULT:", "ALL PASS" if ok and ok2 else "FAILURES")
-    return 0 if ok and ok2 else 1
+    passed = all([ok, ok2, ok3, ok4])
+    print("\nRESULT:", "ALL PASS" if passed else "FAILURES")
+    return 0 if passed else 1
 
 if __name__ == "__main__":
     sys.exit(main())

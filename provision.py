@@ -39,6 +39,7 @@ import os
 import re
 import secrets
 import sys
+import time
 import email
 from email.header import decode_header
 from urllib.parse import urljoin
@@ -167,6 +168,33 @@ def _verify(base, cfg, msg, address, session):
         raise RuntimeError(f"verification failed: HTTP {r.status_code}")
 
 
+CAPTCHA_MARKERS = ("captcha", "recaptcha", "hcaptcha", "turnstile",
+                   "cf-turnstile", "challenge-platform")
+
+
+def _captcha_required(resp) -> bool:
+    text = (getattr(resp, "text", "") or "").lower()
+    return any(marker in text for marker in CAPTCHA_MARKERS)
+
+
+def _signup(session, method, url, kwargs):
+    r = session.request(method, url, **kwargs)
+    if r.status_code == 429:
+        retry = r.headers.get("Retry-After")
+        try:
+            wait = float(retry) if retry else 5.0
+        except ValueError:
+            wait = 5.0
+        print(f"[provision] signup 429; backing off {wait:g}s", flush=True)
+        time.sleep(min(wait, 30))
+        r = session.request(method, url, **kwargs)
+    if _captcha_required(r):
+        raise RuntimeError("CAPTCHA required — manual identity provisioning needed")
+    if r.status_code == 429:
+        raise RuntimeError("signup rate limited (HTTP 429); refusing to loop")
+    return r
+
+
 def provision(cfg, scope_path):
     if cfg.get("confirm") is not True or cfg.get("allow_account_creation") is not True:
         raise RuntimeError("confirm and allow_account_creation must be true")
@@ -181,37 +209,56 @@ def provision(cfg, scope_path):
 
     out = {"identities": {}, "tokens": {}}
     password = cfg.get("password")
+    inbox = cfg.get("inbox") or {"type": "http"}
+    poll_timeout = float(inbox.get("poll_timeout") or 30)
+    on_error = str(cfg.get("on_error") or "abort").lower()
     for account in cfg.get("accounts") or []:
         role = account.get("role") or "owner"
-        variables = {"rand": secrets.token_hex(3), "role": role,
-                     "password": identity.resolve(account.get("password") or password or "")}
-        address = _render(account.get("email") or f"{role}+{{rand}}@example.test", variables)
+        variables = {
+            "rand": secrets.token_hex(3),
+            "timestamp": int(time.time()),
+            "role": role,
+            "password": identity.resolve(account.get("password") or password or ""),
+        }
+        address = _render(
+            account.get("email") or f"{role}+{{timestamp}}-{{rand}}@example.test",
+            variables)
         variables["email"] = address
-        signup = _render(cfg.get("signup") or {}, variables)
-        path = signup.get("path") or "/register"
-        url = urljoin(base, path)
-        method = str(signup.get("method") or "POST").upper()
-        kwargs = {"timeout": 20, "verify": False}
-        if "json" in signup:
-            kwargs["json"] = signup["json"]
-        elif "data" in signup:
-            kwargs["data"] = signup["data"]
-        r = session.request(method, url, **kwargs)
-        if r.status_code >= 400:
-            raise RuntimeError(f"signup failed for {role}: HTTP {r.status_code}")
+        try:
+            signup = _render(cfg.get("signup") or {}, variables)
+            path = signup.get("path") or "/register"
+            url = urljoin(base, path)
+            method = str(signup.get("method") or "POST").upper()
+            kwargs = {"timeout": 20, "verify": False}
+            if "json" in signup:
+                kwargs["json"] = signup["json"]
+            elif "data" in signup:
+                kwargs["data"] = signup["data"]
+            r = _signup(session, method, url, kwargs)
+            if r.status_code >= 400:
+                raise RuntimeError(
+                    f"signup failed for {role}: HTTP {r.status_code}")
 
-        msg = _find_message(cfg.get("inbox") or {"type": "http"}, address)
-        if msg is None:
-            raise RuntimeError(f"verification email not found for {address}")
-        _verify(base, cfg.get("verify") or {}, msg, address, session)
+            msg = _find_message(inbox, address, timeout=poll_timeout)
+            if msg is None:
+                raise RuntimeError(
+                    f"verification email not found for {address} "
+                    f"within {poll_timeout:g}s")
+            _verify(base, cfg.get("verify") or {}, msg, address, session)
 
-        login = _render(cfg.get("login") or {}, variables)
-        extract = cfg.get("extract") or login.get("extract") or {}
-        headers, token = auth_bootstrap.build_identity(
-            base, {"login": login, "extract": extract})
-        out["identities"][role] = {"headers": headers}
-        if token:
-            out["tokens"][role] = token
+            login = _render(cfg.get("login") or {}, variables)
+            extract = cfg.get("extract") or login.get("extract") or {}
+            headers, token = auth_bootstrap.build_identity(
+                base, {"login": login, "extract": extract})
+            out["identities"][role] = {"headers": headers}
+            if token:
+                out["tokens"][role] = token
+        except Exception as exc:  # noqa: BLE001
+            if on_error != "skip":
+                raise
+            print(f"[provision] {role} skipped: {exc}", flush=True)
+    if not out["identities"]:
+        raise RuntimeError("no identities provisioned")
     return out
 
 

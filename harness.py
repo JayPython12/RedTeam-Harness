@@ -371,7 +371,11 @@ def run_module(name, mod, targets, args, all_findings):
             "agent_payload": getattr(args, "agent_payload", None),
             "agent_profile": getattr(args, "agent_profile", None),
             "endpoints": getattr(args, "endpoints_list", None),
-            "routes": getattr(args, "route_list", None),
+            "routes": (getattr(args, "routes_by_consumer", {}) or {}).get(
+                {"injection": "injection", "authz": "authz",
+                 "graphql_authz": "authz", "flow_engine": "flow",
+                 "race_engine": "flow", "objects": "flow"}.get(name),
+                getattr(args, "route_list", None)),
             "identities": getattr(args, "identities", None),
             "authz": getattr(args, "authz", None),
             "auto_authz": getattr(args, "auto_authz", False),
@@ -1347,12 +1351,18 @@ def main():
             store = None
         try:
             import route_rank
+            by_consumer = {
+                consumer: route_rank.rank_for(consumer, route_objects)
+                for consumer in ("injection", "authz", "flow")
+            }
             route_objects = route_rank.rank(route_objects)
-            if route_objects:
-                top = route_objects[:3]
-                print("[RANK] top: " + ", ".join(
-                    f"{r.get('method', 'GET')} {r.get('path')} "
-                    f"({r.get('rank_score')})" for r in top))
+            for consumer in ("authz", "injection"):
+                top = by_consumer.get(consumer) or []
+                if top:
+                    print(f"[RANK] {consumer} top: " + ", ".join(
+                        f"{r.get('method', 'GET')} {r.get('path')} "
+                        f"({r.get('rank_score')})" for r in top[:3]))
+            args.routes_by_consumer = by_consumer
         except Exception as exc:  # noqa: BLE001
             print(f"[RANK] failed: {exc}")
         args.route_list = route_objects
