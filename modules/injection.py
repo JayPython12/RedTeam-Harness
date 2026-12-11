@@ -1192,6 +1192,7 @@ def _route_urls(base: str, routes) -> List[str]:
             continue
         if UNSAFE_ROUTE.search(path):
             continue
+        path = re.sub(r"\$\{[^}]+\}", "1", path)
         path = re.sub(r"\{[^}]+\}", "1", path)
         path = re.sub(r":[A-Za-z_][A-Za-z0-9_]*", "1", path)
         url = path if path.startswith(("http://", "https://")) else urljoin(base, path)

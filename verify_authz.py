@@ -129,8 +129,47 @@ def run_case(name, mode, spec, check, want_posts=None):
     return ok
 
 
+def run_auto_case(name, mode, routes, check):
+    global MODE
+    MODE = mode
+    captured.clear()
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
+        json.dump(IDENTITIES, fh)
+        ipath = fh.name
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            A.run([f"http://127.0.0.1:{srv.server_address[1]}"],
+                  identities=ipath, routes=routes, auto_authz=True)
+    except Exception as e:  # noqa: BLE001
+        print(f"  exception: {e}")
+    finally:
+        srv.shutdown()
+    ok = check(captured)
+    print(f"[{'PASS' if ok else 'FAIL'}] {name}: {len(captured)} findings")
+    return ok
+
+
 def main():
     results = [
+        run_auto_case(
+            "auto BOLA: tester reads owner object -> CRITICAL", "vulnerable",
+            [{"method": "GET", "path": "/api/orders/1", "params": []}],
+            lambda c: any(s == "CRITICAL" and "BOLA" in t for s, t, _ in c)),
+        run_auto_case(
+            "auto fixed: tester 403 -> 0", "fixed",
+            [{"method": "GET", "path": "/api/orders/1", "params": []}],
+            lambda c: len(c) == 0),
+        run_auto_case(
+            "auto unauth: anonymous gets owner JSON -> CRITICAL", "noauth",
+            [{"method": "GET", "path": "/api/orders/1", "params": []}],
+            lambda c: any(s == "CRITICAL" and "Unauthenticated" in t
+                          for s, t, _ in c)),
+        run_auto_case(
+            "auto skips non-object/shared route -> 0", "vulnerable",
+            [{"method": "GET", "path": "/api/shared/config", "params": []}],
+            lambda c: len(c) == 0),
         run_case("fixed: owner 200, tester 403, anon 403 -> 0", "fixed",
                  FULL_SPEC, lambda c: len(c) == 0),
         run_case("shared: owner+tester same JSON -> 0", "fixed",

@@ -310,7 +310,7 @@ def _extract_routes(text, source, base_host):
     # pairing is unreliable in minified JS, so scan for path-shaped strings
     # directly and recover `${name}=` query keys near them.
     for m in re.finditer(
-            r"/(?:rest|api|v\d+|graphql)/[A-Za-z0-9_./{}-]{1,120}"
+            r"/(?:rest|api|v\d+|graphql)/[A-Za-z0-9_./${}-]{1,120}"
             r"(?:\?[^`\"'\\\s]{0,160})?", text):
         path = m.group(0)
         query = path.split("?", 1)[1] if "?" in path else ""

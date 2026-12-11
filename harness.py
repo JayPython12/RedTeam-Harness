@@ -372,6 +372,7 @@ def run_module(name, mod, targets, args, all_findings):
             "routes": getattr(args, "route_list", None),
             "identities": getattr(args, "identities", None),
             "authz": getattr(args, "authz", None),
+            "auto_authz": getattr(args, "auto_authz", False),
             "race": getattr(args, "race", None),
             "graphql": getattr(args, "graphql", None),
             "flow": getattr(args, "flow", None),
@@ -804,6 +805,9 @@ def main():
     mod_grp.add_argument("--authz",
                          help="JSON authz request specs "
                               "(owner_only / admin_only / authenticated)")
+    mod_grp.add_argument("--auto-authz", action="store_true",
+                         help="replay discovered object routes as "
+                              "owner/tester/anonymous (needs --identities)")
     mod_grp.add_argument("--race",
                          help="JSON race config (allow_state_change, concurrency, requests)")
     mod_grp.add_argument("--graphql",
