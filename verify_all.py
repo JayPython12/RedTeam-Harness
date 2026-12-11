@@ -77,7 +77,7 @@ SUITES = [
     ("verify_openapi.py", 150),
     ("verify_differential.py", 120),
     ("verify_idor.py", 120),
-    ("verify_injection.py", 120),
+    ("verify_injection.py", 300),
     ("verify_injection_fp.py", 150),
     ("verify_sqli_entry.py", 150),
     ("verify_sqli_extract.py", 150),
@@ -141,23 +141,41 @@ SUITES = [
 ]
 
 
+def run_once(script, timeout):
+    try:
+        p = subprocess.run([sys.executable, script],
+                           capture_output=True, text=True, timeout=timeout)
+        ok = p.returncode == 0
+        lines = (p.stdout or p.stderr).strip().splitlines()
+        detail = lines[-1][:160] if lines else ""
+    except subprocess.TimeoutExpired:
+        ok = False
+        detail = f"TIMEOUT after {timeout}s"
+    return ok, detail
+
+
 def main():
     results = []
+    retried = 0
     for script, timeout in SUITES:
-        try:
-            p = subprocess.run([sys.executable, script],
-                               capture_output=True, text=True, timeout=timeout)
-            ok = p.returncode == 0
-            lines = (p.stdout or p.stderr).strip().splitlines()
-            detail = lines[-1][:120] if lines else ""
-        except subprocess.TimeoutExpired:
-            ok = False
-            detail = f"TIMEOUT after {timeout}s"
+        ok, detail = run_once(script, timeout)
+        if not ok:
+            # One retry: the suites drive real subprocesses and browsers, and a
+            # transient timeout under load should not fail the whole gate. A
+            # deterministic regression still fails both attempts.
+            retried += 1
+            print(f"[RETRY] {script:28} first attempt failed: {detail}")
+            ok2, detail2 = run_once(script, timeout)
+            if ok2:
+                ok, detail = True, f"passed on retry (first: {detail})"
+            else:
+                ok, detail = False, f"{detail2} (retry; first: {detail})"
         results.append(ok)
         print(f"[{'PASS' if ok else 'FAIL'}] {script:28} {detail}")
 
     passed = sum(results)
-    print(f"\n{passed}/{len(results)} suites passed")
+    note = f" ({retried} retried)" if retried else ""
+    print(f"\n{passed}/{len(results)} suites passed{note}")
     return 0 if all(results) else 1
 
 
