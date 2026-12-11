@@ -106,6 +106,35 @@ def body_ssti_fn(raw):
     return ssti
 p4d = run_case("body SSTI doT expression", ssti, True, body_fn=body_ssti_fn)
 
+# 4e. SSTI fingerprint ({{7*'7'}} -> 7777777 = Jinja2) then RCE escalation.
+def ssti_rce_fn(raw):
+    if b"popen" in raw:
+        return b"uid=1000(rt) gid=1000(rt) groups=1000(rt)"
+    if b"7%2A%277%27" in raw or b"7*'7'" in raw:
+        return b"<html><body>Result: 7777777</body></html>"
+    if b"7331%2A7" in raw or b"7331*7" in raw:
+        return b"<html><body>Result: 51317</body></html>"
+    return b"<html><body>Result: 0</body></html>"
+p4e = run_case("SSTI fingerprint -> RCE", ssti, True, query="q=test",
+               body_fn=ssti_rce_fn, want_title="SSTI RCE")
+fingerprint_ok = any("SSTI (Jinja2):" in c[1] for c in captured)
+print(f"[{'PASS' if fingerprint_ok else 'FAIL'}] SSTI engine fingerprint: "
+      f"Jinja2 vs Twig")
+
+# 4f. Same escalation from a raw text/plain body.
+def body_ssti_rce_fn(raw):
+    if b"POST" not in raw:
+        return ssti
+    if b"popen" in raw:
+        return b"uid=1000(rt) gid=1000(rt) groups=1000(rt)"
+    if b"{{7*'7'}}" in raw:
+        return b"7777777"
+    if b"7331*7" in raw or b"7331%2A7" in raw:
+        return b"51317"
+    return ssti
+p4f = run_case("body SSTI -> RCE", ssti, True, body_fn=body_ssti_rce_fn,
+               want_title="SSTI RCE")
+
 # 4b. Modern XSS payload reflection — must fire
 modern = b'<html><body><input autofocus onfocus=alert(1)></body></html>'
 p4b = run_case("modern XSS payload reflection", modern, True, query="q=test")
@@ -232,7 +261,8 @@ I.test_php_wrappers("http://x/", PhpExec(), [{"name": "file"}])
 php_exec_ok = any("php://input execution" in c[1] for c in captured)
 print(f"[{'PASS' if php_exec_ok else 'FAIL'}] PHP wrapper marker-only execution still fires")
 
-all_ok = all([p1, p3, p4, p4b, p4c, p4d, p5, p5b, sqli_ok, bool_ok,
+all_ok = all([p1, p3, p4, p4b, p4c, p4d, p4e, p4f, fingerprint_ok,
+              p5, p5b, sqli_ok, bool_ok,
               xxe_fp_ok, xxe_real_ok, php_reflection_ok, php_exec_ok])
 # New SQLi families are present.
 payload_labels = {label for _payload, label in getattr(I, "SQLI_PAYLOADS", [])}
