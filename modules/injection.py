@@ -1307,12 +1307,17 @@ def run(targets: List[str], auth_token: str = None, oob_domain: str = None,
     if auth_token:
         session.headers["Authorization"] = f"Bearer {auth_token}"
 
-    for target in targets:
-        _test_url(target, session, oob, oob_domain, test_xxe_upload)
-
     route_urls = []
     for target in targets:
         route_urls.extend(_route_urls(target, routes))
+
+    # With discovered routes, the SPA root usually has no parameters and its
+    # full payload suite is both slow and low-yield; triage routes instead.
+    for target in targets:
+        if route_urls and "?" not in target:
+            continue
+        _test_url(target, session, oob, oob_domain, test_xxe_upload)
+
     seen = set(targets)
     for url in route_urls:
         if url in seen:
