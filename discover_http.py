@@ -468,6 +468,9 @@ def main():
                     help="Playwright storage_state.json for an authenticated session")
     ap.add_argument("--runtime-pages",
                     help="comma-separated SPA routes to visit after the entry page")
+    ap.add_argument("--har", help="HAR file to import into the store and routes")
+    ap.add_argument("--store", help="SQLite transaction store "
+                                    "(default: <output>/transactions.db)")
     ap.add_argument("--scope", help="scope YAML/JSON; enforced for HTTP and browser passes")
     ap.add_argument("--max-rps", type=float, default=0,
                     help="global rate cap for the static pass (0 = scope/default)")
@@ -492,7 +495,17 @@ def main():
         scope_mod.install_guard(sc, scope_mod.RateLimiter(rps) if rps else None)
         print(f"[SCOPE] {sc.summary()}")
 
+    os.makedirs(args.output, exist_ok=True)
+    store = None
+    if args.store or args.har or args.runtime:
+        import transactions
+        store_path = args.store or os.path.join(args.output, "transactions.db")
+        store = transactions.Store(store_path)
+        print(f"[STORE] {store_path}")
+
     endpoints, gql, routes = discover(base, headers=headers, scope=sc)
+    if store is not None:
+        store.add_routes(routes)
 
     runtime_routes = []
     if args.runtime:
@@ -500,11 +513,26 @@ def main():
         pages = [p.strip() for p in (args.runtime_pages or "").split(",") if p.strip()]
         runtime_routes = runtime_harvest.harvest(
             base, scope=sc, storage_state=args.runtime_storage,
-            cookies=(owner or {}).get("cookies"), headers=headers, paths=pages)
+            cookies=(owner or {}).get("cookies"), headers=headers, paths=pages,
+            store=store, identity="owner" if owner else None)
         routes = _dedupe_routes(routes + runtime_routes)
         print(f"[runtime] {len(runtime_routes)} routes captured")
 
-    os.makedirs(args.output, exist_ok=True)
+    if args.har:
+        import har_ingest
+        har_eps, har_routes = har_ingest.ingest(
+            args.har, store=store, scope=sc, target=base)
+        endpoints = sorted(set(endpoints) | set(har_eps))
+        routes = _dedupe_routes(routes + har_routes)
+        print(f"[har] {len(har_eps)} endpoints, {len(har_routes)} routes")
+
+    if store is not None:
+        graph = store.derive_routes()
+        counts = store.summary()
+        print(f"[STORE] {counts['transactions']} transactions, "
+              f"{counts['routes']} routes, "
+              f"{len([r for r in graph if r['object_hint']])} object routes")
+        store.close()
     with open(os.path.join(args.output, "endpoints.txt"), "w") as fh:
         fh.write("\n".join(endpoints) + ("\n" if endpoints else ""))
     with open(os.path.join(args.output, "routes.json"), "w") as fh:

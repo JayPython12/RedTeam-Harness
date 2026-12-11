@@ -120,7 +120,8 @@ def _cookies_for(host, cookies):
 
 
 def harvest(base, scope=None, storage_state=None, cookies=None, headers=None,
-            paths=None, timeout_ms=20000, settle_ms=2500):
+            paths=None, timeout_ms=20000, settle_ms=2500, store=None,
+            identity=None):
     """Load base (and optional paths) in Chrome; return runtime routes."""
     if os.environ.get("HARNESS_NO_BROWSER"):
         print("[SKIP] runtime: HARNESS_NO_BROWSER is set", flush=True)
@@ -169,6 +170,30 @@ def harvest(base, scope=None, storage_state=None, cookies=None, headers=None,
             page.route("**/*", guard)
             page.on("request", lambda req: records.append(
                 (req.method, req.url, req.post_data, req.resource_type)))
+
+            if store is not None:
+                def on_response(resp):
+                    try:
+                        req = resp.request
+                        if not allowed(req.url):
+                            return
+                        body = None
+                        try:
+                            body = resp.text()
+                        except Exception:  # noqa: BLE001
+                            pass
+                        store.record(
+                            method=req.method, url=req.url,
+                            status=resp.status,
+                            request_headers=req.headers,
+                            request_body=req.post_data,
+                            response_headers=resp.headers,
+                            response_body=body, source="runtime",
+                            identity=identity,
+                            resource_type=req.resource_type)
+                    except Exception:  # noqa: BLE001
+                        pass
+                page.on("response", on_response)
 
             urls = [base]
             for pth in (paths or []):

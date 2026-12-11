@@ -798,6 +798,19 @@ def main():
     mod_grp.add_argument("--auto-routes", action="store_true",
                          help="statically harvest JS/OpenAPI routes before "
                               "module dispatch and feed them to injection")
+    mod_grp.add_argument("--runtime", action="store_true",
+                         help="load the SPA in headless Chrome and capture "
+                              "XHR/fetch/WebSocket routes")
+    mod_grp.add_argument("--runtime-storage",
+                         help="Playwright storage_state.json for an "
+                              "authenticated browser session")
+    mod_grp.add_argument("--runtime-pages",
+                         help="comma-separated SPA routes to visit")
+    mod_grp.add_argument("--har", help="HAR file to import into the observation "
+                                       "store and route graph")
+    mod_grp.add_argument("--transactions",
+                         help="SQLite transaction store "
+                              "(default: <output>/transactions.db)")
     mod_grp.add_argument("--trace", action="store_true",
                          help="print one line per HTTP hop (method, path, "
                               "query parameter names, status)")
@@ -1217,38 +1230,98 @@ def main():
                             headers=(sc.headers if sc is not None else cli_headers),
                             scoped_headers=scoped_headers)
 
-    if getattr(args, "auto_routes", False) and not route_objects:
-        try:
+    store = None
+    try:
+        seen_routes = {(str(r.get("method") or "GET").upper(), r.get("path"))
+                       for r in route_objects}
+
+        def _add_route(row, base):
+            method = str(row.get("method") or "GET").upper()
+            path = row.get("path") or row.get("url") or ""
+            if not path:
+                return
+            url = (path if str(path).startswith(("http://", "https://"))
+                   else urljoin(base, str(path)))
+            key = (method, url)
+            if key in seen_routes:
+                return
+            seen_routes.add(key)
+            route_objects.append({**row, "method": method, "path": url})
+
+        want_store = any([getattr(args, "har", None),
+                          getattr(args, "runtime", False),
+                          getattr(args, "auto_routes", False),
+                          getattr(args, "transactions", None)])
+        if want_store:
+            import transactions as tx_mod
+            store_path = (getattr(args, "transactions", None)
+                          or os.path.join(args.output, "transactions.db"))
+            store = tx_mod.Store(store_path)
+            if route_objects:
+                store.add_routes(route_objects)
+            print(f"[STORE] {store_path}")
+
+        if getattr(args, "har", None):
+            from har_ingest import ingest as _ingest_har
+            for t in targets:
+                eps, found = _ingest_har(args.har, store=store, scope=sc,
+                                         target=t)
+                for row in found:
+                    _add_route(row, t)
+                for ep in eps:
+                    _add_route({"method": "GET", "path": ep,
+                                "params": [], "source": "har"}, t)
+            print(f"[HAR] imported {args.har}")
+
+        if getattr(args, "auto_routes", False) and not route_objects:
             from discover_http import discover as _discover_routes
-            seen_routes = set()
             for t in targets:
                 eps, _gql, found = _discover_routes(
                     t, headers=(sc.headers if sc is not None else cli_headers),
                     scope=sc)
                 for row in found:
-                    path = row.get("path") or ""
-                    if not path:
-                        continue
-                    url = (path if path.startswith(("http://", "https://"))
-                           else urljoin(t, path))
-                    key = (str(row.get("method") or "GET").upper(), url)
-                    if key in seen_routes:
-                        continue
-                    seen_routes.add(key)
-                    route_objects.append({**row, "path": url})
+                    _add_route(row, t)
                 for ep in eps:
-                    url = (ep if ep.startswith(("http://", "https://"))
-                           else urljoin(t, ep))
-                    key = ("GET", url)
-                    if key in seen_routes:
-                        continue
-                    seen_routes.add(key)
-                    route_objects.append({"method": "GET", "path": url,
-                                          "params": [], "source": "discover"})
-            args.route_list = route_objects
+                    _add_route({"method": "GET", "path": ep, "params": [],
+                                "source": "discover"}, t)
             print(f"[ROUTES] auto-discovered {len(route_objects)} endpoint(s)")
-        except Exception as exc:  # noqa: BLE001
-            print(f"[ROUTES] auto discovery failed: {exc}")
+
+        if getattr(args, "runtime", False):
+            from runtime_harvest import harvest as _harvest_runtime
+            pages = [p.strip() for p in (getattr(args, "runtime_pages", None)
+                                        or "").split(",") if p.strip()]
+            owner_cookies = None
+            if getattr(args, "identities", None):
+                import identity as id_mod
+                owner = id_mod.identities(args.identities).get("owner")
+                if owner:
+                    owner_cookies = owner.get("cookies")
+            for t in targets:
+                found = _harvest_runtime(
+                    t, scope=sc,
+                    storage_state=getattr(args, "runtime_storage", None),
+                    cookies=owner_cookies,
+                    headers=(sc.headers if sc is not None else cli_headers),
+                    paths=pages, store=store,
+                    identity="owner" if owner_cookies else None)
+                for row in found:
+                    _add_route(row, t)
+            print(f"[RUNTIME] captured {len(route_objects)} total routes")
+
+        if store is not None:
+            store.add_routes(route_objects)
+            store.derive_routes()
+            counts = store.summary()
+            graph = store.route_graph()
+            print(f"[STORE] {counts['transactions']} transactions, "
+                  f"{counts['routes']} routes, "
+                  f"{len([r for r in graph if r['object_hint']])} object routes")
+            store.close()
+            store = None
+        args.route_list = route_objects
+    except Exception as exc:  # noqa: BLE001
+        print(f"[OBSERVE] failed: {exc}")
+        args.route_list = route_objects
 
     scope_mod.set_har(getattr(args, "dump_requests", None))
     scope_mod.set_trace(getattr(args, "trace", False))

@@ -84,6 +84,7 @@ SUITES = [
     ("verify_ssrf.py", 120),
     ("verify_database.py", 120),
     ("verify_baas.py", 120),
+    ("verify_observations.py", 120),
     ("verify_mobile.py", 120),
     ("verify_recon_api.py", 120),
     ("verify_subdomains.py", 120),
