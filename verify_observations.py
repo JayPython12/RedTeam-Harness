@@ -8,6 +8,19 @@ from pathlib import Path
 sys.path.insert(0, ".")
 import transactions
 import har_ingest
+import oracle
+import route_rank
+
+
+class Resp:
+    def __init__(self, status, obj):
+        self.status_code = status
+        self._obj = obj
+        self.headers = {"Content-Type": "application/json"}
+        self.text = json.dumps(obj)
+
+    def json(self):
+        return self._obj
 
 
 def check(label, ok):
@@ -130,6 +143,46 @@ def main():
                              json.loads(har_req[0])["Authorization"]
                              == "<redacted>"))
         store2.close()
+
+    owner = Resp(200, {"id": 1, "email": "a@example.test",
+                       "updatedAt": "2026-12-11T00:00:00Z"})
+    tester_same = Resp(200, {"id": 1, "email": "a@example.test",
+                             "updatedAt": "2026-12-11T01:00:00Z"})
+    anon_denied = Resp(401, {"error": "denied"})
+    results.append(check("oracle BOLA after volatile normalisation",
+                         oracle.compare(owner, tester_same, anon_denied)["kind"]
+                         == "bola"))
+    results.append(check("oracle candidate with sensitive fields",
+                         oracle.compare(
+                             owner, Resp(200, {"id": 2, "email": "b@x.test"}),
+                             anon_denied)["kind"] == "candidate"))
+    results.append(check("oracle unauthenticated access",
+                         oracle.compare(owner, anon_denied,
+                                        tester_same)["kind"] == "unauth"))
+    results.append(check("oracle public non-sensitive data",
+                         oracle.compare(
+                             Resp(200, {"ok": True}), anon_denied,
+                             Resp(200, {"ok": True}))["kind"] == "public"))
+    results.append(check("oracle no owner baseline",
+                         oracle.compare(anon_denied, tester_same,
+                                        anon_denied)["kind"] == "none"))
+
+    ranked = route_rank.rank([
+        {"method": "GET", "path": "/main.js"},
+        {"method": "GET", "path": "/"},
+        {"method": "GET", "path": "/api/config"},
+        {"method": "GET", "path": "/api/orders/42", "params": ["expand"],
+         "object_hint": True, "source": "runtime"},
+        {"method": "POST", "path": "/api/orders", "params": [],
+         "state_changing": True, "source": "har"},
+    ])
+    paths = [r["path"] for r in ranked]
+    results.append(check("ranking excludes static assets",
+                         "/main.js" not in paths))
+    results.append(check("ranking puts object route first",
+                         paths[0] == "/api/orders/42"))
+    results.append(check("ranking keeps state-changing route",
+                         "/api/orders" in paths))
 
     print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")
     return 0 if all(results) else 1

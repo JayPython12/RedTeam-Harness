@@ -37,6 +37,7 @@ from urllib.parse import urljoin, urlparse, parse_qsl, urlencode, urlunparse
 
 import requests
 
+import oracle
 import signing
 from requests.packages.urllib3.exceptions import InsecureRequestWarning
 
@@ -159,52 +160,6 @@ OBJECT_PARAM = re.compile(
     r"(id|uid|uuid|guid|account|tenant|org|team|user|member|owner|order|"
     r"invoice|card|wallet|project|message|file|doc|item|product|report|"
     r"transaction|payment|email|username)", re.I)
-VOLATILE_KEYS = {
-    "timestamp", "createdat", "updatedat", "date", "time", "nonce",
-    "requestid", "traceid", "csrf", "csrftoken", "expires", "expiresat",
-    "issuedat", "iat", "exp", "jti", "sessionid",
-}
-SENSITIVE_KEYS = {
-    "email", "phone", "address", "name", "fullname", "firstname", "lastname",
-    "ssn", "dob", "birthdate", "balance", "amount", "iban", "card",
-    "cardnumber", "token", "secret", "apikey", "password", "hash", "wallet",
-    "privatekey", "seed", "kyc", "passport", "nationalid", "accountnumber",
-}
-
-
-def _norm(value):
-    """Drop volatile fields and normalise UUID/timestamp strings."""
-    if isinstance(value, dict):
-        return {k: _norm(v) for k, v in value.items()
-                if str(k).lower() not in VOLATILE_KEYS}
-    if isinstance(value, list):
-        return [_norm(v) for v in value]
-    if isinstance(value, str):
-        value = re.sub(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F-]{27,}\b", "<uuid>", value)
-        return re.sub(r"\b\d{4}-\d{2}-\d{2}T[0-9:.+-]+Z?\b", "<ts>", value)
-    return value
-
-
-def _norm_eq(a, b):
-    try:
-        return _norm(a.json()) == _norm(b.json())
-    except Exception:  # noqa: BLE001
-        return False
-
-
-def _sensitive(obj):
-    found = set()
-    if isinstance(obj, dict):
-        for k, v in obj.items():
-            if str(k).lower() in SENSITIVE_KEYS and v not in (None, "", [], {}):
-                found.add(str(k).lower())
-            found |= _sensitive(v)
-    elif isinstance(obj, list):
-        for v in obj[:20]:
-            found |= _sensitive(v)
-    return found
-
-
 def _object_route(path, params):
     if re.search(r"/\d+(?:/|$)", urlparse(path).path):
         return True
@@ -269,30 +224,23 @@ def _auto_run(base, routes, owner, tester):
         _, t_resp = _call(base, {"method": method, "path": url}, tester)
         _, a_resp = _call(base, {"method": method, "path": url}, None)
 
-        if _ok(t_resp) and _is_json(o_resp) and _is_json(t_resp):
-            if _norm_eq(o_resp, t_resp) and not _ok(a_resp):
-                finding("CRITICAL",
-                        f"Cross-identity access (BOLA auto): {method} {url}",
-                        url,
-                        "tester received owner-equivalent JSON; anonymous denied",
-                        t_resp.text)
-                annotate(method, url, "tester", t_resp)
-            elif not _ok(a_resp):
-                keys = _sensitive(t_resp.json())
-                if keys:
-                    finding("HIGH",
-                            f"Cross-identity 2xx with sensitive fields "
-                            f"(candidate): {method} {url}", url,
-                            f"tester 2xx; fields={sorted(keys)[:8]}; "
-                            f"anonymous denied", t_resp.text)
-                    annotate(method, url, "tester", t_resp, "candidate")
-
-        if _ok(a_resp) and _is_json(o_resp) and _is_json(a_resp) \
-                and _norm_eq(o_resp, a_resp) and _sensitive(o_resp.json()):
+        verdict = oracle.compare(o_resp, t_resp, a_resp)
+        kind = verdict.get("kind")
+        if kind == "bola":
+            finding("CRITICAL",
+                    f"Cross-identity access (BOLA auto): {method} {url}",
+                    url, verdict["detail"], t_resp.text)
+            annotate(method, url, "tester", t_resp)
+        elif kind == "candidate":
+            finding("HIGH",
+                    f"Cross-identity 2xx with sensitive fields "
+                    f"(candidate): {method} {url}", url,
+                    verdict["detail"], t_resp.text)
+            annotate(method, url, "tester", t_resp, "candidate")
+        elif kind == "unauth":
             finding("CRITICAL",
                     f"Unauthenticated access (auto): {method} {url}", url,
-                    "anonymous received owner-equivalent JSON with sensitive fields",
-                    a_resp.text)
+                    verdict["detail"], a_resp.text)
             annotate(method, url, "anonymous", a_resp)
 
 

@@ -814,6 +814,9 @@ def main():
     mod_grp.add_argument("--trace", action="store_true",
                          help="print one line per HTTP hop (method, path, "
                               "query parameter names, status)")
+    mod_grp.add_argument("--provision",
+                         help="provision.json; create owner/tester accounts "
+                              "and write <output>/identities.json")
     mod_grp.add_argument("--identities",
                          help="JSON identities for the authz module "
                               "(owner/tester/admin headers)")
@@ -1230,6 +1233,30 @@ def main():
                             headers=(sc.headers if sc is not None else cli_headers),
                             scoped_headers=scoped_headers)
 
+    if getattr(args, "provision", None) and not getattr(args, "identities", None):
+        if not getattr(args, "scope", None):
+            print("[PROVISION] skipped: --provision needs --scope", flush=True)
+        else:
+            try:
+                import provision as provision_mod
+                with open(args.provision) as fh:
+                    cfg = json.load(fh)
+                os.makedirs(args.output, exist_ok=True)
+                out = provision_mod.provision(cfg, args.scope)
+                path = os.path.join(args.output, "identities.json")
+                with open(path, "w") as fh:
+                    json.dump(out, fh, indent=2)
+                try:
+                    os.chmod(path, 0o600)
+                except OSError:
+                    pass
+                args.identities = path
+                print(f"[PROVISION] wrote {path} "
+                      f"({len(out.get('identities') or {})} identities)",
+                      flush=True)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[PROVISION] failed: {exc}", flush=True)
+
     store = None
     try:
         seen_routes = {(str(r.get("method") or "GET").upper(), r.get("path"))
@@ -1318,6 +1345,16 @@ def main():
                   f"{len([r for r in graph if r['object_hint']])} object routes")
             store.close()
             store = None
+        try:
+            import route_rank
+            route_objects = route_rank.rank(route_objects)
+            if route_objects:
+                top = route_objects[:3]
+                print("[RANK] top: " + ", ".join(
+                    f"{r.get('method', 'GET')} {r.get('path')} "
+                    f"({r.get('rank_score')})" for r in top))
+        except Exception as exc:  # noqa: BLE001
+            print(f"[RANK] failed: {exc}")
         args.route_list = route_objects
     except Exception as exc:  # noqa: BLE001
         print(f"[OBSERVE] failed: {exc}")
