@@ -23,8 +23,8 @@ python3 harness.py ... --profile stable
 
 Useful, but either protocol-specific, environment-dependent, or noisier:
 `protocol`, `websocket`, `cache_poison`, `nextjs_rce`, `race_smuggling`,
-`defi`, `defi_adv`, `defi_poc`, `oidc`, `database`, `mobile`, `recon_api`,
-`subdomains`, `ports`, `tls`, `vhost`.
+`defi`, `defi_adv`, `defi_poc`, `oidc`, `database`, `baas`, `mobile`,
+`recon_api`, `subdomains`, `ports`, `tls`, `vhost`.
 
 ## Known shallow areas
 
@@ -38,6 +38,7 @@ Useful, but either protocol-specific, environment-dependent, or noisier:
 | `oauth_flow` | redirect/state/PKCE checks, not full IdP testing |
 | `oidc` | realm/client discovery, redirect_uri canary, JWKS size, CORS calibration; metadata and one canary authorization request, not a full IdP auth-flow test |
 | `database` | metadata-only unauth checks for Redis/Mongo/ES/CouchDB/Memcached; SQL banner reachability only. No auth attempts, writes, or document reads |
+| `baas` | reads Firebase/Supabase config from bundles and probes read-only collection/table endpoints; reports only when rows with sensitive fields are returned. Public config alone is not a finding, and third-party BaaS hosts must be in scope |
 | `mobile` | static APK/IPA only; AXML/Info.plist + string scanning. It does not install, run, or dynamically hook the app |
 | `recon_api` | passive OSINT (CT/RDAP/DNS/Shodan). It writes a target list but does not probe discovered hosts |
 | `subdomains` | active DNS brute-force; scope must include the subdomains (`*.example.com`), and wildcard answers are excluded |

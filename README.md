@@ -913,6 +913,7 @@ K8s/Docker/GraphQL · `websocket` · `fileupload` · `business_logic` · `inject
 `race_engine` · `graphql_authz` · `flow_engine` · `ssrf_proof` · `jwt_audit` ·
 `discovery` · `oauth_flow` · `oidc` (Keycloak/OIDC metadata, redirect_uri,
 CORS) · `database` (exposed Redis/Mongo/ES/CouchDB/Memcached + SQL banners) ·
+`baas` (Firebase/Supabase anonymous data exposure, rules proof) ·
 `mobile` (static APK/IPA) · `recon_api` (passive CT/RDAP/DNS/Shodan) ·
 `subdomains` · `ports` · `tls` · `vhost` (active recon) ·
 `coverage_fuzz` · `openapi_drive`.

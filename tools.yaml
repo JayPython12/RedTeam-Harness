@@ -109,6 +109,12 @@ tools:
     maturity: experimental
     requires_scope: true
     tier: standard
+  baas:
+    description: Firebase/Supabase anonymous data exposure (read-only, rules proof)
+    risk: read
+    maturity: experimental
+    requires_scope: true
+    tier: standard
   mobile:
     description: Static APK/IPA audit - manifest, exported components, secrets
     risk: credential

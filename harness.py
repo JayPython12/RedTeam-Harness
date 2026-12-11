@@ -95,6 +95,7 @@ import csp_audit as csp_mod
 import command_injection as cmd_mod
 import dependency_confusion as dep_mod
 import wordpress as wordpress_mod
+import baas_anon as baas_mod
 import findings as findings_mod
 import coverage as coverage_mod
 import noise as noise_mod
@@ -171,6 +172,7 @@ MODULES = {
     "shadow_api":   ("Shadow/zombie API inventory: spec diff + legacy auth regression", shadow_mod),
     "ai":           ("LLM/RAG: model listing, reproducible prompt-leak anchor, sources", ai_mod),
     "database":     ("Exposed Redis/Mongo/ES/CouchDB/Memcached + SQL banners (read-only)", database_mod),
+    "baas":         ("Firebase/Supabase anonymous data exposure (read-only, rules proof)", baas_mod),
     "mobile":       ("Static APK/IPA audit: manifest, exported components, secrets", mobile_mod),
     "xss":          ("Stored/blind XSS confirmed by an OOB callback", blind_xss_mod),
     "paths":        ("Wordlist API path discovery (read-only, soft-404 aware)", path_probe_mod),
