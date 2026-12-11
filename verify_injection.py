@@ -1,7 +1,30 @@
-import sys, threading, socket, importlib
+import sys, threading, socket, importlib, re
 sys.path.insert(0, ".")
 import modules.injection as I
 importlib.reload(I)
+
+def read_request(conn, limit=1 << 20):
+    """Read one full HTTP request, including a Content-Length body.
+
+    A single recv() is not enough: under load the body can arrive in a later
+    TCP segment, which made the body-SSTI case fail intermittently.
+    """
+    data = b""
+    while b"\r\n\r\n" not in data and len(data) < limit:
+        chunk = conn.recv(65536)
+        if not chunk:
+            break
+        data += chunk
+    head, sep, body = data.partition(b"\r\n\r\n")
+    m = re.search(rb"(?i)\r\ncontent-length:\s*(\d+)", b"\r\n" + head)
+    if sep and m:
+        need = int(m.group(1))
+        while len(body) < need:
+            chunk = conn.recv(65536)
+            if not chunk:
+                break
+            body += chunk
+    return head + sep + body
 
 captured = []
 I.finding = lambda sev, title, url, payload, evidence="": \
@@ -13,7 +36,7 @@ class Server:
         self.body_fn = body_fn
         self.sock = socket.socket()
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.sock.bind(("127.0.0.1", 0)); self.sock.listen(16)
+        self.sock.bind(("127.0.0.1", 0)); self.sock.listen(64)
         self.port = self.sock.getsockname()[1]
         self._stop = False
         threading.Thread(target=self._serve, daemon=True).start()
@@ -22,7 +45,7 @@ class Server:
             try: c, _ = self.sock.accept()
             except OSError: return
             try:
-                c.settimeout(1.0); raw = c.recv(65535)
+                c.settimeout(5.0); raw = read_request(c)
                 body = self.body_fn(raw) if self.body_fn else self.body
                 c.sendall((f"HTTP/1.1 {self.status}\r\nContent-Type: {self.ctype}\r\n"
                            f"Connection: close\r\n"
