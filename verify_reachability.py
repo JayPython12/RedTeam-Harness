@@ -25,8 +25,8 @@ TIMEOUT = 60
 TIMEOUTS = {"infra": 90}
 
 MODULES = [
-    "api_advanced", "api_auth_bypass", "business_logic", "cache_poison",
-    "cloud_container", "cors", "credential_exposure", "defi",
+    "api_advanced", "api_auth_bypass", "baas_anon", "business_logic",
+    "cache_poison", "cloud_container", "cors", "credential_exposure", "defi",
     "deserialization", "desync", "fileupload", "framework_misconfig", "idor",
     "infra", "injection", "nextjs_rce", "oauth_sso", "protocol_attacks",
     "race_smuggling", "ssrf", "websocket_attacks",
