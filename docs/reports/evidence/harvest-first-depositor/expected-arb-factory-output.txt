@@ -1,0 +1,17 @@
+No files changed, compilation skipped
+
+Ran 1 test for test/LiveArbFactoryFork.t.sol:LiveArbFactoryForkTest
+[PASS] test_liveArbFactoryNewVaultFirstDepositor() (gas: 1184809)
+Logs:
+  new vault: 0x6a4301cb2B1454C08D7fC932D04396056a0F03dD
+  chainid: 42161
+  fork block: 26616335
+  strategy: 0x0000000000000000000000000000000000000000
+  investOnDeposit: true
+  investOnDeposit after: false
+  attacker initial: 1000000000000000000002
+  attacker final:   2000000000000000000002
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 23.53s (7.11s CPU time)
+
+Ran 1 test suite in 23.53s (23.53s CPU time): 1 tests passed, 0 failed, 0 skipped (1 total tests)

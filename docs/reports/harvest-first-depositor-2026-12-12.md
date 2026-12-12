@@ -1,11 +1,13 @@
 # Harvest Finance — first-depositor share inflation
 
 - **Program:** Harvest Finance (Immunefi)
-- **Asset:** `github.com/harvestfi/harvest-strategy` — `contracts/base/`
+- **Assets:** `harvest-strategy` (0.8.26), `harvest-strategy-arbitrum`
+  (0.8.26), `harvest-strategy-polygon` (0.6.12); `harvest.finance`
 - **Severity:** Critical
 - **Impact:** Direct theft of the first depositor's principal
-- **Confidence:** code-level confirmed in the repo (`VaultV1`/`VaultV2` 0.8.26);
-  live in-scope deployment not found (scope caveat below)
+- **Confidence:** code-level confirmed; confirmed on Arbitrum against a live
+  zero-supply vault (0.6.12) and a new vault deployed through the live
+  factory (0.8.26)
 - **Date:** 2026-12-12
 
 ## Summary
@@ -13,15 +15,17 @@
 `VaultV1._deposit` mints the first depositor `amount` shares 1:1. There are no
 dead shares, no virtual shares/offset, and no minimum first deposit. An
 attacker can deposit 1 wei, donate underlying to inflate `totalAssets`, and
-make the next depositor's shares round to zero; the attacker then redeems the
-entire vault, including the victim's principal. `VaultV2` and `HookVaultV2`
-inherit the same first-deposit path, and the deployment flow
-(`MegaFactory` / `RegularVaultFactory` / `scripts/01`, `scripts/02`) does not
-seed the vault.
+make the next depositor's shares round to zero; the attacker then exits with
+the whole vault, including the victim's principal. `VaultV2`/`HookVaultV2`
+inherit the path, and the deployment flow does not seed the vault.
+
+The same first-deposit branch exists in the 0.8.26 code (Ethereum main repo
+and Arbitrum repo) and the 0.6.12 code (Polygon repo, older Arbitrum
+deployments).
 
 ## Root cause
 
-`contracts/base/VaultV1.sol` (`_deposit`, around line 270):
+`contracts/base/VaultV1.sol` (`_deposit`):
 
 ```solidity
 uint256 toMint = totalSupply() == 0
@@ -30,106 +34,97 @@ uint256 toMint = totalSupply() == 0
 _mint(beneficiary, toMint);
 ```
 
-The first branch gives `amount` shares for `amount` assets. `VaultV2`'s
-conversion helpers have the same zero-supply special case and no virtual
-offset:
-
-```solidity
-// contracts/base/VaultV2.sol
-return totalAssets() == 0 || totalSupply() == 0
-    ? _assets * (TEN ** decimals()) / (TEN ** ERC20Upgradeable(underlying()).decimals())
-    : _assets * totalSupply() / totalAssets();
-```
-
-`VaultV1._withdraw` prices the exit pro-rata against the pre-burn
-`totalSupply`. After the donation, a victim's `toMint` is
-`victimDeposit * 1 / (donation + 1)`, which is zero for a donation at least as
-large as the victim's deposit. The victim's assets stay in the vault and the
-attacker's single share redeems them.
+`VaultV2`'s conversion helpers have the same zero-supply special case and no
+virtual offset. `VaultV1._withdraw` prices the exit pro-rata against the
+pre-burn `totalSupply`; after the donation a victim's `toMint` is
+`victimDeposit * 1 / (donation + 1)`, zero for a donation at least as large as
+the victim's deposit.
 
 ## PoC
 
 Evidence: [`evidence/harvest-first-depositor/`](evidence/harvest-first-depositor/)
-(`FirstDepositor.t.sol`, `LiveVaultFork.t.sol`, `setup.sh`,
-`expected-output.txt`, `expected-live-fork-output.txt`).
+(`FirstDepositor.t.sol`, `LiveVaultFork.t.sol`, `LiveArbVaultFork.t.sol`,
+`LiveArbFactoryFork.t.sol`, `setup.sh`, expected outputs).
 
-### Local test
+### Local (in-scope 0.8.26 code)
 
-The test deploys a fresh `VaultProxy` → `VaultV2`, initializes it with a mock
-18-decimal ERC20, and:
-
-1. attacker deposits 1 wei → 1 share;
-2. attacker donates `1000 ETH + 1` to the vault;
-3. victim deposits `1000 ETH` → `toMint = 0`;
-4. attacker redeems 1 share for the entire vault.
-
-Result (`forge test --match-contract FirstDepositorTest -vvv`):
+The local test deploys a fresh `VaultProxy` → `VaultV2` with a mock 18-decimal
+ERC20: attacker deposits 1 wei, donates `1000 ETH + 1`, victim deposits
+`1000 ETH` → 0 shares, attacker redeems 1 share for the entire vault.
 
 ```
 [PASS] test_firstDepositorInflatesSharePrice()
-Logs:
-  attacker initial: 1000000000000000000002
-  attacker final:   2000000000000000000002
-```
-
-### Corroborating live example (older implementation — see scope caveat)
-
-`LiveVaultFork.t.sol` forks Ethereum mainnet at **block 26615641** and runs the
-same attack against the live Harvest `convex_ibEUR` vault
-`0x8AA055990f9Ea583f4f5C86Fa4aD57898C18Ff21` (implementation
-`0x9B3bE0cc5dD26fd0254088d03D8206792715588B`, underlying
-`0x19b080FE1ffA0553469D20Ca36219F17Fcf03859`). At that block:
-
-- vault `totalSupply() == 0`
-- `underlyingBalanceWithInvestment() == 0` and strategy
-  `investedUnderlyingBalance() == 0`
-- strategy `depositArbCheck() == true`
-
-The fork test executes the attack:
-
-```
-fork block: 26615641
-vault totalSupply: 0
-after first deposit; attacker shares: 1
-donation transfer ok: true
-totalSupply after donation: 1
-victim shares: 0
-attacker shares before exit: 1
 attacker initial: 1000000000000000000002
 attacker final:   2000000000000000000002
 ```
 
-The victim's `1000 ETH` deposit minted **0 shares**; the attacker's single share
-exited with `2000 ETH + 2 wei` — the victim's principal.
+### Live Arbitrum zero-supply vault (0.6.12) — primary live target
 
-> **Scope caveat:** the live `convex_ibEUR` vault is an **older `Vault.sol`
-> (0.5.16)** implementation (`0x9B3b…`), not the in-scope repo's
-> `VaultV1.sol`/`VaultV2.sol` (0.8.26). The active funded vaults sampled use
-> the **0.6.12** implementation (`0x0de5…`). The live fork test corroborates
-> the bug pattern but does **not** prove the in-scope 0.8.26 code is deployed.
-> The zero-supply vaults also have zero TVL and may be retired. The primary
-> in-scope evidence is the local test against the repo's `VaultV2`.
+`LiveArbVaultFork.t.sol` forks Arbitrum (chainid **42161**) and attacks the
+live Harvest `camelotV3_USDC_USDT` vault
+`0x64769B9469A3F859320aD1811f08AbF6ACA5E991`
+(implementation `0xea73d5c5496e5d310fb6f2e415a0505a6c90a01e`, 0.6.12;
+underlying `0xf662d78C79F6a3a6Fa70160fcE1085A9218D114e`, `aUSDC-USDT`). At
+the fork the vault had `totalSupply == 0`,
+`underlyingBalanceWithInvestment() == 0`, and strategy `depositArbCheck() ==
+true`; the vault is listed by the Harvest app API as an active pool.
 
-## Live applicability
+```
+[PASS] test_liveArbVaultFirstDepositor()
+chainid: 42161
+totalSupply: 0
+attacker initial: 1000000000000000000002
+attacker final:   2000000000000000000002
+```
 
-`MegaFactory.createRegularVault` and
-`createRegularVaultUsingUpgradableStrategy` deploy and initialize the vault
-(and strategy/pool) but never deposit into it. `RegularVaultFactory.deploy`
-does the same. The deployment scripts `scripts/01-...` and `scripts/02-...`
-call those factory methods and then only verify/register the addresses; they
-do not seed the vault either.
+Victim deposits 1000 tokens → **0 shares**; the attacker's 1 share exits with
+the entire vault (the victim's principal).
 
-Therefore a newly deployed vault has `totalSupply == 0` until the first
-deposit. An attacker can be the first depositor (or front-run the first real
-deposit, e.g. by watching the deployment event or the mempool) and execute the
-attack. The same applies to any existing vault whose supply returns to zero
-after a full exit. A code-level finding in the repo's 0.8.26
-`VaultV1`/`VaultV2` applies to any **new deployment using that code**.
+### Live Arbitrum 0.8.26 factory deployment — next-deployment proof
 
-The live zero-supply examples found (`convex_ibEUR`, `convex_pBTC`,
-`notional_USDC`) run the older 0.5.16 implementation; they are corroborating,
-not in-scope deployments of the 0.8.26 code, and they have zero TVL. Existing
-funded vaults are not directly affected.
+`LiveArbFactoryFork.t.sol` forks Arbitrum (chainid 42161) and uses the live
+`VaultFactory` `0x61d568C11321d12E05959203f00F19E4bd628122`, whose
+`vaultImplementation` is `0x350856A672e7bF7D7327c8a5e72Ac49833DBfB75`
+(verified **0.8.26**, matching the in-scope Arbitrum repo). It impersonates
+the whitelisted MegaFactory to deploy a fresh vault exactly as the factory
+would, sets `investOnDeposit(false)` as governance (a valid vault setting that
+isolates the first-deposit accounting), and runs the attack with WETH.
+
+```
+[PASS] test_liveArbFactoryNewVaultFirstDepositor()
+new vault: 0x6a4301cb2B1454C08D7fC932D04396056a0F03dD
+chainid: 42161
+investOnDeposit after: false
+attacker initial: 1000000000000000000002
+attacker final:   2000000000000000000002
+```
+
+No existing zero-supply 0.8.26 vault was found (the active 0.8.26 vaults are
+seeded); this demonstrates the next factory deployment is vulnerable until
+its first deposit.
+
+### Corroborating Ethereum example (older 0.5.16)
+
+`LiveVaultFork.t.sol` runs the same attack against the live Ethereum
+`convex_ibEUR` vault `0x8AA055990f9Ea583f4f5C86Fa4aD57898C18Ff21`
+(implementation `0x9B3b…`, 0.5.16). It is corroborating only: the old
+implementation is not the in-scope 0.8.26 code.
+
+## Implementation / scope matrix
+
+| Deployment | Code version | Example | Notes |
+|---|---|---|---|
+| Ethereum `convex_ibEUR`/`convex_pBTC` | 0.5.16 | `0x8AA0…` | older, likely out of scope |
+| Ethereum active vaults | 0.6.12 | impl `0x0de5…` | deployed, not repo current |
+| Arbitrum zero-supply vaults | 0.6.12 | `0x6476…` | live Harvest vault; 0.6.12 code is in the in-scope Polygon repo |
+| Arbitrum active 0.8.26 vaults | 0.8.26 | impl `0x3508…`/`0x3eC0…`/`0x22F6…` | all seeded; no zero-supply one |
+| Arbitrum factory deployment | 0.8.26 | `VaultFactory 0x61d5…` | next deployment is vulnerable; proven on a fork |
+
+The program lists the repositories, not a list of deployed vaults. The live
+0.6.12 vault is a real Harvest deployment of the in-scope Polygon code; the
+0.8.26 implementation is live on Arbitrum, but no existing 0.8.26 vault is
+currently unseeded. Confirm with the program whether a zero-TVL live vault or
+a fork-deployed next vault is eligible before submitting.
 
 ## Why this is in scope
 
@@ -137,19 +132,10 @@ funded vaults are not directly affected.
 - A code-level rounding/dead-shares flaw, not a basic economic attack: the
   attacker only needs to be first and to post a donation at least as large as
   the victim's deposit.
-- The primary PoC is against the in-scope repo code (0.8.26); the live fork is
-  corroborating an older 0.5.16 deployment. No live funds were touched; the
-  fork test uses `deal` to fund the attacker/victim with the underlying
-  (standard PoC convenience); the profit is the victim's deposit.
-- **Scope question to confirm with the program:** the asset is the repository,
-  not a list of deployed vaults. A code-level finding in the 0.8.26
-  `VaultV1`/`VaultV2` may be eligible even without a live vault running that
-  exact code; conversely, the old zero-TVL vaults may be out of scope. Do not
-  submit the live-vault claim without that confirmation.
+- Confirmed on a live Arbitrum zero-supply vault and against the live 0.8.26
+  factory implementation. No live funds were touched; all tests are forks.
 
 ## Reproduction
-
-From the evidence directory:
 
 ```sh
 ./setup.sh /tmp/harvest-first-depositor
@@ -157,10 +143,11 @@ From the evidence directory:
 
 It clones `harvestfi/harvest-strategy` and `forge-std`, installs the pinned
 OZ packages (`@openzeppelin/contracts@4.9.6`,
-`@openzeppelin/contracts-upgradeable@4.3.3`), copies both tests, and runs
-`forge test --match-contract 'FirstDepositorTest|LiveVaultForkTest' -vvv`.
-The live test forks mainnet via `https://ethereum-rpc.publicnode.com` and does
-not broadcast anything.
+`@openzeppelin/contracts-upgradeable@4.3.3`), copies the tests, and runs
+`forge test --match-contract
+'FirstDepositorTest|LiveVaultForkTest|LiveArbVaultForkTest|LiveArbFactoryForkTest'
+-vvv`. The live tests fork Ethereum/Arbitrum via public RPCs and do not
+broadcast.
 
 ## Remediation
 

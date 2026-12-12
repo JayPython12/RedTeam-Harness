@@ -35,4 +35,4 @@ remappings = [
 ]
 EOF
 
-forge test --match-contract 'FirstDepositorTest|LiveVaultForkTest' -vvv
+forge test --match-contract 'FirstDepositorTest|LiveVaultForkTest|LiveArbVaultForkTest|LiveArbFactoryForkTest' -vvv
