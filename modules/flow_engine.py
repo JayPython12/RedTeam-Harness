@@ -37,6 +37,8 @@ from urllib.parse import urljoin
 import requests
 from requests.packages.urllib3.exceptions import InsecureRequestWarning
 
+import invariant
+
 try:
     from modules._differential import probe_reachable, unreachable_report
 except ImportError:  # direct execution from modules/
@@ -152,6 +154,7 @@ def run(targets: List[str], auth_token: str = None, flow: str = None):
                                  {m["step"]: {m["field"]: m["value"]}}, None))
 
             baseline_ok = False
+            baseline_payload = None
             for label, mutate, skip in variants:
                 session = requests.Session()
                 session.headers.update(
@@ -166,9 +169,26 @@ def run(targets: List[str], auth_token: str = None, flow: str = None):
                     print(f"[skip] flow_engine: {name}/{label}: {text}", flush=True)
                     continue
                 last = passes[-1]
+                try:
+                    last_body = last.json()
+                except Exception:  # noqa: BLE001
+                    last_body = {}
+
+                assertions = spec.get("invariants") or []
+                if assertions and _ok(last.status_code):
+                    inv_results = invariant.evaluate(last_body, assertions,
+                                                     baseline=baseline_payload)
+                    for v in invariant.violations(inv_results):
+                        finding(v.get("severity", "HIGH"),
+                                f"Invariant violated: {name} ({label})",
+                                base,
+                                f"{v['path']} {v['op']} {v['expected']}; "
+                                f"actual={v['actual']} ({v['reason']})",
+                                text[:400])
 
                 if label == "baseline":
                     baseline_ok = _ok(last.status_code)
+                    baseline_payload = {"body": last_body}
                     if spec.get("mutations") or spec.get("skip"):
                         print(f"[*] flow_engine: {name}: baseline "
                               f"{last.status_code} "

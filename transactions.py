@@ -215,7 +215,7 @@ class Store:
     def transactions(self, limit: int = None) -> List[dict]:
         query = ("SELECT id, source, identity, parent_id, method, url, status, "
                  "request_headers, request_body, response_headers, "
-                 "response_body, resource_type FROM transactions "
+                 "response_body, resource_type, ts FROM transactions "
                  "ORDER BY id")
         if limit:
             query += f" LIMIT {int(limit)}"
@@ -232,6 +232,7 @@ class Store:
                 "response_headers": json.loads(row[9] or "{}"),
                 "response_body": row[10],
                 "resource_type": row[11],
+                "ts": row[12],
             })
         return out
 

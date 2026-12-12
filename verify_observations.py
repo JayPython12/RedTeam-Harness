@@ -11,6 +11,7 @@ import har_ingest
 import oracle
 import route_rank
 import object_plan
+import flow_infer
 
 
 class Resp:
@@ -213,6 +214,24 @@ def main():
                          plan is not None and not plan["confirm"] and
                          not plan["allow_state_change"]))
     store3.close()
+
+    db4 = Path(d) / "flow.db"
+    store4 = transactions.Store(db4)
+    store4.record("GET", "https://app.test/api/orders/42", 200,
+                  response_body='{"id":42}', source="har", identity="owner")
+    store4.record("GET", "https://app.test/api/orders/42/items", 200,
+                  response_body='{"items":[]}', source="har", identity="owner")
+    flows = flow_infer.build_flows(store4)
+    results.append(check("flow inference finds a sequence",
+                         bool(flows) and len(flows[0]["steps"]) == 2))
+    results.append(check("flow inference substitutes response id",
+                         bool(flows) and
+                         flows[0]["steps"][1]["path"] ==
+                         "/api/orders/{id}/items"))
+    results.append(check("flow inference extracts the id",
+                         bool(flows) and
+                         flows[0]["steps"][0].get("extract", {}).get("id") == "id"))
+    store4.close()
 
     print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")
     return 0 if all(results) else 1

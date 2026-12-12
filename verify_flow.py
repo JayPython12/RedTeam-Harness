@@ -13,6 +13,7 @@ sys.path.insert(0, ".")
 sys.path.insert(0, "modules")
 import modules.flow_engine as F  # noqa: E402
 importlib.reload(F)
+import invariant  # noqa: E402
 
 captured = []
 F.finding = lambda sev, title, url, detail="", evidence="": \
@@ -37,6 +38,8 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data)
 
     def do_GET(self):
+        if self.path.split("?")[0] == "/invariant":
+            return self._send(200, {"coupons": ["A", "A"], "total": 30})
         self._send(200, {"ok": True})
 
     do_HEAD = do_GET
@@ -91,6 +94,14 @@ GATED = {"allow_state_change": False, "flows": [{
     "name": "skip-payment", "steps": [CART, PAY, FULFILL],
     "skip": ["pay"], "expect": "reject_final"}]}
 
+INV_CFG = {"allow_state_change": True, "flows": [{
+    "name": "coupon-invariant", "expect": "allowed",
+    "steps": [{"id": "coupons", "method": "GET", "path": "/invariant"}],
+    "invariants": [
+        {"op": "count_max", "path": "coupons", "value": 1},
+        {"op": "max", "path": "total", "value": 20},
+    ]}]}
+
 
 def run_case(name, mode, cfg, check, want_posts=None):
     global MODE
@@ -130,6 +141,9 @@ def main():
         run_case("vuln: negative amount fulfilled -> CRITICAL", "vulnerable",
                  MUT_CFG, lambda c: any(s == "CRITICAL" and "bypass" in t
                                          for s, t, _ in c)),
+        run_case("invariant violation -> HIGH", "fixed", INV_CFG,
+                 lambda c: any(s == "HIGH" and "Invariant violated" in t
+                               for s, t, _ in c)),
         run_case("gate: allow_state_change=false -> zero POSTs", "fixed", GATED,
                  lambda c: len(c) == 0, want_posts=0),
     ]
