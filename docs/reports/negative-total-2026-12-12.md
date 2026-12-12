@@ -141,10 +141,9 @@ The flow ran:
 ## Evidence
 
 - Flow config:
-  `/tmp/opencode/labs/flow-neg-checkout.json` (local lab run; draft logic is
-  in `docs/flow.md`)
+  `docs/reports/evidence/flow-neg-checkout.json`
 - Harness output:
-  `/tmp/opencode/labs/flow-neg-checkout.log`
+  `docs/reports/evidence/flow-neg-checkout.log`
 - Invariant implementation: `invariant.py`, `modules/flow_engine.py`
 - The lab is disposable; the two negative-total test orders remain in its
   database and are not customer data.

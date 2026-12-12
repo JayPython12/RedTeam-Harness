@@ -1,0 +1,20 @@
+# Findings and reports
+
+This is the canonical, tracked location for confirmed findings:
+
+```
+docs/reports/<title>-<date>.md
+docs/reports/evidence/<flow-config, harness-log, ...>
+```
+
+Each report links to machine artifacts under `docs/reports/evidence/` by
+repository-relative path, never `/tmp`.
+
+Raw engagement material stays under the gitignored `findings/` namespace; only
+reviewed, redacted reports and evidence are promoted here. Confirmed findings
+are tagged at the commit that lands the report (`v<X.Y>-<class>`); candidates
+are not tagged and carry `confidence: candidate` in the report.
+
+The current confirmed report is
+[`negative-total-2026-12-12.md`](negative-total-2026-12-12.md) — negative order
+total accepted at checkout (CRITICAL, Juice Shop lab).
