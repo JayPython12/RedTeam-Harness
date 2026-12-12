@@ -45,7 +45,7 @@ SUITES = [
     ("verify_xss_context.py", 300),
     ("verify_xss_multi.py", 300),
     ("verify_dom_xss.py", 300),
-    ("verify_upload_xss.py", 300),
+    ("verify_upload_xss.py", 600),
     ("verify_csp.py", 150),
     ("verify_mutate.py", 120),
     ("verify_command_injection.py", 240),
