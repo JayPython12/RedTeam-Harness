@@ -55,6 +55,30 @@ Example: a basket quantity must not go negative.
 Invariants are only evaluated when the final step is 2xx; a rejected flow is
 not an invariant violation.
 
+### Per-step invariants
+
+A step may carry its own `invariants`. They are checked immediately after that
+step's 2xx response:
+
+```json
+{"id": "coupon", "method": "PUT", "path": "/rest/basket/6/coupon/CODE",
+ "invariants": [{"op": "equals", "path": "applied", "value": 1}]}
+```
+
+`on_violation` controls the sequence:
+
+- `continue` — record the finding and keep running (useful for read-only checks
+  and for seeing downstream consequences)
+- `stop` — record the finding and abort the sequence (default for POST/PUT/
+  PATCH/DELETE, because continuing from an unexpected state produces noise)
+- default for GET/HEAD is `continue`
+
+Set it per step or on the flow:
+
+```json
+{"name": "coupon-stacking", "on_violation": "continue", "steps": [...]}
+```
+
 ## Live proof — Juice Shop
 
 The sequence was extended past the basket API to checkout and order history:

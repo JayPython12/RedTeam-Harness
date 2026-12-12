@@ -104,7 +104,7 @@ def _run_flow(base, flow, session, mutate=None, replay=False, skip=None):
                                     verify=False, allow_redirects=False)
             except Exception as e:  # noqa: BLE001
                 passes.append(None)
-                return passes, f"{type(e).__name__}: {e}"
+                return passes, f"{type(e).__name__}: {e}", None
             last = r
             if not _ok(r.status_code):
                 break
@@ -117,9 +117,36 @@ def _run_flow(base, flow, session, mutate=None, replay=False, skip=None):
                     val = _extract(payload, dotted)
                     if val is not None:
                         variables[var] = val
+
+            step_assertions = step.get("invariants") or []
+            if step_assertions:
+                try:
+                    step_body = r.json()
+                except Exception:  # noqa: BLE001
+                    step_body = {}
+                results = invariant.evaluate(step_body, step_assertions)
+                violations = invariant.violations(results)
+                for v in violations:
+                    finding(v.get("severity", "HIGH"),
+                            f"Invariant violated: "
+                            f"{flow.get('name', 'flow')} step {sid}",
+                            url,
+                            f"{v['path']} {v['op']} {v['expected']}; "
+                            f"actual={v['actual']} ({v['reason']})",
+                            (r.text or "")[:400])
+                if violations:
+                    mode = (step.get("on_violation")
+                            or flow.get("on_violation"))
+                    if mode not in ("stop", "continue"):
+                        mode = ("stop" if method in
+                                ("POST", "PUT", "PATCH", "DELETE")
+                                else "continue")
+                    if mode == "stop":
+                        passes.append(last)
+                        return passes, (r.text or ""), sid
         passes.append(last)
         text = last.text if last is not None else ""
-    return passes, text
+    return passes, text, None
 
 
 def run(targets: List[str], auth_token: str = None, flow: str = None):
@@ -163,8 +190,9 @@ def run(targets: List[str], auth_token: str = None, flow: str = None):
                     session.headers["Authorization"] = f"Bearer {auth_token}"
 
                 replay = spec.get("replay", False) and label == "baseline"
-                passes, text = _run_flow(base, spec, session, mutate=mutate,
-                                         replay=replay, skip=skip)
+                passes, text, stopped = _run_flow(
+                    base, spec, session, mutate=mutate, replay=replay,
+                    skip=skip)
                 if not passes or passes[-1] is None:
                     print(f"[skip] flow_engine: {name}/{label}: {text}", flush=True)
                     continue
@@ -173,6 +201,14 @@ def run(targets: List[str], auth_token: str = None, flow: str = None):
                     last_body = last.json()
                 except Exception:  # noqa: BLE001
                     last_body = {}
+
+                if stopped:
+                    print(f"[*] flow_engine: {name}/{label}: stopped at "
+                          f"step {stopped}", flush=True)
+                    if label == "baseline":
+                        baseline_ok = _ok(last.status_code)
+                        baseline_payload = {"body": last_body}
+                    continue
 
                 assertions = spec.get("invariants") or []
                 if assertions and _ok(last.status_code):

@@ -20,7 +20,7 @@ F.finding = lambda sev, title, url, detail="", evidence="": \
     captured.append((sev, title, url))
 
 MODE = "fixed"
-STATE = {"paid": set(), "posts": 0}
+STATE = {"paid": set(), "posts": 0, "step3": 0}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -38,9 +38,15 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data)
 
     def do_GET(self):
-        if self.path.split("?")[0] == "/invariant":
+        path = self.path.split("?")[0]
+        if path == "/invariant":
             return self._send(200, {"coupons": ["A", "A"], "total": 30,
                                     "orders": [{"totalPrice": -1}]})
+        if path == "/step2":
+            return self._send(200, {"bad": True})
+        if path == "/step3":
+            STATE["step3"] += 1
+            return self._send(200, {"ok": True})
         self._send(200, {"ok": True})
 
     do_HEAD = do_GET
@@ -104,12 +110,30 @@ INV_CFG = {"allow_state_change": True, "flows": [{
         {"op": "min", "path": "orders.0.totalPrice", "value": 0},
     ]}]}
 
+STEP_STEPS = [
+    {"id": "s1", "method": "GET", "path": "/step1"},
+    {"id": "s2", "method": "GET", "path": "/step2",
+     "invariants": [{"op": "equals", "path": "bad", "value": False}]},
+    {"id": "s3", "method": "GET", "path": "/step3"},
+]
+STEP_CONTINUE = {"allow_state_change": True, "flows": [{
+    "name": "step-invariant", "expect": "allowed",
+    "on_violation": "continue", "steps": STEP_STEPS}]}
+STEP_STOP = {"allow_state_change": True, "flows": [{
+    "name": "step-invariant", "expect": "allowed",
+    "steps": [
+        STEP_STEPS[0],
+        {**STEP_STEPS[1], "on_violation": "stop"},
+        STEP_STEPS[2],
+    ]}]}
+
 
 def run_case(name, mode, cfg, check, want_posts=None):
     global MODE
     MODE = mode
     STATE["paid"] = set()
     STATE["posts"] = 0
+    STATE["step3"] = 0
     captured.clear()
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
         json.dump(cfg, fh)
@@ -146,6 +170,14 @@ def main():
         run_case("invariant violation -> HIGH", "fixed", INV_CFG,
                  lambda c: any(s == "HIGH" and "Invariant violated" in t
                                for s, t, _ in c)),
+        run_case("per-step continue: finding + final step runs", "fixed",
+                 STEP_CONTINUE,
+                 lambda c: any("step s2" in t for _s, t, _u in c)
+                 and STATE["step3"] == 1),
+        run_case("per-step stop: finding, final step does not run", "fixed",
+                 STEP_STOP,
+                 lambda c: any("step s2" in t for _s, t, _u in c)
+                 and STATE["step3"] == 0),
         run_case("gate: allow_state_change=false -> zero POSTs", "fixed", GATED,
                  lambda c: len(c) == 0, want_posts=0),
     ]
