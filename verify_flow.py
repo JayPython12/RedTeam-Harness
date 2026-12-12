@@ -39,7 +39,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.split("?")[0] == "/invariant":
-            return self._send(200, {"coupons": ["A", "A"], "total": 30})
+            return self._send(200, {"coupons": ["A", "A"], "total": 30,
+                                    "orders": [{"totalPrice": -1}]})
         self._send(200, {"ok": True})
 
     do_HEAD = do_GET
@@ -100,6 +101,7 @@ INV_CFG = {"allow_state_change": True, "flows": [{
     "invariants": [
         {"op": "count_max", "path": "coupons", "value": 1},
         {"op": "max", "path": "total", "value": 20},
+        {"op": "min", "path": "orders.0.totalPrice", "value": 0},
     ]}]}
 
 
