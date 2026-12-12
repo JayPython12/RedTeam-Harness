@@ -40,7 +40,9 @@ def finding(severity, title, url, payload_origin, evidence=""):
         "evidence": evidence
     }
     FINDINGS.append(f)
-    color = {"CRITICAL": "\033[1;31m", "HIGH": "\033[0;31m", "MEDIUM": "\033[0;33m"}.get(severity, "")
+    color = {"CRITICAL": "\033[1;31m", "HIGH": "\033[0;31m",
+             "MEDIUM": "\033[0;33m", "LOW": "\033[0;36m",
+             "INFO": "\033[0;36m"}.get(severity, "")
     print(f"{color}[{severity}]\033[0m {title}")
     print(f"   URL:    {url}")
     print(f"   Origin: {payload_origin}")
@@ -131,19 +133,43 @@ def analyze_cors_response(r: requests.Response, payload: Dict, url: str):
     origin = payload["origin"]
     label = payload["label"]
 
-    # Wildcard with credentials — theoretically impossible but check anyway
+    # ACAC only has impact when the browser can attach a credential. A
+    # response with no Set-Cookie (and no Cookie on the request) is usually a
+    # public API; a reflected Origin is still a hardening issue, but calling
+    # it CRITICAL/HIGH without credential evidence overstates impact.
+    set_cookie = bool(r.headers.get("Set-Cookie"))
+    request_cookie = bool(getattr(r.request, "headers", {}).get("Cookie"))
+    credentialed = set_cookie or request_cookie
+
+    # Wildcard with credentials — invalid in browsers; severity depends on
+    # whether the endpoint actually has a browser credential to leak.
     if acao == "*" and acac == "true":
-        finding("CRITICAL", "Wildcard CORS with credentials=true",
-                url, origin, f"ACAO: * | ACAC: true")
+        if credentialed:
+            finding("CRITICAL", "Wildcard CORS with credentials=true",
+                    url, origin, f"ACAO: * | ACAC: true | Set-Cookie: yes")
+        else:
+            finding("LOW",
+                    "CORS: wildcard with credentials=true, no cookie observed",
+                    url, origin,
+                    f"ACAO: * | ACAC: true | no Set-Cookie; browser rejects "
+                    "this combination and the response is public")
 
     # Reflected arbitrary origin with credentials
     elif acao == origin and acac == "true":
-        if origin not in ["https://evil.com", "null"]:
-            sev = "HIGH"
+        if not credentialed:
+            finding("LOW",
+                    f"CORS: reflected origin with credentials header, no "
+                    f"cookie observed ({label})",
+                    url, origin,
+                    f"ACAO: {acao} | ACAC: {acac} | no Set-Cookie; response "
+                    "is public/non-credentialed")
         else:
-            sev = "CRITICAL"
-        finding(sev, f"CORS: reflected origin with credentials ({label})",
-                url, origin, f"ACAO: {acao} | ACAC: {acac}")
+            if origin not in ["https://evil.com", "null"]:
+                sev = "HIGH"
+            else:
+                sev = "CRITICAL"
+            finding(sev, f"CORS: reflected origin with credentials ({label})",
+                    url, origin, f"ACAO: {acao} | ACAC: {acac} | Set-Cookie: yes")
 
     # Null origin accepted with credentials
     elif acao == "null" and acac == "true":

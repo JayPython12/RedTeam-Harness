@@ -2,10 +2,11 @@
 """Behavioural tests for modules/cors.py.
 
 Fixtures:
-  none     - no CORS headers                     -> no findings
-  reflect  - ACAO: <request Origin>, ACAC: true  -> CRITICAL
-  wildcard - ACAO: *, ACAC: true                 -> CRITICAL
-  nocreds  - ACAO: <request Origin>, no ACAC     -> MEDIUM
+  none      - no CORS headers                          -> no findings
+  reflect   - ACAO: <Origin>, ACAC: true, Set-Cookie   -> CRITICAL
+  wildcard  - ACAO: *, ACAC: true, Set-Cookie          -> CRITICAL
+  publicref - ACAO: <Origin>, ACAC: true, no cookie    -> LOW
+  nocreds   - ACAO: <Origin>, no ACAC                  -> MEDIUM
 """
 import importlib
 import io
@@ -61,7 +62,16 @@ class Server:
                 if reflect and origin:
                     hdrs += [f"Access-Control-Allow-Origin: {origin}",
                              "Access-Control-Allow-Credentials: true"]
+                    if self.mode in ("reflect", "seeded"):
+                        hdrs.append("Set-Cookie: sid=test; Path=/")
+                elif self.mode == "publicref" and origin:
+                    hdrs += [f"Access-Control-Allow-Origin: {origin}",
+                             "Access-Control-Allow-Credentials: true"]
                 elif self.mode == "wildcard":
+                    hdrs += ["Access-Control-Allow-Origin: *",
+                             "Access-Control-Allow-Credentials: true",
+                             "Set-Cookie: sid=test; Path=/"]
+                elif self.mode == "publicwild":
                     hdrs += ["Access-Control-Allow-Origin: *",
                              "Access-Control-Allow-Credentials: true"]
                 elif self.mode == "nocreds" and origin:
@@ -107,10 +117,16 @@ def run_case(name, mode, check, endpoints=None):
 def main():
     results = [
         run_case("benign: no CORS headers", "none", lambda s, c: len(s) == 0),
-        run_case("reflected origin + credentials", "reflect",
+        run_case("reflected origin + credentials + cookie", "reflect",
                  lambda s, c: "CRITICAL" in s),
-        run_case("wildcard + credentials", "wildcard",
+        run_case("reflected origin + credentials, public/no cookie",
+                 "publicref",
+                 lambda s, c: "LOW" in s and "CRITICAL" not in s
+                 and "HIGH" not in s),
+        run_case("wildcard + credentials + cookie", "wildcard",
                  lambda s, c: "CRITICAL" in s),
+        run_case("wildcard + credentials, public/no cookie", "publicwild",
+                 lambda s, c: "LOW" in s and "CRITICAL" not in s),
         run_case("reflected origin, no credentials", "nocreds",
                  lambda s, c: "MEDIUM" in s),
         run_case("seeded: endpoint not supplied -> silent", "seeded",
