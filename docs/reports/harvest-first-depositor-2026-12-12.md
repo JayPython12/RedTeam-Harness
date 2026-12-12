@@ -4,7 +4,7 @@
 - **Asset:** `github.com/harvestfi/harvest-strategy` — `contracts/base/`
 - **Severity:** Critical
 - **Impact:** Direct theft of the first depositor's principal
-- **Confidence:** confirmed (local PoC); live condition noted below
+- **Confidence:** confirmed on a mainnet fork against the live `convex_ibEUR` vault
 - **Date:** 2026-12-12
 
 ## Summary
@@ -49,7 +49,10 @@ attacker's single share redeems them.
 ## PoC
 
 Evidence: [`evidence/harvest-first-depositor/`](evidence/harvest-first-depositor/)
-(`FirstDepositor.t.sol`, `setup.sh`, `expected-output.txt`).
+(`FirstDepositor.t.sol`, `LiveVaultFork.t.sol`, `setup.sh`,
+`expected-output.txt`, `expected-live-fork-output.txt`).
+
+### Local test
 
 The test deploys a fresh `VaultProxy` → `VaultV2`, initializes it with a mock
 18-decimal ERC20, and:
@@ -68,9 +71,35 @@ Logs:
   attacker final:   2000000000000000000002
 ```
 
-The victim receives **0 shares** and **0 tokens**; the attacker spends
-`1000 ETH + 2 wei` and exits with `2000 ETH + 2 wei`, a profit of the victim's
-`1000 ETH` principal.
+### Live fork confirmation
+
+`LiveVaultFork.t.sol` forks Ethereum mainnet at **block 26615641** and runs the
+same attack against the live Harvest `convex_ibEUR` vault
+`0x8AA055990f9Ea583f4f5C86Fa4aD57898C18Ff21` (implementation
+`0x9B3bE0cc5dD26fd0254088d03D8206792715588B`, underlying
+`0x19b080FE1ffA0553469D20Ca36219F17Fcf03859`). At that block:
+
+- vault `totalSupply() == 0`
+- `underlyingBalanceWithInvestment() == 0` and strategy
+  `investedUnderlyingBalance() == 0`
+- strategy `depositArbCheck() == true`
+
+The fork test executes the attack:
+
+```
+fork block: 26615641
+vault totalSupply: 0
+after first deposit; attacker shares: 1
+donation transfer ok: true
+totalSupply after donation: 1
+victim shares: 0
+attacker shares before exit: 1
+attacker initial: 1000000000000000000002
+attacker final:   2000000000000000000002
+```
+
+The victim's `1000 ETH` deposit minted **0 shares**; the attacker's single share
+exited with `2000 ETH + 2 wei` — the victim's principal.
 
 ## Live applicability
 
@@ -85,7 +114,11 @@ Therefore a newly deployed vault has `totalSupply == 0` until the first
 deposit. An attacker can be the first depositor (or front-run the first real
 deposit, e.g. by watching the deployment event or the mempool) and execute the
 attack. The same applies to any existing vault whose supply returns to zero
-after a full exit. Vaults with a non-zero supply are not directly affected.
+after a full exit. The live `convex_ibEUR` vault was found in exactly this
+state (block 26615641); `convex_pBTC`
+(`0xc7fc2E6fd1d28fA86993F2d8707898c609535A4f`) was also `totalSupply == 0` with
+`depositArbCheck == true`. Existing vaults with a non-zero supply are not
+directly affected.
 
 ## Why this is in scope
 
@@ -93,7 +126,9 @@ after a full exit. Vaults with a non-zero supply are not directly affected.
 - A code-level rounding/dead-shares flaw, not a basic economic attack: the
   attacker only needs to be first and to post a donation at least as large as
   the victim's deposit.
-- The PoC is local; no live funds were touched.
+- The live confirmation is a read-only mainnet fork; no live funds were
+  touched. The fork test uses `deal` to fund the attacker/victim with the
+  underlying (standard PoC convenience); the profit is the victim's deposit.
 
 ## Reproduction
 
@@ -105,8 +140,10 @@ From the evidence directory:
 
 It clones `harvestfi/harvest-strategy` and `forge-std`, installs the pinned
 OZ packages (`@openzeppelin/contracts@4.9.6`,
-`@openzeppelin/contracts-upgradeable@4.3.3`), copies the test, and runs
-`forge test --match-contract FirstDepositorTest -vvv`.
+`@openzeppelin/contracts-upgradeable@4.3.3`), copies both tests, and runs
+`forge test --match-contract 'FirstDepositorTest|LiveVaultForkTest' -vvv`.
+The live test forks mainnet via `https://ethereum-rpc.publicnode.com` and does
+not broadcast anything.
 
 ## Remediation
 

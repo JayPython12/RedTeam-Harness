@@ -14,10 +14,10 @@ npm init -y >/dev/null
 npm install --silent @openzeppelin/contracts@4.9.6 \
   @openzeppelin/contracts-upgradeable@4.3.3
 
-mkdir -p test lib
+mkdir -p src test lib
 ln -sfn "$work/harvest/contracts" lib/harvest
 ln -sfn "$work/forge-std" lib/forge-std
-cp "$here/FirstDepositor.t.sol" test/
+cp "$here"/*.t.sol test/
 
 cat > foundry.toml <<'EOF'
 [profile.default]
@@ -35,4 +35,4 @@ remappings = [
 ]
 EOF
 
-forge test --match-contract FirstDepositorTest -vvv
+forge test --match-contract 'FirstDepositorTest|LiveVaultForkTest' -vvv
