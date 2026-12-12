@@ -22,5 +22,6 @@ Confirmed reports:
 - [`checkout-race-2026-12-12.md`](checkout-race-2026-12-12.md) — concurrent
   checkout creates duplicate orders (CRITICAL, Juice Shop lab)
 - [`harvest-first-depositor-2026-12-12.md`](harvest-first-depositor-2026-12-12.md)
-  — first-depositor share inflation in Harvest `VaultV1`/`VaultV2` (CRITICAL,
-  code-level PoC; live condition: newly deployed/unseeded or emptied vault)
+  — first-depositor share inflation in Harvest `VaultV1`/`VaultV2` (CRITICAL
+  code-level PoC; the live zero-supply vaults found use an older 0.5.16
+  implementation, so confirm program scope before submitting)

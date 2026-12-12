@@ -4,7 +4,8 @@
 - **Asset:** `github.com/harvestfi/harvest-strategy` — `contracts/base/`
 - **Severity:** Critical
 - **Impact:** Direct theft of the first depositor's principal
-- **Confidence:** confirmed on a mainnet fork against the live `convex_ibEUR` vault
+- **Confidence:** code-level confirmed in the repo (`VaultV1`/`VaultV2` 0.8.26);
+  live in-scope deployment not found (scope caveat below)
 - **Date:** 2026-12-12
 
 ## Summary
@@ -71,7 +72,7 @@ Logs:
   attacker final:   2000000000000000000002
 ```
 
-### Live fork confirmation
+### Corroborating live example (older implementation — see scope caveat)
 
 `LiveVaultFork.t.sol` forks Ethereum mainnet at **block 26615641** and runs the
 same attack against the live Harvest `convex_ibEUR` vault
@@ -101,6 +102,14 @@ attacker final:   2000000000000000000002
 The victim's `1000 ETH` deposit minted **0 shares**; the attacker's single share
 exited with `2000 ETH + 2 wei` — the victim's principal.
 
+> **Scope caveat:** the live `convex_ibEUR` vault is an **older `Vault.sol`
+> (0.5.16)** implementation (`0x9B3b…`), not the in-scope repo's
+> `VaultV1.sol`/`VaultV2.sol` (0.8.26). The active funded vaults sampled use
+> the **0.6.12** implementation (`0x0de5…`). The live fork test corroborates
+> the bug pattern but does **not** prove the in-scope 0.8.26 code is deployed.
+> The zero-supply vaults also have zero TVL and may be retired. The primary
+> in-scope evidence is the local test against the repo's `VaultV2`.
+
 ## Live applicability
 
 `MegaFactory.createRegularVault` and
@@ -114,11 +123,13 @@ Therefore a newly deployed vault has `totalSupply == 0` until the first
 deposit. An attacker can be the first depositor (or front-run the first real
 deposit, e.g. by watching the deployment event or the mempool) and execute the
 attack. The same applies to any existing vault whose supply returns to zero
-after a full exit. The live `convex_ibEUR` vault was found in exactly this
-state (block 26615641); `convex_pBTC`
-(`0xc7fc2E6fd1d28fA86993F2d8707898c609535A4f`) was also `totalSupply == 0` with
-`depositArbCheck == true`. Existing vaults with a non-zero supply are not
-directly affected.
+after a full exit. A code-level finding in the repo's 0.8.26
+`VaultV1`/`VaultV2` applies to any **new deployment using that code**.
+
+The live zero-supply examples found (`convex_ibEUR`, `convex_pBTC`,
+`notional_USDC`) run the older 0.5.16 implementation; they are corroborating,
+not in-scope deployments of the 0.8.26 code, and they have zero TVL. Existing
+funded vaults are not directly affected.
 
 ## Why this is in scope
 
@@ -126,9 +137,15 @@ directly affected.
 - A code-level rounding/dead-shares flaw, not a basic economic attack: the
   attacker only needs to be first and to post a donation at least as large as
   the victim's deposit.
-- The live confirmation is a read-only mainnet fork; no live funds were
-  touched. The fork test uses `deal` to fund the attacker/victim with the
-  underlying (standard PoC convenience); the profit is the victim's deposit.
+- The primary PoC is against the in-scope repo code (0.8.26); the live fork is
+  corroborating an older 0.5.16 deployment. No live funds were touched; the
+  fork test uses `deal` to fund the attacker/victim with the underlying
+  (standard PoC convenience); the profit is the victim's deposit.
+- **Scope question to confirm with the program:** the asset is the repository,
+  not a list of deployed vaults. A code-level finding in the 0.8.26
+  `VaultV1`/`VaultV2` may be eligible even without a live vault running that
+  exact code; conversely, the old zero-TVL vaults may be out of scope. Do not
+  submit the live-vault claim without that confirmation.
 
 ## Reproduction
 
