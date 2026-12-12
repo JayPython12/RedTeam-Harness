@@ -120,6 +120,48 @@ GUIDE = {
         "fix": "Validate content, store outside the web root, and never execute "
                "uploaded files.",
     },
+    "defi-slippage": {
+        "cwe": "CWE-20",
+        "wstg": [],
+        "fix": "Require a caller-supplied minimum output and a deadline; never "
+               "default minOut/amountOutMin to zero.",
+    },
+    "defi-oracle": {
+        "cwe": "CWE-672",
+        "wstg": [],
+        "fix": "Reject stale or incomplete rounds (updatedAt freshness, "
+               "answeredInRound >= roundId) and bound acceptable deviation.",
+    },
+    "defi-accounting": {
+        "cwe": "CWE-682",
+        "wstg": [],
+        "fix": "Book measured balances, guard zero-supply reward updates, seed "
+               "dead shares, and round consistently against the user.",
+    },
+    "defi-init": {
+        "cwe": "CWE-665",
+        "wstg": [],
+        "fix": "Guard one-time initialisation with an initializer flag and an "
+               "authorised caller, and avoid re-initialisable account paths.",
+    },
+    "solana-account": {
+        "cwe": "CWE-345",
+        "wstg": [],
+        "fix": "Assert owner, discriminator and PDA seeds; reject zeroed "
+               "accounts and bind child accounts to their parent with has_one.",
+    },
+    "defi-access-control": {
+        "cwe": "CWE-862",
+        "wstg": [],
+        "fix": "Authorise every fund-moving path (pause, crank, settle) and "
+               "bind privileged actions to an expected signer/authority.",
+    },
+    "token-2022": {
+        "cwe": "CWE-840",
+        "wstg": [],
+        "fix": "Account for Token-2022 transfer fees and read the actual "
+               "received amount before crediting balances.",
+    },
 }
 
 
@@ -213,6 +255,21 @@ ATTACK = {
         ("T1190", "Exploit Public-Facing Application", "Initial Access"),
         ("T1083", "File and Directory Discovery", "Discovery"),
     ],
+    "defi-slippage": [
+        ("T1190", "Exploit Public-Facing Application", "Initial Access"),
+        ("T1565", "Data Manipulation", "Impact"),
+    ],
+    "defi-oracle": [
+        ("T1190", "Exploit Public-Facing Application", "Initial Access"),
+        ("T1565", "Data Manipulation", "Impact"),
+    ],
+    "defi-accounting": [("T1565", "Data Manipulation", "Impact")],
+    "defi-init": [("T1190", "Exploit Public-Facing Application", "Initial Access")],
+    "solana-account": [("T1190", "Exploit Public-Facing Application", "Initial Access")],
+    "defi-access-control": [
+        ("T1190", "Exploit Public-Facing Application", "Initial Access"),
+    ],
+    "token-2022": [("T1565", "Data Manipulation", "Impact")],
 }
 
 TACTIC_ORDER = [

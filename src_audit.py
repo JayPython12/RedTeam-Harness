@@ -21,9 +21,27 @@ import re
 import sys
 
 
-def _rule(rid, title, sev, cwe, exts, pattern, note=""):
+def _as_list(value):
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value]
+    return list(value)
+
+
+def _rule(rid, title, sev, cwe, exts, pattern, note="", requires=None,
+          absent=None, unless=None):
+    """One line-oriented rule with optional file/line guards.
+
+    requires  regexes that must all appear somewhere in the file
+    absent    regexes that must NOT appear anywhere in the file
+    unless    skip an individual line that matches this regex
+    """
     return {"id": rid, "title": title, "severity": sev, "cwe": cwe,
-            "exts": exts, "pattern": re.compile(pattern, re.I), "note": note}
+            "exts": exts, "pattern": re.compile(pattern, re.I), "note": note,
+            "requires": [re.compile(r, re.I) for r in _as_list(requires)],
+            "absent": [re.compile(r, re.I) for r in _as_list(absent)],
+            "unless": re.compile(unless, re.I) if unless else None}
 
 
 RULES = [
@@ -83,6 +101,106 @@ RULES = [
     _rule("secret-slack", "Slack token in source", "HIGH", "CWE-798",
           ("", ".env", ".json", ".yml", ".yaml", ".txt"),
           r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b"),
+
+    # ── Solidity / EVM DeFi ────────────────────────────────────────────────
+    # Positive, review-oriented indicators. `requires`/`absent` keep the
+    # noisiest ones scoped to files that actually look like the relevant code.
+    _rule("sol-minout-zero", "Slippage bound set to zero", "HIGH", "CWE-20",
+          (".sol",),
+          r"\b(?:minOut|minAmountOut|amountOutMin|minReturn|minimumOut|minReceived)\b\s*[=:]\s*0\b",
+          "A zero minimum accepts any execution price; set a real bound."),
+    _rule("sol-initialize-unguarded",
+          "One-time initializer may be front-run or re-called", "HIGH",
+          "CWE-665", (".sol",), r"\bfunction\s+initialize\w*\s*\(",
+          "Add an initializer/onlyOwner guard and an initialized flag.",
+          requires=(r"\bcontract\s+\w+",),
+          absent=r"\b(?:initializer|reinitializer|onlyOwner|initialized)\b",
+          unless=r";\s*$"),
+    _rule("sol-donation-equality",
+          "Strict balance equality is breakable by donation", "MEDIUM",
+          "CWE-697", (".sol",),
+          r"(?:address\s*\(\s*this\s*\)\s*\.balance|"
+          r"balanceOf\s*\(\s*address\s*\(\s*this\s*\)\s*\))\s*(?:==|!=)|"
+          r"(?:==|!=)\s*(?:address\s*\(\s*this\s*\)\s*\.balance|"
+          r"balanceOf\s*\(\s*address\s*\(\s*this\s*\)\s*\))",
+          "Track balances in state instead of comparing live token/ETH balance."),
+    _rule("sol-oracle-staleness",
+          "Price feed read without an explicit staleness check", "MEDIUM",
+          "CWE-672", (".sol",), r"\blatestRoundData\s*\(",
+          "Require updatedAt freshness and answeredInRound >= roundId.",
+          absent=r"\b(?:updatedAt|answeredInRound)\b"),
+    _rule("sol-unsafe-downcast", "Unsafe integer downcast", "MEDIUM",
+          "CWE-197", (".sol",),
+          r"\buint(?:8|16|32|64|128)\s*\(",
+          "Use SafeCast or bound the value before narrowing.",
+          unless=r"block\.(?:timestamp|number|chainid)\b|\brequire\s*\("),
+    _rule("sol-token2022-fee",
+          "Token-2022 transfer fee may be missing from accounting", "MEDIUM",
+          "CWE-840", (".sol",), r"\b(?:Token2022|token_2022|transferFee|transfer_fee)\b",
+          "Deduct the extension fee from the received amount before booking."),
+    _rule("sol-requested-not-received",
+          "Accounting books the requested, not received, amount", "MEDIUM",
+          "CWE-840", (".sol",), r"\btransferFrom\s*\([^;]*\bamount\b",
+          "Measure the balance delta for fee-on-transfer/rebasing tokens.",
+          requires=(r"\btransferFrom\b", r"\+=\s*(?:amount|_amount|value)\b"),
+          absent=r"\b(?:balanceBefore|beforeBalance|balanceOf\s*\(\s*address\s*\(\s*this\s*\)\s*\))",
+          unless=r"^\s*function\s+"),
+    _rule("sol-first-depositor",
+          "Share accounting may allow first-depositor inflation", "MEDIUM",
+          "CWE-682", (".sol",),
+          r"\b(?:convertToShares|previewDeposit|previewMint)\s*\(",
+          "Seed dead shares or use virtual shares/offset; test donation attacks.",
+          requires=(r"\b(?:totalAssets|totalSupply)\b",),
+          absent=r"\b(?:virtual|decimalsOffset|MINIMUM_LIQUIDITY|deadShares)\b"),
+    _rule("sol-reward-zero-supply",
+          "Reward rate can be set while share supply is zero", "MEDIUM",
+          "CWE-682", (".sol",), r"\b(?:rewardRate|notifyRewardAmount|_setRewardRate)\b",
+          "Guard accrual when totalSupply()==0 to avoid locked/mis-distributed rewards.",
+          requires=(r"\btotalSupply\b",),
+          absent=r"\btotalSupply\s*\(\s*\)\s*==\s*0\b"),
+    _rule("sol-pause-skip", "Fund-moving path may skip the pause check", "LOW",
+          "CWE-693", (".sol",),
+          r"\bfunction\s+(?:swap|exchange|deposit|withdraw|liquidate)\w*\s*\(",
+          "Confirm every fund-moving entrypoint carries whenNotPaused.",
+          requires=(r"\bwhenNotPaused\b",), unless=r"\bwhenNotPaused\b"),
+    _rule("sol-user-favoured-rounding",
+          "Conversion may round in the user's favour", "LOW", "CWE-682",
+          (".sol",), r"\b(?:convertToShares|convertToAssets)\s*\(",
+          "Check rounding direction; round against the user and in the protocol's favour.",
+          absent=r"\b(?:Rounding\.(?:Up|Down)|mulDiv\s*\([^)]*,\s*(?:true|false)\b)"),
+
+    # ── Solana / Anchor (Rust) ──────────────────────────────────────────────
+    _rule("rs-unchecked-account",
+          "Unchecked/zeroed account crosses the trust boundary", "HIGH",
+          "CWE-345", (".rs",), r"\b(?:UncheckedAccount|AccountInfo)\s*<\s*'info\s*>",
+          "Assert owner/address/seeds; a zeroed system account can pass a loose type check."),
+    _rule("rs-init-if-needed", "Re-initialisable account can be front-run", "MEDIUM",
+          "CWE-665", (".rs",), r"\binit_if_needed\b",
+          "Guard one-time init with is_initialized and an authority signer."),
+    _rule("rs-u64-cast", "Silent integer truncation via `as`", "HIGH",
+          "CWE-197", (".rs",), r"\bas\s+u(?:8|16|32|64|128)\b",
+          "Use checked conversions (try_into) and reject out-of-range inputs."),
+    _rule("rs-crank-auth", "Permissionless crank may move funds", "MEDIUM",
+          "CWE-862", (".rs",),
+          r"\bpub\s+fn\s+(?:crank|harvest|rebalance|claim|settle|liquidate)\w*\s*\(",
+          "Verify the caller is the expected authority/keeper and effects are bounded."),
+    _rule("rs-close-account", "Closing a token account can block settlement", "MEDIUM",
+          "CWE-664", (".rs",), r"\b(?:close_account|CloseAccount)\b",
+          "Recreate/verify the ATA before settlement, or pin the destination."),
+    _rule("rs-transfer-checked", "Token-2022 fee may be missing from accounting",
+          "MEDIUM", "CWE-840", (".rs",), r"\btransfer_checked\s*\(",
+          "Read pre/post balances or TransferFee config; amount != received."),
+    _rule("rs-pda-from-arg", "PDA seeds may come from an unverified argument",
+          "MEDIUM", "CWE-345", (".rs",),
+          r"\bseeds\s*=\s*\[[^\]]*\b(?:user|authority|owner|admin)\b(?!\s*\.key\s*\()",
+          "Derive the PDA from signer.key()/ctx.accounts with the canonical bump."),
+    _rule("rs-has-one-pool", "Position/pool relationship may not be constrained",
+          "LOW", "CWE-345", (".rs",),
+          r"\bpub\s+(?:position|stake|deposit|receipt)\w*\s*:\s*"
+          r"(?:Account|Box|AccountLoader)\s*<\s*'info",
+          "Bind the child account to its parent with has_one = pool or an explicit check.",
+          requires=(r"#\s*\[\s*derive\s*\(\s*Accounts\s*\)\s*\]",),
+          absent=r"\bhas_one\s*=\s*|\bconstraint\s*="),
 ]
 
 SKIP_DIRS = {".git", "node_modules", "vendor", "dist", "build", ".venv",
@@ -118,7 +236,13 @@ def scan(root, include=None, max_findings=1000):
             for rule in RULES:
                 if rule["exts"] and "" not in rule["exts"] and ext not in rule["exts"]:
                     continue
+                if any(not rx.search(text) for rx in rule["requires"]):
+                    continue
+                if any(rx.search(text) for rx in rule["absent"]):
+                    continue
                 for lineno, line in enumerate(text.splitlines(), 1):
+                    if rule["unless"] and rule["unless"].search(line):
+                        continue
                     if rule["pattern"].search(line):
                         findings.append({
                             "module": "src_audit",

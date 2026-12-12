@@ -40,6 +40,18 @@ CLASS_PATTERNS = [
     ("path-traversal", r"traversal|\blfi\b|file read|wp-config backup"),
     ("cors", r"\bcors\b"),
     ("race", r"\brace\b|toctou|double.spend"),
+    ("defi-slippage", r"min.?out|slippage|amountOutMin|minimumOut"),
+    ("defi-oracle", r"oracle|latestRoundData|stale price|price feed"),
+    ("defi-accounting", r"first.depositor|share (?:inflation|accounting)|"
+                        r"donation|requested.*received|reward rate|"
+                        r"round(?:ing|s) (?:in|against)|convertToShares|"
+                        r"convertToAssets|transfer fee"),
+    ("defi-init", r"initializer|front.run init|init_if_needed|initialize"),
+    ("solana-account", r"\bpda\b|unchecked account|zeroed account|accountinfo|"
+                       r"has_one|seeds\s*="),
+    ("defi-access-control", r"pause|permissionless crank|\bcrank\b|"
+                            r"has_one|position/pool|token account"),
+    ("token-2022", r"token.?2022|transfer_checked"),
     ("command-injection", r"command injection|shell injection|os command"),
     ("dependency-confusion", r"dependency confusion|unregistered package"),
     ("cloud-identity", r"directory user enumeration|application inventory|"

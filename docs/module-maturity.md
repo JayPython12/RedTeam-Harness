@@ -30,7 +30,7 @@ Useful, but either protocol-specific, environment-dependent, or noisier:
 
 | Module | Limitation |
 |---|---|
-| `defi`, `defi_adv`, `defi_poc` | read-only on-chain checks (EIP-1967, Chainlink health, access control, allowances) plus ABI/JS heuristics; not a full protocol auditor or fork simulator |
+| `defi`, `defi_adv`, `defi_poc` | read-only on-chain checks (EIP-1967, Chainlink health, access control, allowances) plus ABI/JS heuristics. `src_audit` carries a DeFi/Solana rule pack (see `docs/defi-solana-bug-patterns.md`); `defi_poc` runs an existing Foundry project (`DEFI_POC_PROJECT`), with a bundled reentrancy lab. Not a full protocol auditor or fork simulator |
 | `protocol` | real gRPC reflection framing over HTTP/2 and gRPC-Web, WebDAV authz, opt-in SMTP CRLF, HTTP/2 surface; not a full protocol state machine |
 | `websocket` | upgrade/origin/CSWSH plus per-message authz, schema fuzz, frame validation; not a full protocol state machine |
 | `cache_poison` | key/parameter/header/deception probes; still not a CDN-specific cache-config auditor |

@@ -119,6 +119,7 @@ SUITES = [
     ("verify_defi_advanced.py", 120),
     ("verify_defi_depth.py", 150),
     ("verify_defi_poc.py", 150),
+    ("verify_defi_foundry_live.py", 300),
     ("verify_recon.py", 120),
     ("verify_path_probe.py", 120),
     ("verify_desync.py", 120),

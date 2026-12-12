@@ -906,6 +906,7 @@ SAFE_SLOT0 = "0x0"
 SAFE_GET_THRESHOLD = "0xe75235b8"
 SAFE_NONCE = "0xaffed0e0"
 EIP712_DOMAIN = "0x84b0196e"
+SEL_ERC1271 = "1626ba7e"  # isValidSignature(bytes32,bytes)
 
 def test_safe_slot0_implementation(contract_address, rpc_url, session):
     raw = rpc_call(rpc_url, "eth_getStorageAt",
@@ -936,13 +937,42 @@ def test_erc4337_entrypoint(abi, contract_address):
                     "If execute() is externally callable, the account can be drained.",
                     "Bind all gas fields into the signed payload.")
 
+def _contract_implements_erc1271(contract_address, rpc_url, session):
+    """True only if runtime code actually exposes isValidSignature(bytes32,bytes).
+
+    Plain tokens, vaults and pools have no ERC-1271 entrypoint, so flagging
+    them for a missing eip712Domain() is a false positive. Follow an EIP-1967
+    proxy implementation once when the selector is not in the proxy itself.
+    """
+    raw = rpc_call(rpc_url, "eth_getCode", [contract_address, "latest"], session)
+    runtime = (raw or {}).get("result", "") or ""
+    if not runtime or runtime in ("0x", "0x0"):
+        return False
+    if SEL_ERC1271 in runtime.lower():
+        return True
+    impl_slot = getattr(onchain_depth, "IMPLEMENTATION_SLOT", None)
+    if impl_slot:
+        impl = onchain_depth.get_storage(rpc_url, contract_address, impl_slot, session)
+        if impl and impl != "0x" + "0" * 64:
+            impl_addr = "0x" + impl[-40:]
+            raw = rpc_call(rpc_url, "eth_getCode", [impl_addr, "latest"], session)
+            impl_code = (raw or {}).get("result", "") or ""
+            return SEL_ERC1271 in impl_code.lower()
+    return False
+
+
 def test_erc1271_domain_separation(contract_address, rpc_url, session):
+    # Scope: only actual ERC-1271 implementers. Without this guard, every
+    # plain contract (ERC-20, pool, vault) was flagged because calling the
+    # absent eip712Domain() selector returns empty data.
+    if not _contract_implements_erc1271(contract_address, rpc_url, session):
+        return
     ds = rpc_call(rpc_url, "eth_call",
                   [{"to": contract_address, "data": EIP712_DOMAIN}, "latest"], session)
     if not ds or ds.get("result", "0x") == "0x":
         finding("MEDIUM",
                 "ERC-1271 contract has no eip712Domain() — verify replay protection",
-                contract_address, "No 0x84b0196e selector found",
+                contract_address, "ERC-1271 present but no 0x84b0196e response",
                 "Hashing without verifyingContract/chainId enables replay.")
         return
     finding("HIGH",

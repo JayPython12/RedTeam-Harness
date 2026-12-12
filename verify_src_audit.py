@@ -34,6 +34,70 @@ ENV = """AWS_KEY=AKIAABCDEFGHIJKLMNOP
 -----BEGIN RSA PRIVATE KEY-----
 """
 
+SOL = """// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+contract Vault {
+    modifier whenNotPaused() { _; }
+    function initialize(address owner) external { }
+    function swap(address token, uint256 amount, uint256 minOut) external
+        whenNotPaused { minOut = 0; }
+    function deposit(address token, uint256 amount) external {
+        token.transferFrom(msg.sender, address(this), amount);
+        balances[msg.sender] += amount;
+    }
+    function check() external view {
+        require(address(this).balance == expected);
+        (uint80 id, int256 answer,,,) = feed.latestRoundData();
+        uint64 small = uint64(amount);
+        uint256 s = convertToShares(amount);
+        rewardRate = rate;
+        uint256 t = totalSupply();
+        Token2022(token).transfer(to, amount);
+    }
+}
+"""
+
+SOL_SAFE = """// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+contract SafeVault is Initializable {
+    function initialize(address owner) external initializer onlyOwner { }
+    function deposit(address token, uint256 amount) external {
+        uint256 before = token.balanceOf(address(this));
+        token.transferFrom(msg.sender, address(this), amount);
+        uint256 received = token.balanceOf(address(this)) - before;
+        balances[msg.sender] += received;
+        require(minOut >= minimumOut, "slippage");
+    }
+    function price() external view returns (uint256) {
+        (uint80 id, int256 answer,, uint256 updatedAt, uint80 answeredInRound) =
+            feed.latestRoundData();
+        require(updatedAt + 1 hours >= block.timestamp);
+        require(answeredInRound >= id);
+        return uint256(answer);
+    }
+}
+"""
+
+RUST = """use anchor_lang::prelude::*;
+#[derive(Accounts)]
+pub struct Deposit<'info> {
+    #[account(mut)]
+    pub position: Account<'info, Position>,
+    #[account(init_if_needed)]
+    pub pool: AccountInfo<'info>,
+    pub user: UncheckedAccount<'info>,
+}
+pub fn crank(ctx: Context<Deposit>) -> Result<()> {
+    let amount: u128 = 1;
+    let short = amount as u64;
+    close_account(remaining_accounts)?;
+    transfer_checked(accounts)?;
+    Ok(())
+}
+#[account(seeds = [user], bump)]
+pub struct Pda;
+"""
+
 
 def main():
     with tempfile.TemporaryDirectory() as d:
@@ -42,6 +106,9 @@ def main():
             "app.js": JS,
             "util.py": PY,
             "config.env": ENV,
+            "Vault.sol": SOL,
+            "SafeVault.sol": SOL_SAFE,
+            "program.rs": RUST,
         }
         for name, content in files.items():
             with open(os.path.join(d, name), "w") as fh:
@@ -49,6 +116,12 @@ def main():
 
         findings = S.scan(d)
         titles = [f["title"] for f in findings]
+
+        def titles_in(name):
+            return [f["title"] for f in findings
+                    if os.path.basename(f["file"]) == name]
+
+        safe = titles_in("SafeVault.sol")
         checks = [
             any("command execution" in t for t in titles),
             any("SQL query concatenates" in t for t in titles),
@@ -60,6 +133,30 @@ def main():
             any("shell=True" in t for t in titles),
             any("AWS access key" in t for t in titles),
             any("Private key" in t for t in titles),
+            # Solidity / EVM DeFi
+            any("Slippage bound set to zero" in t for t in titles),
+            any("initializer may be front-run" in t for t in titles),
+            any("Strict balance equality" in t for t in titles),
+            any("Price feed read without" in t for t in titles),
+            any("Unsafe integer downcast" in t for t in titles),
+            any("Token-2022 transfer fee" in t for t in titles),
+            any("requested, not received" in t for t in titles),
+            any("first-depositor inflation" in t for t in titles),
+            any("share supply is zero" in t for t in titles),
+            any("skip the pause check" in t for t in titles),
+            # Solana / Anchor
+            any("Unchecked/zeroed account" in t for t in titles),
+            any("Re-initialisable account" in t for t in titles),
+            any("truncation" in t for t in titles),
+            any("Permissionless crank" in t for t in titles),
+            any("Closing a token account" in t for t in titles),
+            any("PDA seeds" in t for t in titles),
+            any("Position/pool relationship" in t for t in titles),
+            # Safe negative: guarded patterns must not be reported.
+            not any("requested, not received" in t for t in safe),
+            not any("Price feed read without" in t for t in safe),
+            not any("initializer may be front-run" in t for t in safe),
+            not any("Slippage bound set to zero" in t for t in safe),
             all(f["fingerprint"] for f in findings),
             len({f["fingerprint"] for f in findings}) == len(findings),
         ]
