@@ -136,6 +136,36 @@ a fork-deployed next vault is eligible before submitting.
 - Confirmed on a live Arbitrum zero-supply vault and against the live 0.8.26
   factory implementation. No live funds were touched; all tests are forks.
 
+## Submission readiness / eligibility
+
+Public program wording (Immunefi, checked 2026-12-12):
+
+- Assets: `harvest-strategy`, `harvest-strategy-polygon`,
+  `harvest-strategy-arbitrum` (two entries), `harvest.finance`.
+- Critical impact: "Direct theft of any user funds, whether at rest or in
+  motion, other than unclaimed yield"; PoC required; all testing must be on
+  local forks.
+- Program overview: "Only contracts in active use are within the scope of the
+  bug bounty."
+- Critical smart-contract reward: 10% of funds directly affected, capped at
+  $100,000, with a minimum payout of $50,000.
+
+Eligibility matrix for this report:
+
+| Evidence | Status | Open question |
+|---|---|---|
+| Live Arbitrum `camelotV3_USDC_USDT` vault `0x6476…` (0.6.12, zero supply) | live Harvest vault; listed as an active pool by the Harvest app API; `depositArbCheck=true` | zero current TVL — is it "in active use" for the program? |
+| Live Arbitrum `VaultFactory 0x61d5…` → 0.8.26 implementation `0x3508…` | factory and implementation are live; next deployment is vulnerable (fork-proven) | is a not-yet-deployed next vault eligible, or only deployed assets? |
+| Local 0.8.26 `VaultV2` PoC | in-scope repo code | none |
+
+Recommendation: submit as **Critical — direct theft of user funds**, using the
+live zero-supply vault as the primary target and the 0.8.26 factory deployment
+as the next-deployment proof. Ask the triager to confirm the two eligibility
+questions above in the report itself; do not claim current funds are at risk in
+the zero-TVL vault. If the program rejects zero-TVL/fork-deployment evidence,
+the finding remains a code-level critical but may not be payable under the
+"active use" / economic-damage rules.
+
 ## Reproduction
 
 ```sh
