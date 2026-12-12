@@ -113,6 +113,37 @@ Checkout accepted the negative quantity and the order record showed
 just an input-validation bug. The earlier basket-only check is HIGH; the
 checkout/order check is CRITICAL.
 
+## Coupon stacking pattern
+
+Apply the same coupon twice, then read the total. `apply2` uses
+`on_violation: continue` so the sequence reaches the total check:
+
+```json
+"steps": [
+  {"id": "apply1", "method": "GET", "path": "/coupon/apply",
+   "invariants": [{"op": "count_max", "path": "appliedCoupons", "value": 1}]},
+  {"id": "apply2", "method": "GET", "path": "/coupon/apply",
+   "on_violation": "continue",
+   "invariants": [{"op": "count_max", "path": "appliedCoupons", "value": 1,
+                   "severity": "HIGH"}]},
+  {"id": "total", "method": "GET", "path": "/coupon/total",
+   "invariants": [{"op": "min", "path": "total", "value": 10,
+                   "severity": "HIGH"}]}
+]
+```
+
+Three verified behaviours:
+
+| Behaviour | Result |
+|---|---|
+| Second application doubles the discount | HIGH on `apply2`, HIGH on `total` |
+| Second application rejected | 0 findings; total is not read |
+| Second application accepted but not doubled | 0 findings; total passes |
+
+The test uses a synthetic coupon endpoint; Juice Shop's coupon codes are
+server-side and were not confirmed live. The sequence and invariant shape are
+the reusable part.
+
 ## Safety
 
 - `allow_state_change: true` is mandatory for the module.

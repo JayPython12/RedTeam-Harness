@@ -20,7 +20,8 @@ F.finding = lambda sev, title, url, detail="", evidence="": \
     captured.append((sev, title, url))
 
 MODE = "fixed"
-STATE = {"paid": set(), "posts": 0, "step3": 0}
+STATE = {"paid": set(), "posts": 0, "step3": 0,
+         "coupon": {"n": 0, "total": 10}, "total_hit": 0}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -47,6 +48,20 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/step3":
             STATE["step3"] += 1
             return self._send(200, {"ok": True})
+        if path == "/coupon/apply":
+            STATE["coupon"]["n"] += 1
+            n = STATE["coupon"]["n"]
+            if MODE == "coupon_rejected" and n > 1:
+                return self._send(400, {"error": "coupon already applied"})
+            if MODE == "coupon_doubled" and n > 1:
+                STATE["coupon"]["total"] = 0
+                return self._send(200, {"appliedCoupons": ["SAVE10", "SAVE10"],
+                                        "total": 0})
+            return self._send(200, {"appliedCoupons": ["SAVE10"],
+                                    "total": STATE["coupon"]["total"]})
+        if path == "/coupon/total":
+            STATE["total_hit"] += 1
+            return self._send(200, {"total": STATE["coupon"]["total"]})
         self._send(200, {"ok": True})
 
     do_HEAD = do_GET
@@ -127,6 +142,21 @@ STEP_STOP = {"allow_state_change": True, "flows": [{
         STEP_STEPS[2],
     ]}]}
 
+COUPON_CFG = {"allow_state_change": True, "flows": [{
+    "name": "coupon-stacking", "expect": "allowed",
+    "steps": [
+        {"id": "apply1", "method": "GET", "path": "/coupon/apply",
+         "invariants": [{"op": "count_max", "path": "appliedCoupons",
+                         "value": 1}]},
+        {"id": "apply2", "method": "GET", "path": "/coupon/apply",
+         "on_violation": "continue",
+         "invariants": [{"op": "count_max", "path": "appliedCoupons",
+                         "value": 1, "severity": "HIGH"}]},
+        {"id": "total", "method": "GET", "path": "/coupon/total",
+         "invariants": [{"op": "min", "path": "total", "value": 10,
+                         "severity": "HIGH"}]},
+    ]}]}
+
 
 def run_case(name, mode, cfg, check, want_posts=None):
     global MODE
@@ -134,6 +164,8 @@ def run_case(name, mode, cfg, check, want_posts=None):
     STATE["paid"] = set()
     STATE["posts"] = 0
     STATE["step3"] = 0
+    STATE["coupon"] = {"n": 0, "total": 10}
+    STATE["total_hit"] = 0
     captured.clear()
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
         json.dump(cfg, fh)
@@ -178,6 +210,18 @@ def main():
                  STEP_STOP,
                  lambda c: any("step s2" in t for _s, t, _u in c)
                  and STATE["step3"] == 0),
+        run_case("coupon doubled: step + total findings", "coupon_doubled",
+                 COUPON_CFG,
+                 lambda c: len(c) >= 2
+                 and any("apply2" in t for _s, t, _u in c)
+                 and any("step total" in t for _s, t, _u in c)
+                 and STATE["total_hit"] == 1),
+        run_case("coupon rejected: no finding, total not read",
+                 "coupon_rejected", COUPON_CFG,
+                 lambda c: len(c) == 0 and STATE["total_hit"] == 0),
+        run_case("coupon accepted once: no finding", "coupon_once",
+                 COUPON_CFG,
+                 lambda c: len(c) == 0 and STATE["total_hit"] == 1),
         run_case("gate: allow_state_change=false -> zero POSTs", "fixed", GATED,
                  lambda c: len(c) == 0, want_posts=0),
     ]
