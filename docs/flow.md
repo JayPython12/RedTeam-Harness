@@ -163,6 +163,26 @@ claim, transfer, ...), pairs it with a plausible GET state read (`order-history`
 The draft is inert until reviewed. Change the body/read paths, keep the
 invariant the application must satisfy, then enable the state-change gate.
 
+Live validation (Juice Shop checkout):
+
+```json
+{
+  "allow_state_change": false,
+  "concurrency": 4,
+  "requests": [{
+    "method": "POST",
+    "path": "/rest/basket/6/checkout",
+    "expect_successes": 1,
+    "read": {"method": "GET", "path": "/rest/order-history"},
+    "invariants": [{"op": "delta", "path": "data", "value": 1}]
+  }]
+}
+```
+
+The inferred delta is **1**, not the concurrency (4). Running the approved
+draft produced 4 successes and a `data delta 1` violation, i.e. the invariant
+caught the duplicate-order race rather than passing on it.
+
 ## Safety
 
 - `allow_state_change: true` is mandatory for the module.
