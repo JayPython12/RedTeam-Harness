@@ -144,6 +144,25 @@ The test uses a synthetic coupon endpoint; Juice Shop's coupon codes are
 server-side and were not confirmed live. The sequence and invariant shape are
 the reusable part.
 
+## Race config inference
+
+`race_infer.py` drafts a barrier-synchronized race config from the store:
+
+```bash
+python3 race_infer.py --store output/transactions.db -o race.draft.json
+```
+
+It selects a successful one-shot `POST`/`PUT`/`PATCH` (checkout, redeem,
+claim, transfer, ...), pairs it with a plausible GET state read (`order-history`,
+`balance`, `wallet`, ...), and drafts:
+
+- `expect_successes: 1`
+- `read` + a `delta` invariant (order count +1, balance -1)
+- `allow_state_change: false`
+
+The draft is inert until reviewed. Change the body/read paths, keep the
+invariant the application must satisfy, then enable the state-change gate.
+
 ## Safety
 
 - `allow_state_change: true` is mandatory for the module.

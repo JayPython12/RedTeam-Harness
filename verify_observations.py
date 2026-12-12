@@ -12,6 +12,8 @@ import oracle
 import route_rank
 import object_plan
 import flow_infer
+import race_infer
+import invariant
 
 
 class Resp:
@@ -232,6 +234,41 @@ def main():
                          bool(flows) and
                          flows[0]["steps"][0].get("extract", {}).get("id") == "id"))
     store4.close()
+
+    db5 = Path(d) / "race.db"
+    store5 = transactions.Store(db5)
+    store5.record("POST", "https://app.test/rest/basket/6/checkout", 200,
+                  request_body='{"orderDetails":{"paymentId":1}}',
+                  response_body='{"orderConfirmation":"x"}', source="har",
+                  identity="owner")
+    store5.record("POST", "https://app.test/rest/user/login", 200,
+                  request_body='{"email":"a","password":"b"}',
+                  response_body='{"token":"t"}', source="har")
+    store5.add_routes([
+        {"method": "GET", "path": "/rest/order-history", "params": []},
+        {"method": "GET", "path": "/rest/user/security-question",
+         "params": ["email"]},
+    ])
+    plans = race_infer.build_plans(store5)
+    plan = plans[0] if plans else {}
+    req = (plan.get("requests") or [{}])[0]
+    results.append(check("race inference finds checkout",
+                         plan.get("allow_state_change") is False and
+                         req.get("path") == "/rest/basket/6/checkout"))
+    results.append(check("race inference sets one success",
+                         req.get("expect_successes") == 1))
+    results.append(check("race inference pairs order history",
+                         (req.get("read") or {}).get("path") ==
+                         "/rest/order-history"))
+    results.append(check("race inference drafts delta invariant",
+                         any(i.get("op") == "delta" and i.get("path") == "data"
+                             for i in (req.get("invariants") or []))))
+    results.append(check("invariant delta uses baseline length",
+                         invariant.evaluate(
+                             {"data": [1, 2]},
+                             [{"op": "delta", "path": "data", "value": 1}],
+                             baseline={"body": {"data": [1]}})[0]["ok"]))
+    store5.close()
 
     print("\nRESULT:", "ALL PASS" if all(results) else "FAILURES")
     return 0 if all(results) else 1

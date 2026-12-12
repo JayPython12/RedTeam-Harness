@@ -73,6 +73,19 @@ def evaluate(body, assertions: Iterable[dict], baseline=None) -> List[dict]:
             before = (baseline or {}).get("body") if isinstance(baseline, dict) else baseline
             ok = get_path(before, path) != actual
             reason = "value did not change across the flow"
+        elif op == "delta":
+            before = (baseline or {}).get("body") if isinstance(baseline, dict) else baseline
+            base = get_path(before, path)
+            def metric(v):
+                if _num(v):
+                    return v
+                if isinstance(v, (list, dict, str)):
+                    return len(v)
+                return None
+            am, bm = metric(actual), metric(base)
+            if am is not None and bm is not None and _num(expected):
+                ok = (am - bm) == expected
+            reason = f"expected delta {expected}"
         else:
             reason = f"unknown op: {op}"
 
