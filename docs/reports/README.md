@@ -15,6 +15,9 @@ reviewed, redacted reports and evidence are promoted here. Confirmed findings
 are tagged at the commit that lands the report (`v<X.Y>-<class>`); candidates
 are not tagged and carry `confidence: candidate` in the report.
 
-The current confirmed report is
-[`negative-total-2026-12-12.md`](negative-total-2026-12-12.md) — negative order
-total accepted at checkout (CRITICAL, Juice Shop lab).
+Confirmed reports:
+
+- [`negative-total-2026-12-12.md`](negative-total-2026-12-12.md) — negative
+  order total accepted at checkout (CRITICAL, Juice Shop lab)
+- [`checkout-race-2026-12-12.md`](checkout-race-2026-12-12.md) — concurrent
+  checkout creates duplicate orders (CRITICAL, Juice Shop lab)

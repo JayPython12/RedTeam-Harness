@@ -40,6 +40,8 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data)
 
     def do_GET(self):
+        if self.path.split("?")[0] == "/balance":
+            return self._send(200, {"balance": STATE["balance"]})
         self._send(200, {"ok": True})
 
     do_HEAD = do_GET
@@ -94,6 +96,11 @@ RAW_CFG = {"allow_state_change": True, "concurrency": 8, "sync": "last-byte",
                          "expect_successes": 1}]}
 GATED = {"allow_state_change": False, "concurrency": 8, "requests": [
     {"method": "POST", "path": "/redeem", "expect_successes": 1}]}
+INV_CFG = {"allow_state_change": True, "concurrency": 2, "requests": [{
+    "method": "POST", "path": "/redeem", "expect_successes": 1,
+    "read": {"method": "GET", "path": "/balance"},
+    "invariants": [{"op": "min", "path": "balance", "value": 0,
+                    "severity": "HIGH"}]}]}
 
 
 class FakeResponse:
@@ -136,6 +143,12 @@ def main():
                  lambda c: len(c) == 0),
         run_case("vulnerable: last-byte sync -> CRITICAL", "vuln", RAW_CFG,
                  lambda c: any(s == "CRITICAL" and "Race condition" in t
+                               for s, t, _ in c)),
+        run_case("fixed: state invariant holds after race", "fixed", INV_CFG,
+                 lambda c: len(c) == 0),
+        run_case("vulnerable: state invariant violated after race", "vuln",
+                 INV_CFG,
+                 lambda c: any(s == "HIGH" and "Race invariant" in t
                                for s, t, _ in c)),
     ]
     print(f"[{'PASS' if html_ok else 'FAIL'}] HTML catch-all is not a race success")

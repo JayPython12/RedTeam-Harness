@@ -36,6 +36,8 @@ from urllib.parse import urljoin, urlparse
 import requests
 from requests.packages.urllib3.exceptions import InsecureRequestWarning
 
+import invariant
+
 try:
     from modules._differential import probe_reachable, unreachable_report
 except ImportError:  # direct execution from modules/
@@ -160,6 +162,23 @@ def _success(status, text, spec):
     return True
 
 
+def _read_state(base, read, headers):
+    path = read.get("path") or "/"
+    url = path if path.startswith(("http://", "https://")) else urljoin(base, path)
+    hdrs = dict(headers or {})
+    hdrs.update(read.get("headers") or {})
+    try:
+        r = requests.session().request(
+            str(read.get("method") or "GET").upper(), url, headers=hdrs,
+            timeout=15, verify=False, allow_redirects=False)
+    except Exception:  # noqa: BLE001
+        return None, {}
+    try:
+        return url, r.json()
+    except Exception:  # noqa: BLE001
+        return url, {}
+
+
 def run(targets: List[str], auth_token: str = None, race: str = None):
     if not race:
         print("[SKIP] race_engine: no --race config", flush=True)
@@ -190,6 +209,12 @@ def run(targets: List[str], auth_token: str = None, race: str = None):
             headers = dict(spec.get("headers") or {})
             if auth_token:
                 headers.setdefault("Authorization", f"Bearer {auth_token}")
+
+            read_spec = spec.get("read") or cfg.get("read")
+            invariants = spec.get("invariants") or cfg.get("invariants") or []
+            baseline = None
+            if read_spec and invariants:
+                _, baseline = _read_state(base, read_spec, headers)
 
             sync = spec.get("sync") or cfg.get("sync") or "barrier"
             results = []
@@ -231,6 +256,18 @@ def run(targets: List[str], auth_token: str = None, race: str = None):
             else:
                 print(f"[*] race_engine: {label}: {len(successes)} success(es) "
                       f"(expected <= {expected})", flush=True)
+
+            if read_spec and invariants:
+                read_url, after = _read_state(base, read_spec, headers)
+                results_inv = invariant.evaluate(
+                    after, invariants, baseline={"body": baseline})
+                for v in invariant.violations(results_inv):
+                    finding(v.get("severity", "HIGH"),
+                            f"Race invariant violated: {label}",
+                            read_url or url,
+                            f"{v['path']} {v['op']} {v['expected']}; "
+                            f"actual={v['actual']} ({v['reason']})",
+                            json.dumps(after)[:300])
 
     return FINDINGS
 

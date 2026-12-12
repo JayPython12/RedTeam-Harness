@@ -1,0 +1,1 @@
+{"allow_state_change": true, "concurrency": 4, "requests": [{"method": "POST", "path": "/rest/basket/6/checkout", "body": {"couponData": null, "orderDetails": {"paymentId": 1, "addressId": 7, "deliveryMethodId": 1}}, "expect_successes": 1}]}

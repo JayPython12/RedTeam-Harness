@@ -1,0 +1,43 @@
+
+[1;31m
+ ██████╗ ███████╗██████╗ ████████╗███████╗ █████╗ ███╗   ███╗
+ ██╔══██╗██╔════╝██╔══██╗╚══██╔══╝██╔════╝██╔══██╗████╗ ████║
+ ██████╔╝█████╗  ██║  ██║   ██║   █████╗  ███████║██╔████╔██║
+ ██╔══██╗██╔══╝  ██║  ██║   ██║   ██╔══╝  ██╔══██║██║╚██╔╝██║
+ ██║  ██║███████╗██████╔╝   ██║   ███████╗██║  ██║██║ ╚═╝ ██║
+ ╚═╝  ╚═╝╚══════╝╚═════╝    ╚═╝   ╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝
+[0m
+ [1;33mWeb / API / DeFi Red Team Harness[0m
+ [0;37mFor authorized pentesting only. Use responsibly.[0m
+
+[SCOPE] engagement=local-owasp-labs in_scope=['127.0.0.1'] exclude=(none) window=(unbounded) headers=(none) max_rps=5.0 allow_private=True assessment=(unspecified)
+[TOOLS] 62 tools (6 dangerous) sha256=c88cbba3bc406278...
+[1;32m[*] Targets:[0m http://127.0.0.1:3000
+[1;32m[*] Modules:[0m race_engine
+[1;32m[*] Output:[0m  /tmp/opencode/labs/race-checkout
+[1;32m[*] Start:[0m   2026-12-12 06:39 UTC
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] RACE_ENGINE[0m
+[0;37mConcurrency TOCTOU/double-spend (barrier burst, success invariant)[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=race_engine budget=300s
+[1;31m[CRITICAL][0m Race condition: 4 successes, expected 1 (POST /rest/basket/6/checkout) :: 4 concurrent requests; invariant violated
+[0;37m[MODULE OK][0m race_engine completed in 1.7s
+
+[1;32m[COVERAGE][0m 3 paths (1 vulnerable) -> /tmp/opencode/labs/race-checkout/coverage.json
+
+[1;32m════════════════════════════════════════════════════════════[0m
+[1;32m SCAN COMPLETE[0m  (1.7s)
+[1;32m════════════════════════════════════════════════════════════[0m
+  [1;31mCRITICAL[0m: 1
+
+  Total: 1 findings across 1 target(s)
+[CORPUS] 4 transaction(s), 0 discovered-but-untested, 0 cross-role object(s)
+[EXPOSURE] not scored: known weight 30% is below the 50% floor; missing evidence is not safety
+
+[1;32m[REPORT][0m
+  JSON: /tmp/opencode/labs/race-checkout/reports/findings_20261212_063905.json
+  MD:   /tmp/opencode/labs/race-checkout/reports/report_20261212_063905.md
+  PATHS: /tmp/opencode/labs/race-checkout/reports/attack_paths_20261212_063905.json (1)
+  THREAT: /tmp/opencode/labs/race-checkout/reports/threat_model_20261212_063905.json
