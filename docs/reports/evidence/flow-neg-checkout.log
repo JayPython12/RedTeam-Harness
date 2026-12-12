@@ -1,0 +1,43 @@
+
+[1;31m
+ ██████╗ ███████╗██████╗ ████████╗███████╗ █████╗ ███╗   ███╗
+ ██╔══██╗██╔════╝██╔══██╗╚══██╔══╝██╔════╝██╔══██╗████╗ ████║
+ ██████╔╝█████╗  ██║  ██║   ██║   █████╗  ███████║██╔████╔██║
+ ██╔══██╗██╔══╝  ██║  ██║   ██║   ██╔══╝  ██╔══██║██║╚██╔╝██║
+ ██║  ██║███████╗██████╔╝   ██║   ███████╗██║  ██║██║ ╚═╝ ██║
+ ╚═╝  ╚═╝╚══════╝╚═════╝    ╚═╝   ╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝
+[0m
+ [1;33mWeb / API / DeFi Red Team Harness[0m
+ [0;37mFor authorized pentesting only. Use responsibly.[0m
+
+[SCOPE] engagement=local-owasp-labs in_scope=['127.0.0.1'] exclude=(none) window=(unbounded) headers=(none) max_rps=5.0 allow_private=True assessment=(unspecified)
+[TOOLS] 62 tools (6 dangerous) sha256=c88cbba3bc406278...
+[1;32m[*] Targets:[0m http://127.0.0.1:3000
+[1;32m[*] Modules:[0m flow_engine
+[1;32m[*] Output:[0m  /tmp/opencode/labs/flow-neg-checkout
+[1;32m[*] Start:[0m   2026-12-12 05:53 UTC
+
+[1;36m────────────────────────────────────────────────────────────[0m
+[1;36m[MODULE] FLOW_ENGINE[0m
+[0;37mStateful business-logic flows: skip/mutate/replay invariants[0m
+[1;36m────────────────────────────────────────────────────────────[0m
+[DEBUG] run_one called: name=flow_engine budget=300s
+[1;31m[CRITICAL][0m Invariant violated: negative-quantity-checkout (baseline) :: data.0.totalPrice min 0; actual=-1 (expected >= 0)
+[0;37m[MODULE OK][0m flow_engine completed in 1.0s
+
+[1;32m[COVERAGE][0m 7 paths (1 vulnerable) -> /tmp/opencode/labs/flow-neg-checkout/coverage.json
+
+[1;32m════════════════════════════════════════════════════════════[0m
+[1;32m SCAN COMPLETE[0m  (1.1s)
+[1;32m════════════════════════════════════════════════════════════[0m
+  [1;31mCRITICAL[0m: 1
+
+  Total: 1 findings across 1 target(s)
+[CORPUS] 8 transaction(s), 0 discovered-but-untested, 0 cross-role object(s)
+[EXPOSURE] not scored: known weight 0% is below the 50% floor; missing evidence is not safety
+
+[1;32m[REPORT][0m
+  JSON: /tmp/opencode/labs/flow-neg-checkout/reports/findings_20261212_055356.json
+  MD:   /tmp/opencode/labs/flow-neg-checkout/reports/report_20261212_055356.md
+  PATHS: /tmp/opencode/labs/flow-neg-checkout/reports/attack_paths_20261212_055356.json (0)
+  THREAT: /tmp/opencode/labs/flow-neg-checkout/reports/threat_model_20261212_055356.json

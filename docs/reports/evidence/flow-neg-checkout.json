@@ -1,0 +1,26 @@
+{
+  "allow_state_change": true,
+  "flows": [{
+    "name": "negative-quantity-checkout",
+    "expect": "allowed",
+    "steps": [
+      {"id": "address", "method": "POST", "path": "/api/Addresss",
+       "body": {"FullName": "Rt Test", "MobileNum": "1234567890",
+                "ZipCode": "12345", "StreetAddress": "1 Test St",
+                "City": "Testville", "State": "TS", "Country": "US"},
+       "extract": {"address": "data.id"}},
+      {"id": "add", "method": "POST", "path": "/api/BasketItems",
+       "body": {"BasketId": 6, "ProductId": 1, "quantity": 1},
+       "extract": {"item": "data.id"}},
+      {"id": "neg", "method": "PUT", "path": "/api/BasketItems/{item}",
+       "body": {"quantity": -1}},
+      {"id": "checkout", "method": "POST", "path": "/rest/basket/6/checkout",
+       "body": {"couponData": null, "orderDetails": {"paymentId": 1,
+                "addressId": "{address}", "deliveryMethodId": 1}}},
+      {"id": "orders", "method": "GET", "path": "/rest/order-history"}
+    ],
+    "invariants": [
+      {"op": "min", "path": "data.0.totalPrice", "value": 0, "severity": "CRITICAL"}
+    ]
+  }]
+}
