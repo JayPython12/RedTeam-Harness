@@ -78,6 +78,37 @@ contract SafeVault is Initializable {
 }
 """
 
+VAULT_FIRST = """// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+contract InflationVault {
+    mapping(address => uint256) public balanceOf;
+    uint256 internal _totalSupply;
+    uint256 public totalAssets;
+    function totalSupply() public view returns (uint256) { return _totalSupply; }
+    function deposit(uint256 amount) external {
+        uint256 toMint = totalSupply() == 0 ? amount : amount * totalSupply() / totalAssets;
+        _totalSupply += toMint;
+        balanceOf[msg.sender] += toMint;
+    }
+}
+"""
+
+SAFE_INFLATION = """// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+contract SafeInflationVault {
+    uint256 internal _totalSupply;
+    uint256 public totalAssets;
+    uint256 public constant decimalsOffset = 3;
+    function totalSupply() public view returns (uint256) { return _totalSupply; }
+    function deposit(uint256 amount) external {
+        uint256 toMint = totalSupply() == 0
+            ? amount * 10 ** decimalsOffset
+            : amount * totalSupply() / totalAssets;
+        _totalSupply += toMint;
+    }
+}
+"""
+
 RUST = """use anchor_lang::prelude::*;
 #[derive(Accounts)]
 pub struct Deposit<'info> {
@@ -108,6 +139,8 @@ def main():
             "config.env": ENV,
             "Vault.sol": SOL,
             "SafeVault.sol": SOL_SAFE,
+            "InflationVault.sol": VAULT_FIRST,
+            "SafeInflationVault.sol": SAFE_INFLATION,
             "program.rs": RUST,
         }
         for name, content in files.items():
@@ -142,6 +175,9 @@ def main():
             any("Token-2022 transfer fee" in t for t in titles),
             any("requested, not received" in t for t in titles),
             any("first-depositor inflation" in t for t in titles),
+            any("First deposit mints 1:1" in t for t in titles),
+            not any("First deposit mints 1:1" in t
+                    for t in titles_in("SafeInflationVault.sol")),
             any("share supply is zero" in t for t in titles),
             any("skip the pause check" in t for t in titles),
             # Solana / Anchor

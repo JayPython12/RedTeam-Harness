@@ -49,6 +49,13 @@ SEL_TOTAL_SUPPLY = "0x18160ddd"
 SEL_SYMBOL = "0x95d89b41"
 SEL_ORACLE = "0x7dc0d1d0"
 SEL_AGGREGATOR = "0x245a7bfc"
+# ERC-4626 / vault first-deposit surface
+SEL_ASSET = "0x38d52e0f"
+SEL_UNDERLYING = "0x6f307dc3"
+SEL_DEPOSIT = "0xb6b55f25"       # deposit(uint256)
+SEL_DEPOSIT2 = "0x6e553f65"      # deposit(uint256,address)
+SEL_MINT = "0xa0712d68"          # mint(uint256)
+SEL_CONVERT_TO_SHARES = "0xc6e6f592"  # convertToShares(uint256)
 
 DEFAULT_MAX_ORACLE_AGE = 3600
 
@@ -384,6 +391,42 @@ def check_allowance(token, holder, spender, rpc_url, session):
 # Orchestration
 # ─────────────────────────────────────────────────────────
 
+def check_unseeded_vault(address, rpc_url, session):
+    """Read-only first-depositor candidate check for an empty vault.
+
+    An empty vault that exposes an asset/underlying and a deposit/mint/
+    convertToShares surface is the classic inflation target: a 1-wei first
+    deposit plus a donation can make the next depositor mint zero shares.
+    This emits a candidate; confirmation requires a fork PoC.
+    """
+    data = eth_call(rpc_url, address, SEL_TOTAL_SUPPLY, session)
+    if not data or len(data) < 64:
+        return False
+    total = _word(data, 0)
+    if total != 0:
+        return False
+    code = get_code(rpc_url, address, session)
+    if not code or code in ("0x", "0x0"):
+        return False
+    body = code.lower()
+    has_asset = SEL_ASSET[2:] in body or SEL_UNDERLYING[2:] in body
+    has_deposit = any(
+        sel[2:] in body for sel in
+        (SEL_DEPOSIT, SEL_DEPOSIT2, SEL_MINT, SEL_CONVERT_TO_SHARES)
+    )
+    if not (has_asset and has_deposit):
+        return False
+    finding(
+        "MEDIUM",
+        "Unseeded vault: first-depositor inflation candidate",
+        f"{rpc_url}#{address}",
+        "totalSupply=0 with deposit/asset surfaces; test a 1-wei first "
+        "deposit plus a donation on a fork before reporting.",
+        f"totalSupply={total} asset_surface={has_asset} deposit_surface={has_deposit}",
+    )
+    return True
+
+
 def audit_onchain(address, rpc_url, session, holder=None, spender=None,
                   max_age=None):
     if not address or not address.startswith("0x") or len(address) != 42:
@@ -401,6 +444,7 @@ def audit_onchain(address, rpc_url, session, holder=None, spender=None,
             check_oracle(oracle, rpc_url, session, max_age)
     check_access_control(address, rpc_url, session,
                          upgradeable=bool(proxy.get("implementation")))
+    check_unseeded_vault(address, rpc_url, session)
     check_allowance(address, holder or os.environ.get("DEFI_HOLDER"),
                     spender or os.environ.get("DEFI_SPENDER"),
                     rpc_url, session)

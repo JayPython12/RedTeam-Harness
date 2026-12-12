@@ -114,9 +114,10 @@ implementation is not the in-scope 0.8.26 code.
 
 | Deployment | Code version | Example | Notes |
 |---|---|---|---|
-| Ethereum `convex_ibEUR`/`convex_pBTC` | 0.5.16 | `0x8AA0…` | older, likely out of scope |
+| Ethereum `convex_ibEUR`/`convex_pBTC` | 0.5.16 | `0x8AA0…`/`0xc7fc…` | older, likely out of scope |
 | Ethereum active vaults | 0.6.12 | impl `0x0de5…` | deployed, not repo current |
-| Arbitrum zero-supply vaults | 0.6.12 | `0x6476…` | live Harvest vault; 0.6.12 code is in the in-scope Polygon repo |
+| Arbitrum zero-supply vaults | 0.6.12 | `0x6476…`, `0x57E6…`, `0xF053…` (3) | live Harvest vaults; 0.6.12 code is in the in-scope Polygon repo; all `depositArbCheck=true` |
+| Polygon zero-supply vaults | 0.6.12 | none found (30 vaults scanned) | scan 2026-12-12 |
 | Arbitrum active 0.8.26 vaults | 0.8.26 | impl `0x3508…`/`0x3eC0…`/`0x22F6…` | all seeded; no zero-supply one |
 | Arbitrum factory deployment | 0.8.26 | `VaultFactory 0x61d5…` | next deployment is vulnerable; proven on a fork |
 

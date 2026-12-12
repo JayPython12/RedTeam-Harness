@@ -26,13 +26,14 @@ IMPL = "0x" + "d" * 40
 OWNER = "0x" + "e" * 40
 HOLDER = "0x" + "1" * 40
 SPENDER = "0x" + "2" * 40
+VAULT = "0x" + "f" * 40
 
 SLOT_IMPL = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc"
 SLOT_ADMIN = "0xb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103"
 SLOT_BEACON = "0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50"
 
 MODE = {"oracle": "healthy", "proxy": "normal", "allowance": "infinite",
-        "accounts": []}
+        "accounts": [], "vault_supply": 0}
 
 
 def word(value):
@@ -78,12 +79,21 @@ def call_result(to, data):
         if selector == "0x95d89b41":
             return abi_string("TKN")
         return "0x"
+    if to.lower() == VAULT.lower():
+        if selector == "0x18160ddd":
+            return word(MODE.get("vault_supply", 0))
+        if selector in ("0x38d52e0f", "0x6f307dc3"):
+            return addr_word(TOKEN)
+        return "0x"
     return "0x"
 
 
 def code_result(address):
     if MODE["proxy"] == "uninitialized" and address.lower() == PROXY.lower():
         return "0x6000"
+    if address.lower() == VAULT.lower():
+        # asset() + deposit(uint256) selectors embedded in runtime code
+        return "0x6000600038d52e0f60006000b6b55f25"
     if address.lower() in (IMPL.lower(), PROXY.lower(), TOKEN.lower(),
                             AGGREGATOR.lower()):
         return "0x60006000"
@@ -191,6 +201,21 @@ def main():
                                     holder=HOLDER, spender=SPENDER),
         lambda c: any("infinite erc-20 allowance" in t.lower()
                       for _, t, *_ in c)))
+
+    MODE.update({"oracle": "healthy", "proxy": "normal",
+                 "allowance": "infinite", "accounts": [], "vault_supply": 0})
+    results.append(run_case(
+        "unseeded vault: first-depositor candidate",
+        lambda url: D.check_unseeded_vault(VAULT, url, requests.Session()),
+        lambda c: any(s == "MEDIUM" and "first-depositor" in t.lower()
+                      for s, t, *_ in c)))
+
+    MODE.update({"oracle": "healthy", "proxy": "normal",
+                 "allowance": "infinite", "accounts": [], "vault_supply": 1})
+    results.append(run_case(
+        "funded vault: no first-depositor finding",
+        lambda url: D.check_unseeded_vault(VAULT, url, requests.Session()),
+        lambda c: len(c) == 0))
 
     MODE.update({"oracle": "healthy", "proxy": "uninitialized",
                  "allowance": "infinite", "accounts": []})

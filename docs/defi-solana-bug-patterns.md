@@ -18,7 +18,7 @@ reproducible transaction.
 | 8 | Withdraw skips the deposit minimum | `defi-accounting` | manual | Review every entrypoint that moves value, not just `deposit`. |
 | 9 | Requested amount booked, not received | `defi-accounting` | `sol-requested-not-received` | Flags `transferFrom(...amount)` plus `+= amount` when no balance delta is measured (fee-on-transfer/rebasing tokens). |
 | 10 | Rewards added at 0 share supply | `defi-accounting` | `sol-reward-zero-supply` | Flags reward-rate updates in a file that uses `totalSupply` without a zero-supply guard. |
-| 11 | First depositor inflates the price | `defi-accounting` | `sol-first-depositor` | Flags share conversion without virtual shares / offset / dead shares. |
+| 11 | First depositor inflates the price | `defi-accounting` | `sol-first-deposit-mint`, `sol-first-depositor`, `defi_depth.check_unseeded_vault` | Flags `totalSupply()==0` 1:1 first mints and unseeded on-chain vaults; confirm with `examples/labs/defi-foundry/test/LiveVaultFork.t.sol`. |
 | 12 | 1-token donation breaks strict equality | `defi-accounting` | `sol-donation-equality` | Flags `==`/`!=` comparisons against `address(this).balance` or `balanceOf(address(this))`. |
 | 13 | Closed token account blocks settlement | `solana-account` | `rs-close-account` | Flags `close_account`; recreate/verify the ATA or pin the destination. |
 | 14 | `min_out` set to 0 | `defi-slippage` | `sol-minout-zero` | Flags `minOut`/`amountOutMin`/`minReturn` assigned 0 or passed as `: 0`. |
