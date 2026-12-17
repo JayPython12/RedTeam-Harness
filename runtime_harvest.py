@@ -69,9 +69,20 @@ def route_from_request(base_host, method, url, post_data=None,
     """Pure conversion used by the browser pass and by tests."""
     if resource_type not in ("xhr", "fetch", "websocket", "document"):
         return None
-    path = _clean_path(url, base_host)
-    if not path:
-        return None
+    host = (urlparse(url).hostname or "")
+    if host != base_host:
+        # Same-site API hosts (api.example.com for app.example.com) are
+        # legitimate runtime surfaces. Keep the absolute URL so modules can
+        # replay it; the scope guard still decides whether it is allowed.
+        if not host.endswith("." + base_host):
+            return None
+        path = url
+        if path.startswith(("http://", "https://")):
+            path = path.split("#")[0]
+    else:
+        path = _clean_path(url, base_host)
+        if not path:
+            return None
     raw_path, _, query = path.partition("?")
     params = {k for k, _v in parse_qsl(query, keep_blank_values=True)}
     for m in PLACEHOLDER_RE.finditer(raw_path):
