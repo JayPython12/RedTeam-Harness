@@ -850,6 +850,39 @@ manifests), OpenAPI, GraphQL and sitemaps into `endpoints.txt`, `routes.json`
 `graphql_fields.json`. `triage.py` deduplicates and writes one candidate report
 per finding plus a summary; every report is stamped for manual verification.
 
+### DeFi incident training (2025-2026)
+
+The harness can ingest public incident/PoC repositories into a **metadata-only**
+corpus and a set of distilled skills:
+
+```bash
+# 1. clone the upstreams outside the harness (default path)
+git clone --depth 1 https://github.com/Zero-Defense-Labs/DeFiHackLabs \
+  /tmp/opencode/defi_training/repos/DeFiHackLabs
+git clone --depth 1 https://github.com/kismp123/DeFi-Security-Incident \
+  /tmp/opencode/defi_training/repos/DeFi-Security-Incident
+git clone --depth 1 https://github.com/BenBktech/learn-evm-attacks \
+  /tmp/opencode/defi_training/repos/learn-evm-attacks
+
+# 2. ingest only 2025-2026 (default) and generate the corpus + skills
+python3 defi_training.py ingest --repos /tmp/opencode/defi_training/repos
+python3 defi_training.py stats
+python3 verify_defi_training.py
+
+# 3. route a task hint to a skill
+python3 skills/defi/route.py --hint "oracle manipulation in a lending vault"
+```
+
+Outputs: `knowledge/defi_training/incidents.jsonl` (metadata only),
+`stats.json`, `solidity_rules.json`, `SOURCES.md`, and
+`skills/defi/<class>/SKILL.md` (20 classes). The derived Solidity rules are
+also in `src_audit.py` (`sol-*`). Use `--since/--until` to change the year
+window.
+
+Two upstreams have **no licence**; the corpus stores facts/paths only and the
+skills are written by us. Do not paste upstream PoCs into the harness; link to
+them in the report.
+
 ## Identity model
 
 Every authenticated module (`authz`, `graphql_authz`, `openapi_drive`) shares

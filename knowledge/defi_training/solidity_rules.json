@@ -1,0 +1,207 @@
+[
+  {
+    "id": "sol-tx-origin-auth",
+    "title": "Authorization uses tx.origin",
+    "severity": "HIGH",
+    "cwe": "CWE-287",
+    "pattern": "\\b(?:require|if)\\s*\\([^;]*\\btx\\.origin\\b",
+    "note": "Phishing/contract intermediary bypass; use msg.sender + roles.",
+    "requires": [
+      "\\b(?:onlyOwner|require|if)\\b"
+    ],
+    "absent": [],
+    "unless": "^\\s*//"
+  },
+  {
+    "id": "sol-delegatecall-data",
+    "title": "delegatecall with caller-supplied calldata",
+    "severity": "HIGH",
+    "cwe": "CWE-829",
+    "pattern": "\\.delegatecall\\s*\\(\\s*(?:_?data|calldata|payload|_payload|abi\\.encode)",
+    "note": "Target/selector must be immutable or allowlisted; never forward user calldata.",
+    "requires": [
+      "\\.delegatecall\\s*\\("
+    ],
+    "absent": [
+      "\\bimmutable\\b",
+      "allowlist|whitelist"
+    ],
+    "unless": "^\\s*//"
+  },
+  {
+    "id": "sol-arbitrary-call-data",
+    "title": "Raw call with caller-supplied calldata",
+    "severity": "HIGH",
+    "cwe": "CWE-829",
+    "pattern": "\\.call\\s*(?:\\{[^;]*\\}\\s*)?\\(\\s*(?:_?data|calldata|payload|_payload)\\b",
+    "note": "Allowlist target+selector or verify msg.sender before forwarding.",
+    "requires": [
+      "\\.call\\s*\\("
+    ],
+    "absent": [
+      "allowlist|whitelist"
+    ],
+    "unless": "^\\s*//"
+  },
+  {
+    "id": "sol-spot-reserve-price",
+    "title": "Price from AMM spot reserves / slot0",
+    "severity": "HIGH",
+    "cwe": "CWE-682",
+    "pattern": "\\b(?:getReserves\\s*\\(|slot0\\s*\\(|balanceOf\\s*\\(\\s*(?:pair|pool)\\b)",
+    "note": "Flash-manipulable; use a long TWAP or Chainlink + heartbeat.",
+    "requires": [
+      "\\b(?:price|oracle|quote|reserve)\\b"
+    ],
+    "absent": [
+      "twap|observe\\s*\\(|consult\\s*\\("
+    ],
+    "unless": "^\\s*//"
+  },
+  {
+    "id": "sol-ecrecover-manual",
+    "title": "Manual ecrecover without domain separation",
+    "severity": "HIGH",
+    "cwe": "CWE-347",
+    "pattern": "\\becrecover\\s*\\(",
+    "note": "Use EIP-712 + nonce + deadline; check low-s; bind chainId/contract.",
+    "requires": [
+      "\\becrecover\\s*\\("
+    ],
+    "absent": [
+      "EIP712|DOMAIN_SEPARATOR|toTypedDataHash|SignatureChecker"
+    ],
+    "unless": "^\\s*//"
+  },
+  {
+    "id": "sol-permit-no-nonce",
+    "title": "Permit/signature path without a consumed nonce",
+    "severity": "MEDIUM",
+    "cwe": "CWE-347",
+    "pattern": "\\bpermit\\s*\\(",
+    "note": "Consume a per-signer nonce and enforce a deadline.",
+    "requires": [
+      "\\bpermit\\s*\\("
+    ],
+    "absent": [
+      "nonces?\\s*\\(|_useNonce|deadline"
+    ],
+    "unless": "^\\s*//"
+  },
+  {
+    "id": "sol-flashloan-callback-unauth",
+    "title": "Flash-loan callback does not verify the initiator",
+    "severity": "HIGH",
+    "cwe": "CWE-287",
+    "pattern": "\\b(?:onFlashLoan|executeOperation|receiveFlashLoan|uniswapV3FlashCallback)\\s*\\(",
+    "note": "Require initiator == address(this) and the expected pool.",
+    "requires": [
+      "\\b(?:onFlashLoan|executeOperation|receiveFlashLoan|uniswapV3FlashCallback)\\b"
+    ],
+    "absent": [
+      "initiator\\s*==|msg\\.sender\\s*==|onlyPool|require\\s*\\(\\s*_?initiator"
+    ],
+    "unless": "^\\s*//"
+  },
+  {
+    "id": "sol-rounding-before-mul",
+    "title": "Division before multiplication (precision loss)",
+    "severity": "MEDIUM",
+    "cwe": "CWE-682",
+    "pattern": "\\b\\w+\\s*/\\s*\\w+\\s*\\*",
+    "note": "Reorder or use mulDiv with an explicit rounding direction.",
+    "requires": [
+      "\\b(?:shares|assets|amount|price|fee)\\b"
+    ],
+    "absent": [
+      "mulDiv|Rounding\\."
+    ],
+    "unless": "^\\s*//"
+  },
+  {
+    "id": "sol-unchecked-balance-math",
+    "title": "Unchecked arithmetic around balances",
+    "severity": "MEDIUM",
+    "cwe": "CWE-190",
+    "pattern": "\\bunchecked\\s*\\{",
+    "note": "Only safe when an invariant bounds the operands; document it.",
+    "requires": [
+      "\\bunchecked\\s*\\{"
+    ],
+    "absent": [],
+    "unless": "^\\s*//"
+  },
+  {
+    "id": "sol-erc20-return-ignored",
+    "title": "ERC-20 transfer return value ignored",
+    "severity": "LOW",
+    "cwe": "CWE-252",
+    "pattern": "\\bIERC20\\([^)]*\\)\\.transfer(?:From)?\\s*\\(",
+    "note": "Use SafeERC20 or check the boolean; non-standard tokens return false.",
+    "requires": [
+      "\\bIERC20\\("
+    ],
+    "absent": [
+      "SafeERC20|safeTransfer"
+    ],
+    "unless": "^\\s*//"
+  },
+  {
+    "id": "sol-timestamp-randomness",
+    "title": "Block attributes used as randomness",
+    "severity": "MEDIUM",
+    "cwe": "CWE-330",
+    "pattern": "\\b(?:block\\.timestamp|blockhash|prevrandao)\\b[^;]*(?:%|keccak256)",
+    "note": "Validator-influenceable; use a commit-reveal or VRF.",
+    "requires": [
+      "\\b(?:block\\.timestamp|blockhash|prevrandao)\\b"
+    ],
+    "absent": [
+      "VRF|commitReveal|commit_reveal"
+    ],
+    "unless": "^\\s*//"
+  },
+  {
+    "id": "sol-selldestruct",
+    "title": "selfdestruct present",
+    "severity": "HIGH",
+    "cwe": "CWE-284",
+    "pattern": "\\bselfdestruct\\s*\\(",
+    "note": "Removes code and can force-send ETH; confirm access control and intent.",
+    "requires": [
+      "\\bselfdestruct\\s*\\("
+    ],
+    "absent": [],
+    "unless": "^\\s*//"
+  },
+  {
+    "id": "sol-health-before-transfer",
+    "title": "Health check before the collateral transfer",
+    "severity": "LOW",
+    "cwe": "CWE-696",
+    "pattern": "\\bfunction\\s+(?:liquidate|withdraw|borrow)\\w*\\s*\\(",
+    "note": "Re-check health after the state change; a 1-wei action can create bad debt.",
+    "requires": [
+      "\\b(?:health|ltv|liquidationThreshold)\\b"
+    ],
+    "absent": [
+      "_checkHealth|healthAfter|validateHealth"
+    ],
+    "unless": "^\\s*//"
+  },
+  {
+    "id": "sol-oracle-decimal-mix",
+    "title": "Price feed decimals mixed with token decimals",
+    "severity": "LOW",
+    "cwe": "CWE-681",
+    "pattern": "\\b(?:1e8|10\\s*\\*\\*\\s*8|1e18|10\\s*\\*\\*\\s*18)\\b",
+    "note": "Normalise the feed decimals and the token decimals explicitly.",
+    "requires": [
+      "\\b(?:price|oracle|getPrice)\\b"
+    ],
+    "absent": [
+      "decimals\\(\\)|1e8\\s*\\*\\*|10\\s*\\*\\*\\s*decimals"
+    ],
+    "unless": "^\\s*//"
+  }
+]

@@ -1,6 +1,8 @@
 name: defi-web3
 description: DeFi and Web3 API assessment. Signature, replay and oracle checks
   are protocol-agnostic and only run against authorized deployments.
+# Incident-class skills (2025-2026): skills/defi/README.md
+# Corpus + derived rules: knowledge/defi_training/, defi_training.py, src_audit.py
 frameworks: [OWASP-API-Top10-2023, MITRE-ATTACK, WSTG]
 phases:
   - name: Reconnaissance

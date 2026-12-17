@@ -1,0 +1,4 @@
+# Keep the raw upstream clones out of the harness.
+repos/
+*.sol
+*.pdf

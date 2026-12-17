@@ -1,0 +1,54 @@
+{
+  "total": 292,
+  "by_class": {
+    "business-logic": 160,
+    "access-control": 34,
+    "oracle-price-manipulation": 33,
+    "flashloan": 26,
+    "liquidation-bad-debt": 21,
+    "dos": 19,
+    "unchecked-input": 19,
+    "arbitrary-call": 17,
+    "rounding-precision": 14,
+    "token-mechanics": 14,
+    "donation-inflation": 11,
+    "delegatecall": 8,
+    "bridge": 7,
+    "governance": 6,
+    "slippage": 6,
+    "signature-replay": 5,
+    "private-key": 5,
+    "reentrancy": 5,
+    "mev-sandwich": 4,
+    "initialization": 1
+  },
+  "by_source": {
+    "DeFi-Security-Incident": 178,
+    "DeFiHackLabs": 107,
+    "learn-evm-attacks": 7
+  },
+  "by_year": {
+    "2025": 220,
+    "2026": 72
+  },
+  "by_chain": {
+    "bsc": 84,
+    "ethereum": 82,
+    "base": 19,
+    "arbitrum": 13,
+    "sui": 3,
+    "zksync": 2,
+    "solana": 2,
+    "linea": 2,
+    "starknet": 1,
+    "sonic": 1,
+    "pulsechain": 1,
+    "optimism": 1,
+    "sagaevm": 1,
+    "multi-chain": 1,
+    "stellar": 1,
+    "t.e.a.m": 1,
+    "polygon": 1
+  },
+  "multi_class": 89
+}
