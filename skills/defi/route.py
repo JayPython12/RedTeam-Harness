@@ -23,6 +23,23 @@ sys.path.insert(0, ROOT)
 
 from modules import defi_incidents as di  # noqa: E402
 
+# Hand-authored field lessons (not part of the incident corpus).
+FIELD_LESSONS = [
+    ("offchain-auth", "skills/defi/offchain-auth/SKILL.md",
+     re.compile(r"txdatahash|txdata|digest|eip.?712|signature|replay|"
+                r"fork|threshold|rpc.?key|alchemy|infura|tenderly|"
+                r"origin|user_address|bola|websocket|auth.?parity|"
+                r"safe|perps|control.?api", re.I)),
+]
+
+
+def _field_lessons(hint):
+    out = []
+    for name, path, pat in FIELD_LESSONS:
+        if pat.search(hint or "") and os.path.isfile(os.path.join(ROOT, path)):
+            out.append({"name": name, "skill": path})
+    return out
+
 
 def _stats():
     path = os.path.join(ROOT, "knowledge", "defi_training", "stats.json")
@@ -76,6 +93,7 @@ def main(argv=None):
 
     stats = _stats()
     ranked = score(args.hint, stats)[: max(1, args.limit)]
+    lessons = _field_lessons(args.hint)
     if not ranked:
         fallback = ["business-logic", "access-control"]
         ranked = [(0.0, c, stats.get("by_class", {}).get(c, 0))
@@ -84,22 +102,26 @@ def main(argv=None):
             print(json.dumps({"fallback": True, "route": [
                 {"class": c, "count": n,
                  "skill": f"skills/defi/{c}/SKILL.md"} for _, c, n in ranked
-            ]}, indent=2))
+            ], "field_lessons": lessons}, indent=2))
         else:
             print("route: none-of-the-above; start with:")
             for _, c, n in ranked:
                 print(f"  {c} ({n}) -> skills/defi/{c}/SKILL.md")
+            for item in lessons:
+                print(f"  field lesson: {item['name']} -> {item['skill']}")
         return 0
 
     if args.json:
         print(json.dumps({"fallback": False, "route": [
             {"class": c, "count": n, "score": round(s, 2),
              "skill": f"skills/defi/{c}/SKILL.md"} for s, c, n in ranked
-        ]}, indent=2))
+        ], "field_lessons": lessons}, indent=2))
     else:
         print("route: " + ", ".join(f"{c} ({n})" for _, c, n in ranked))
         for _, c, n in ranked:
             print(f"  skills/defi/{c}/SKILL.md")
+        for item in lessons:
+            print(f"  field lesson: {item['name']} -> {item['skill']}")
         print("\nRead the linked write-ups upstream; confirm on a fork. The "
               "corpus is a hypothesis source, not proof.")
     return 0

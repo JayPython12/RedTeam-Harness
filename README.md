@@ -883,6 +883,31 @@ Two upstreams have **no licence**; the corpus stores facts/paths only and the
 skills are written by us. Do not paste upstream PoCs into the harness; link to
 them in the report.
 
+### Off-chain auth field lessons
+
+`offchain` checks four classes that contract-only reviews miss (distilled from
+authorized Web3 frontend/API reviews, see
+`docs/defi-offchain-field-lessons.md` and `skills/defi/offchain-auth/SKILL.md`):
+
+- client-supplied digest/signature replay (server trusts `txDataHash` instead
+  of recomputing the EIP-712 hash from the stored payload);
+- unauthenticated control/fork/threshold APIs (capability URLs are not auth);
+- public JS bundle RPC provider keys, with opt-in read-only anonymous/spoofed
+  `Origin` validation (masked keys, no admin calls);
+- REST/WS auth parity and object query-parameter BOLA (`?user_address=`).
+
+```bash
+# passive public-JS RPC key scan (read-only, no config required)
+python3 harness.py -t https://app.example --scope scope.yaml --modules offchain
+
+# full config; state-changing tests require confirm + allow_state_change
+python3 harness.py -t https://app.example --scope scope.yaml \
+  --modules offchain --offchain offchain.json -o output/
+```
+
+Provider validation sends only `eth_chainId` and requires the provider host in
+scope. Config schema is documented in `modules/offchain_authz.py`.
+
 ## Identity model
 
 Every authenticated module (`authz`, `graphql_authz`, `openapi_drive`) shares
@@ -941,7 +966,7 @@ Struts/Log4Shell · `protocol` gRPC/WebDAV/SMTP/JSONP/HTTP2 · `cloud` IMDS/ECS/
 K8s/Docker/GraphQL · `websocket` · `fileupload` · `business_logic` · `injection`
 (XSS/SQLi/XXE/SSTI/traversal/CRLF) · `xss_context` · `xss_multi` · `dom_xss` · `upload_xss` · `csp` · `cmd_injection` · `dep_confusion` · `ssrf` · `idor` · `auth` · `api_advanced` ·
 `infra` · `race` · `deser` · `oauth` · `cache_poison` · `nextjs_rce` ·
-`defi` / `defi_adv` / `defi_poc` (Foundry, gated) · `agent_binding` · `authz` ·
+`defi` / `defi_adv` / `defi_poc` (Foundry, gated) · `offchain` · `agent_binding` · `authz` ·
 `objects` ·
 `race_engine` · `graphql_authz` · `flow_engine` · `ssrf_proof` · `jwt_audit` ·
 `discovery` · `oauth_flow` · `oidc` (Keycloak/OIDC metadata, redirect_uri,

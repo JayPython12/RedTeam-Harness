@@ -11,6 +11,8 @@ phases:
     modules: [defi, defi_adv, defi_poc]
   - name: Signed actions and replay
     modules: [agent_binding, desync, race_engine]
+  - name: Off-chain auth and key exposure
+    modules: [offchain]
   - name: Authorization
     modules: [authz, idor, openapi_drive]
   - name: Supporting web surface

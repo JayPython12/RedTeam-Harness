@@ -24,7 +24,7 @@ python3 harness.py ... --profile stable
 Useful, but either protocol-specific, environment-dependent, or noisier:
 `protocol`, `websocket`, `cache_poison`, `nextjs_rce`, `race_smuggling`,
 `defi`, `defi_adv`, `defi_poc`, `oidc`, `database`, `baas`, `mobile`,
-`recon_api`, `subdomains`, `ports`, `tls`, `vhost`.
+`recon_api`, `subdomains`, `ports`, `tls`, `vhost`, `offchain`.
 
 ## Known shallow areas
 
@@ -33,6 +33,7 @@ Useful, but either protocol-specific, environment-dependent, or noisier:
 | `defi`, `defi_adv`, `defi_poc` | read-only on-chain checks (EIP-1967, Chainlink health, access control, allowances, unseeded-vault first-depositor candidates) plus ABI/JS heuristics. `src_audit` carries a DeFi/Solana rule pack (see `docs/defi-solana-bug-patterns.md`); `defi_poc` runs an existing Foundry project (`DEFI_POC_PROJECT`), with a bundled reentrancy/oracle/first-depositor lab and an env-gated live-vault fork runner. Not a full protocol auditor or fork simulator |
 | `protocol` | real gRPC reflection framing over HTTP/2 and gRPC-Web, WebDAV authz, opt-in SMTP CRLF, HTTP/2 surface; not a full protocol state machine |
 | `websocket` | upgrade/origin/CSWSH plus per-message authz, schema fuzz, frame validation; not a full protocol state machine |
+| `offchain` | config-driven digest/signature-binding replay, unauth control endpoints, REST/WS parity and passive JS RPC-key scan; provider validation is a single read-only `eth_chainId` check (`anonymous` then spoofed `Origin`) and runs only when enabled and in scope. Not a full frontend/API model |
 | `cache_poison` | key/parameter/header/deception probes; still not a CDN-specific cache-config auditor |
 | `nextjs_rce` | React2Shell, middleware bypass, image optimizer, Server Action/RSC surfaces; still not a full App Router audit |
 | `oauth_flow` | redirect/state/PKCE checks, not full IdP testing |

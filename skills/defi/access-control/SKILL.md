@@ -18,6 +18,9 @@ initialize, setOracle/setFee/setImplementation, mint/burn, upgradeTo, rescue/swe
 - onlyOwner on the implementation but not the proxy path
 - uninitialized proxy/implementation
 - role check on `tx.origin` or a caller-supplied address
+- unauthenticated off-chain control/fork/threshold API; a capability URL is not authentication
+- REST object lookup keyed only by a query parameter (`?user_address=`) or WebSocket channels that omit the REST Bearer check
+- live RPC provider key in public JS; test anonymous use and client-spoofed Origin before calling it a finding
 
 ## Proof plan (Foundry fork)
 

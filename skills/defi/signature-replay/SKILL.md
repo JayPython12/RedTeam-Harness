@@ -19,6 +19,8 @@ EIP-2612 permit, EIP-712 intents, meta-transactions, `ecrecover`, multicall, cro
 - `chainId`/verifying contract missing from the domain
 - permit with no deadline or a shared nonce
 - signature accepted after a nonce reset
+- off-chain API accepts a client-supplied digest (e.g. `txDataHash`) separate from the signed payload and stores attacker-chosen data; recompute the EIP-712 hash and bind signer/nonce/chain/contract
+- same signed request body accepted twice or pending signatures readable without auth
 
 ## Proof plan (Foundry fork)
 

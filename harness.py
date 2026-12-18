@@ -56,6 +56,7 @@ import credential_exposure as creds_mod
 import protocol_attacks as protocol_mod
 import defi_advanced as defi_adv_mod
 import defi_poc as defi_poc_mod
+import offchain_authz as offchain_mod
 import desync as desync_mod
 import cache_poison as cache_poison_mod
 import nextjs_rce as nextjs_rce_mod
@@ -131,6 +132,7 @@ MODULES = {
     "desync":       ("HTTP desync: CL.TE / TE.CL / CL.0 / TE.TE raw sockets",           desync_mod),
     "defi":         ("DeFi/Web3: RPC, secrets, ABI, oracle, replay, flash loan",      defi_mod),
     "defi_adv":     ("Proxy vulns, permit phishing, multicall reentrancy, bridge, RPC key", defi_adv_mod),
+    "offchain":     ("Off-chain auth: digest binding, control APIs, RPC key exposure, REST/WS parity", offchain_mod),
     "creds":        ("Git exposure, .env, backups, admin panels, source maps, Swagger", creds_mod),
     "ssrf":         ("SSRF: metadata endpoints, localhost bypass, protocol smuggling",ssrf_mod),
     "idor":         ("IDOR: ID enum, horizontal privesc, encoded IDs, GraphQL, DeFi", idor_mod),
@@ -406,6 +408,7 @@ def run_module(name, mod, targets, args, all_findings):
             "dep_confusion": getattr(args, "dep_confusion", None),
             "jwt_audit": getattr(args, "jwt_audit", None),
             "discovery": getattr(args, "discovery", None),
+            "offchain": getattr(args, "offchain", None),
             "oauth": getattr(args, "oauth", None),
             "oidc": getattr(args, "oidc", None),
             "database": getattr(args, "database", None),
@@ -861,6 +864,9 @@ def main():
                          help="JSON JWT audit config (endpoint, token)")
     mod_grp.add_argument("--discovery",
                          help="JSON mutation-fuzz config (requests, max_mutations)")
+    mod_grp.add_argument("--offchain",
+                         help="JSON off-chain auth config (signed digest binding, "
+                              "control endpoints, RPC key exposure, REST/WS parity)")
     mod_grp.add_argument("--oauth",
                          help="JSON OAuth flow config (client_id, redirect_uri)")
     mod_grp.add_argument("--oidc",

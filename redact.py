@@ -10,6 +10,14 @@ import re
 PATTERNS = [
     (re.compile(r"(?i)(authorization:\s*bearer\s+)[A-Za-z0-9._~+/=-]+"),
      r"\1[REDACTED]"),
+    (re.compile(r"(?i)(https?://[^\s/\x22']+/(?:v2|v3)/)[A-Za-z0-9_-]{16,}"),
+     r"\1[REDACTED]"),
+    (re.compile(r"(?i)(https?://[^\s/\x22']+\.tenderly\.co/)"
+                r"[A-Za-z0-9_-]{16,}"), r"\1[REDACTED]"),
+    (re.compile(r"(?i)(https?://[^\s/\x22']+\.quiknode\.pro/)"
+                r"[A-Za-z0-9_-]{16,}"), r"\1[REDACTED]"),
+    (re.compile(r"(?i)(https?://rpc\.ankr\.com/[a-z0-9-]+/)"
+                r"[A-Za-z0-9_-]{16,}"), r"\1[REDACTED]"),
     (re.compile(r"(?i)(authorization:\s*basic\s+)[A-Za-z0-9+/=]+"),
      r"\1[REDACTED]"),
     (re.compile(r"(?i)((?:set-)?cookie:\s*)[^\r\n]+"), r"\1[REDACTED]"),

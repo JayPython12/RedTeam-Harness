@@ -87,6 +87,7 @@ MODULE_RISK = {
     "cache_poison": "state_change",
     "fileupload": "read",     # escalated when an upload config is supplied
     "flow_engine": "read",    # escalated when a flow config is supplied
+    "offchain": "read",       # escalated when an offchain config is supplied
     "csrf": "read",           # escalated when a csrf config is supplied
     "captcha": "read",        # escalated when a captcha config is supplied
     "waf": "read",            # escalated when a waf config is supplied
@@ -110,6 +111,7 @@ CONFIG_MODULES = {
     "authz": "authz",
     "fileupload": "upload",
     "flow_engine": "flow",
+    "offchain": "offchain",
     "race_engine": "race",
     "csrf": "csrf",
     "captcha": "captcha",

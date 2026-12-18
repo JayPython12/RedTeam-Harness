@@ -48,6 +48,34 @@ def main():
     if not os.path.isfile(sources):
         errors.append("SOURCES.md missing")
 
+    field_skill = os.path.join(ROOT, "skills", "defi", "offchain-auth",
+                               "SKILL.md")
+    if not os.path.isfile(field_skill):
+        errors.append("skills/defi/offchain-auth/SKILL.md missing")
+    else:
+        text = open(field_skill, encoding="utf-8").read()
+        for needle in ("txDataHash", "control", "fork", "Origin",
+                       "user_address", "WebSocket"):
+            if needle not in text:
+                errors.append(f"offchain-auth skill missing {needle}")
+        if os.path.isfile(index):
+            idx = open(index, encoding="utf-8").read()
+            if "offchain-auth/SKILL.md" not in idx:
+                errors.append("skills/defi/README.md missing field lesson link")
+        if os.path.isfile(router):
+            try:
+                out2 = subprocess.run(
+                    [sys.executable, router, "--hint",
+                     "txDataHash signature replay", "--json"],
+                    capture_output=True, text=True, timeout=30).stdout
+                data2 = json.loads(out2)
+                if not any(item.get("name") == "offchain-auth"
+                           for item in data2.get("field_lessons") or []):
+                    errors.append("router did not surface offchain-auth "
+                                  "field lesson")
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"field-lesson router failed: {exc}")
+
     if errors:
         print("FAIL")
         for e in errors:

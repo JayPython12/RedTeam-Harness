@@ -322,6 +322,20 @@ def write_skills(records, stats=None):
     index += ["", f"Total incidents: **{len(records)}**  ",
               f"Classes: **{written}**  ",
               "Sources: see `knowledge/defi_training/SOURCES.md`.", ""]
+    field_skill = os.path.join(SKILL_DIR, "offchain-auth", "SKILL.md")
+    if os.path.isfile(field_skill):
+        index += [
+            "## Field lessons",
+            "",
+            "Hand-authored checklists distilled from authorized engagements "
+            "(not part of the incident corpus):",
+            "",
+            "- [offchain-auth](offchain-auth/SKILL.md) - client-supplied "
+            "digest/signature replay, unauthenticated control/fork APIs, "
+            "public-JS RPC key exposure and Origin bypass, REST/WS auth parity "
+            "and object query-parameter BOLA.",
+            "",
+        ]
     with open(os.path.join(SKILL_DIR, "README.md"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(index))
     return written

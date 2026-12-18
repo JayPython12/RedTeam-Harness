@@ -211,6 +211,14 @@ tools:
     maturity: stable
     requires_scope: true
     tier: standard
+  offchain:
+    description: Off-chain auth - digest binding, control APIs, RPC key exposure, REST/WS parity
+    risk: read
+    maturity: standard
+    requires_scope: true
+    tier: standard
+    params:
+      config: offchain
   authz:
     description: Multi-identity BOLA/BFLA/auth-bypass differential (owner/tester/anonymous)
     risk: read

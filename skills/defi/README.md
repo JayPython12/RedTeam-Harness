@@ -28,3 +28,9 @@ Distilled playbooks generated from public incident metadata. They are **not** au
 Total incidents: **292**  
 Classes: **20**  
 Sources: see `knowledge/defi_training/SOURCES.md`.
+
+## Field lessons
+
+Hand-authored checklists distilled from authorized engagements (not part of the incident corpus):
+
+- [offchain-auth](offchain-auth/SKILL.md) - client-supplied digest/signature replay, unauthenticated control/fork APIs, public-JS RPC key exposure and Origin bypass, REST/WS auth parity and object query-parameter BOLA.
