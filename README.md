@@ -850,6 +850,17 @@ manifests), OpenAPI, GraphQL and sitemaps into `endpoints.txt`, `routes.json`
 `graphql_fields.json`. `triage.py` deduplicates and writes one candidate report
 per finding plus a summary; every report is stamped for manual verification.
 
+### Privileged-staging field lessons
+
+`docs/privileged-staging-field-lessons.md` records generic source-audit
+lessons for same-UID TOCTOU/confused-deputy bugs where a user-writable staging
+file or directory is later consumed by a privileged command (`sudo cp`,
+`install`, `tee`, package-manager config/hook/scriptlet consumers, etc.). It
+covers primitive separation (CWE-367 // CWE-345 // CWE-494), same-UID versus
+cross-UID scope, safe stubbed-root reproduction, nonce-verified evidence, and
+disclosure hygiene. Target details and exploit code from pending reports are
+deliberately not stored there.
+
 ### DeFi incident training (2025-2026)
 
 The harness can ingest public incident/PoC repositories into a **metadata-only**
