@@ -55,6 +55,24 @@ and a volume gate.
 | Volume-gated skill promotion | planned: `build_skill.py` |
 | Report URL log / skip already processed | planned |
 
+## ARTEX (`BaaRai/ARTEX`, AGPL-3.0)
+
+ARTEX's skill library informed the following clean-room harness adaptations.
+No AGPL source was copied verbatim; where upstream scripts were used as a
+methodology reference, equivalent code was written for this repository.
+
+| ARTEX skill / idea | Harness adaptation |
+|---|---|
+| `api-recon` | `discover_http.py` artifact outputs + webpack/Vite chunk refs, `runtime_harvest.py --runtime-config` credential-free stubs/neutralization, `spider_mpa.py`, `extract_route_map.py`, `build_perm_tree.py`, `skills/api-recon/` |
+| `api-security` | `playbooks/api-security.yaml`, `skills/api-security/SKILL.md` |
+| `finding-evidence` | `evidence.py` (facts, content-addressed HAR snapshots, versioned bindings, verbatim report quotes, fail-closed goal proof), `triage.py --require-traffic-evidence`, `skills/finding-evidence/` |
+| `nuclei-scan` | `nuclei_scan.py` (policy-gated command builder/runner + bounded JSONL ingestion), `skills/nuclei-scan/` |
+| `bbot-recon` | `bbot_recon.py` (passive/active-safe/loud command gates + scope_distance ingestion), `skills/bbot-recon/` |
+| `codeaudit` | `src_audit.py` production-only exclusions, added web/API/config rules, route/input/defense inventory (`--inventory`), `skills/codeaudit/` |
+
+Verification: `verify_api_recon.py`, `verify_evidence.py`,
+`verify_scanner_ingest.py`, `verify_codeaudit.py`, `verify_methodology.py`.
+
 ## What we deliberately did not adopt
 
 - RedCat's full 1,687-skill library (context cost, licensing, off-domain

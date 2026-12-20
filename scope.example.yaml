@@ -1,3 +1,7 @@
+# Scoped mode is the default. For an authorized open assessment with no host
+# allowlist, use `mode: open` (or `unscoped: true`) instead of `in_scope`.
+# Open mode still honors exclude, window, max_rps, headers, lock, stop file,
+# budget, audit and risk gates.
 engagement: example-engagement
 in_scope:
   - "*.example.test"

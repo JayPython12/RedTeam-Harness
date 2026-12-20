@@ -72,6 +72,7 @@ class Mission:
         self.path = Path(path)
         self.raw = dict(raw)
         self.scope = scope
+        self.unscoped = bool(getattr(scope, "unscoped", False))
         self.scope_path = Path(scope_path) if scope_path else None
         self.engagement = str(raw.get("engagement") or "")
         self.authorization = str(raw.get("authorization") or "")
@@ -97,22 +98,48 @@ class Mission:
         if not path.is_file():
             raise MissionError(f"mission file not found: {path}")
         raw = _read(path)
+        raw_open = raw.get("unscoped", raw.get("unrestricted", raw.get("open", False)))
+        if isinstance(raw_open, str):
+            raw_open = raw_open.strip().lower() in ("1", "true", "yes", "on")
+        open_mode = bool(raw_open)
+        mode = str(raw.get("mode") or "").strip().lower()
+        if mode in ("open", "unscoped", "unrestricted"):
+            open_mode = True
+        elif mode in ("scoped", "enforced", "restricted"):
+            if open_mode:
+                raise MissionError("mission mode 'scoped' conflicts with unscoped: true")
+        elif mode:
+            raise MissionError(
+                f"unknown mission mode {mode!r}; use 'scoped' or 'open'")
         scope_value = raw.get("scope") or raw.get("scope_file")
-        if not scope_value:
-            raise MissionError("mission.scope is required")
-        scope_path = _resolve(path, scope_value)
-        try:
-            scope = scope_mod.Scope.load(scope_path)
-        except Exception as exc:  # noqa: BLE001
-            raise MissionError(f"cannot load mission scope {scope_path}: {exc}") from exc
+        if scope_value:
+            scope_path = _resolve(path, scope_value)
+            try:
+                scope = scope_mod.Scope.load(scope_path)
+            except Exception as exc:  # noqa: BLE001
+                raise MissionError(
+                    f"cannot load mission scope {scope_path}: {exc}") from exc
+            if open_mode and not scope.unscoped:
+                raise MissionError(
+                    "mission is unscoped/open but its scope file is scoped; "
+                    "set mode: open in the scope file or remove mission.unscoped")
+        elif open_mode:
+            scope_path = None
+            scope = scope_mod.Scope(
+                engagement=str(raw.get("engagement") or "unscoped"),
+                unscoped=True)
+        else:
+            raise MissionError(
+                "mission.scope is required (or set mode: open / "
+                "unscoped: true for an explicit open assessment)")
         return cls(path, raw, scope, scope_path)
 
     def preflight(self, strict=True):
         reasons = []
         if strict and not self.authorization.strip():
             reasons.append("authorization is required (contract/ticket reference)")
-        if not self.scope.in_scope:
-            reasons.append("scope.in_scope is empty")
+        if not self.scope.unscoped and not self.scope.in_scope:
+            reasons.append("scope.in_scope is empty (set scope mode: open for an unscoped assessment)")
         if not self.allowed_risk:
             reasons.append("allowed_risk is empty (default is read-only, not none)")
         if self.max_requests < 0 or self.max_seconds < 0:

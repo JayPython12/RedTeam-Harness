@@ -64,7 +64,10 @@ def _identity_headers(idents, role):
 
 def retest(findings, scope_path, identities_path=None, allow_state_change=False,
            include_candidate=False, output_dir="retest", max_rps=5):
-    sc = scope_mod.Scope.load(scope_path)
+    if isinstance(scope_path, scope_mod.Scope):
+        sc = scope_path
+    else:
+        sc = scope_mod.Scope.load(scope_path)
     idents = identity.identities(identities_path) if identities_path else {}
     rps = min(float(max_rps or 5), float(sc.max_rps or max_rps or 5))
     scope_mod.install_guard(sc, scope_mod.RateLimiter(rps))
@@ -162,7 +165,10 @@ def retest(findings, scope_path, identities_path=None, allow_state_change=False,
 def main():
     ap = argparse.ArgumentParser(description="Replay and confirm findings")
     ap.add_argument("findings", nargs="+", help="findings_*.json files")
-    ap.add_argument("--scope", required=True, help="engagement scope file")
+    ap.add_argument("--scope", help="engagement scope file")
+    ap.add_argument("--unscoped", "--no-scope", dest="unscoped",
+                    action="store_true",
+                    help="explicit open assessment (no in_scope host allowlist)")
     ap.add_argument("--identities", help="identities.json for replay headers")
     ap.add_argument("-o", "--output", default="retest")
     ap.add_argument("--allow-state-change", action="store_true",
@@ -172,8 +178,17 @@ def main():
     ap.add_argument("--max-rps", type=float, default=5)
     args = ap.parse_args()
 
+    try:
+        sc = scope_mod.resolve_scope(args.scope, args.unscoped,
+                                     engagement="retest")
+    except Exception as e:  # noqa: BLE001
+        print(f"[SCOPE] {e}", file=sys.stderr)
+        return 2
+    print(f"[SCOPE] {sc.summary()}")
+    if sc.unscoped:
+        print("[SCOPE] open mode: no in_scope host allowlist")
     findings = _load_findings(args.findings)
-    payload, confirmed = retest(findings, args.scope, args.identities,
+    payload, confirmed = retest(findings, sc, args.identities,
                                 args.allow_state_change, args.include_candidate,
                                 args.output, args.max_rps)
     print(f"\nretest: {payload['summary']}")

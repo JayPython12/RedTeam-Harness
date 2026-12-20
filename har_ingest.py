@@ -106,13 +106,24 @@ def main(argv=None):
     ap.add_argument("-o", "--output", required=True, help="output directory")
     ap.add_argument("--store", help="SQLite store (default: <output>/transactions.db)")
     ap.add_argument("--scope", help="scope YAML/JSON")
+    ap.add_argument("--unscoped", "--no-scope", dest="unscoped",
+                    action="store_true",
+                    help="explicit open assessment (no in_scope host allowlist)")
     ap.add_argument("--target", help="base/target URL for host filtering")
     args = ap.parse_args(argv)
 
     sc = None
-    if args.scope:
+    if args.scope or args.unscoped:
         import scope as scope_mod
-        sc = scope_mod.Scope.load(args.scope)
+        try:
+            sc = scope_mod.resolve_scope(args.scope, args.unscoped,
+                                         engagement="har-ingest")
+        except Exception as e:  # noqa: BLE001
+            print(f"[SCOPE] {e}", file=sys.stderr)
+            return 2
+        print(f"[SCOPE] {sc.summary()}", file=sys.stderr)
+        if sc.unscoped:
+            print("[SCOPE] open mode: no in_scope host allowlist", file=sys.stderr)
 
     store_path = args.store or str(Path(args.output) / "transactions.db")
     import transactions

@@ -177,7 +177,10 @@ def main():
     ap = argparse.ArgumentParser(description="Browser login -> identities.json")
     ap.add_argument("-c", "--config", required=True)
     ap.add_argument("-o", "--output", required=True)
-    ap.add_argument("--scope", required=True, help="engagement scope file")
+    ap.add_argument("--scope", help="engagement scope file")
+    ap.add_argument("--unscoped", "--no-scope", dest="unscoped",
+                    action="store_true",
+                    help="explicit open assessment (no in_scope host allowlist)")
     ap.add_argument("-t", "--target", help="override base_url")
     args = ap.parse_args()
 
@@ -188,10 +191,19 @@ def main():
         print("[!] base_url missing (use -t)", file=sys.stderr)
         return 2
 
-    sc = scope_mod.Scope.load(args.scope)
+    try:
+        sc = scope_mod.resolve_scope(args.scope, args.unscoped,
+                                     engagement="auth-browser")
+    except Exception as e:  # noqa: BLE001
+        print(f"[SCOPE] {e}", file=sys.stderr)
+        return 2
     if not sc.permits_url(base):
         print(f"[SCOPE] refusing out-of-scope target: {base}", file=sys.stderr)
         return 2
+    print(f"[SCOPE] {sc.summary()}", file=sys.stderr)
+    if sc.unscoped:
+        print("[SCOPE] open mode: no in_scope host allowlist; rate limit and "
+              "stop controls still apply", file=sys.stderr)
     scope_mod.install_guard(sc, scope_mod.RateLimiter(sc.max_rps or 5))
 
     out = {"identities": {}, "tokens": {}}

@@ -98,6 +98,7 @@ def main():
         proc = subprocess.run(
             [sys.executable, "harness.py",
              "-t", f"http://127.0.0.1:{port}",
+             "--unscoped",
              "--playbook", str(pb_path),
              "--outcomes", str(outcomes_path),
              "--agent-payload", str(cfg_path),

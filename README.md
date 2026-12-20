@@ -5,6 +5,9 @@ a global rate limit, and a behavioural test suite for every module.
 
 **Authorized testing only.** Run it against systems you own or have written
 permission to test. The `--scope` file is not a formality; it is enforced.
+Scoped mode is the default. For an authorized engagement that deliberately has
+no host allowlist (pentest, vulnerability discovery, internal lab), opt out
+explicitly with `--unscoped` or `mode: open` in the scope file.
 
 ## Install
 
@@ -34,14 +37,55 @@ python3 harness.py \
 ```
 
 Reports land in `output/reports/` as `findings_*.json` and `report_*.md`; the
-Markdown header records the engagement, in-scope, exclude and window. Every
-finding carries a stable ID, fingerprint, confidence and replayable request.
+Markdown header records the engagement, scope mode, in-scope, exclude and
+window. Every finding carries a stable ID, fingerprint, confidence and
+replayable request.
 `output/coverage.json` records which paths were tested; compare it with
 `discovery/routes.json` to see uncovered routes:
 
 ```bash
 python3 coverage.py --coverage output/coverage.json --routes discovery/routes.json
 ```
+
+## Open / unscoped assessments
+
+The harness works across bug bounty, client/internal pentest, SOW/ROE, and
+open-ended vulnerability discovery. When an authorized engagement does not
+enforce a host allowlist, select open mode explicitly. Omitting both `--scope`
+and `--unscoped` is refused so scope enforcement cannot be disabled by accident.
+
+```bash
+# CLI opt-out: no in_scope host allowlist, private/lab ranges allowed
+python3 harness.py -t https://target.internal --unscoped \
+  --max-rps 5 --modules recon,cors,authz -o output/
+
+# Equivalent scope file (still lockable, still supports exclude/window/headers)
+cat > open-scope.yaml <<'YAML'
+engagement: acme-open-pentest
+mode: open              # or: unscoped: true
+exclude:
+  - "*.blocked.internal"
+max_rps: 5
+window: "2026-12-01T00:00:00Z/2026-12-31T23:59:59Z"
+assessment:
+  type: client
+  authorization: "SOW-2026-014"
+YAML
+python3 harness.py -t https://target.internal --scope open-scope.yaml \
+  --require-lock --modules all -o output/
+```
+
+In open mode every host (including private/loopback/link-local ranges) is
+permitted unless it matches an `exclude` rule. The request/DNS/socket/browser
+guards remain installed, and exclusions, the engagement window, rate limits,
+stop file, mission budget, audit chain, headers, and risk gates still apply.
+Scoped mode remains the default; open mode cannot be combined with `in_scope`.
+
+Open missions can omit `scope:` entirely by setting `mode: open` (or
+`unscoped: true`). A mission that selects open mode and a scoped scope file is
+rejected instead of silently weakening the file. Helper CLIs (`discover_http.py`,
+`auth_browser.py`, `retest.py`, `provision.py`, `har_ingest.py`) accept the same
+`--unscoped`/`--no-scope` flag, or a scope file containing `mode: open`.
 
 ## Bounty workflow (phase 1)
 
@@ -957,10 +1001,16 @@ anonymous JSON-equivalent to the owner baseline is CRITICAL. Public operations
 
 ## Safety rails
 
-- `--scope FILE` — YAML/JSON with `in_scope`, `exclude` (wildcards allowed) and
-  an optional ISO `window`. Every HTTP request is checked at a single
+- `--scope FILE` — YAML/JSON with `in_scope` (or `mode: open` for an explicit
+  unscoped assessment), `exclude` (wildcards allowed), and an optional ISO
+  `window`. Every HTTP request is checked at a single
   `requests.Session.request` guard before it is sent; out-of-scope explicit
   targets exit **2** without scanning. A closed or not-yet-open window exits 2.
+  Omitting both `--scope` and `--unscoped` exits 2.
+- `--unscoped` / `--no-scope` — explicit opt-out of the in-scope host allowlist
+  for authorized open pentests/vulnerability discovery. Private and loopback
+  ranges are allowed; guards, exclusions, window, rate limit, stop file,
+  budget, audit, and risk gates remain active.
 - `--max-rps N` — global token bucket across all modules.
 - `--trace` — print one line per HTTP hop: method, scheme/host/path, query
   parameter names (not values), and status. Redirects are shown as separate hops.
@@ -968,6 +1018,32 @@ anonymous JSON-equivalent to the owner baseline is CRITICAL. Public operations
   External binaries are best-effort: recon passes explicit targets and filters
   staging files, but a binary's own redirects/providers are outside Python's
   visibility.
+
+## API recon, evidence, scanners, and source audit
+
+The harness also includes clean-room adaptations of selected ARTEX skills:
+
+- **API recon** — `discover_http.py` emits `api_static.txt`, `routes.txt`,
+  `chunkmap.txt`, `param_candidates.json`, `params_merged.json`,
+  `frontend_routes.json`, and `site_map.json`. `--runtime-config FILE` accepts
+  api-recon style mock auth cookies/localStorage, endpoint stubs and
+  response-code neutralisation. MPA crawling: `spider_mpa.py`. Permission-tree
+  restoration helpers: `extract_route_map.py` and `build_perm_tree.py`. See
+  `skills/api-recon/SKILL.md`.
+- **API security** — `playbooks/api-security.yaml` orders the API testing
+  phases across existing modules; checklist in `skills/api-security/SKILL.md`.
+- **Finding evidence** — `evidence.py` stores content-addressed HAR traffic
+  snapshots, separates facts from findings, requires verbatim report quotes,
+  versions bindings, and fails closed on proof. `triage.py` accepts
+  `--require-traffic-evidence --evidence evidence`. See
+  `skills/finding-evidence/SKILL.md`.
+- **nuclei / bbot** — `nuclei_scan.py` and `bbot_recon.py` build policy-gated
+  commands (`--dry-run` works without the binaries) and ingest JSONL output
+  into candidate leads + intel with provenance `import`. See
+  `skills/nuclei-scan/SKILL.md` and `skills/bbot-recon/SKILL.md`.
+- **Code audit** — `src_audit.py --inventory FILE` writes an input inventory
+  and shared-defense catalog; production-only exclusions and additional
+  API/infra rules are enabled by default. See `skills/codeaudit/SKILL.md`.
 
 ## Modules
 

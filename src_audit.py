@@ -299,10 +299,79 @@ RULES = [
           "Bind the child account to its parent with has_one = pool or an explicit check.",
           requires=(r"#\s*\[\s*derive\s*\(\s*Accounts\s*\)\s*\]",),
           absent=r"\bhas_one\s*=\s*|\bconstraint\s*="),
+
+    # ── Web/API source audit additions (codeaudit adaptation) ─────────────
+    _rule("js-ssrf", "HTTP client target built from request-controlled input",
+          "MEDIUM", "CWE-918", (".js", ".ts", ".jsx", ".tsx"),
+          r"\b(?:fetch|axios(?:\.\w+)?|request|got)\s*\(\s*"
+          r"(?:req\.|request\.|ctx\.request|params|query|location\.)",
+          "Allowlist outbound destinations and block metadata/loopback ranges."),
+    _rule("js-open-redirect",
+          "Redirect target built from request-controlled input", "MEDIUM",
+          "CWE-601", (".js", ".ts", ".jsx", ".tsx"),
+          r"\b(?:res|response|ctx)\.redirect\s*\(\s*"
+          r"(?:req\.|request\.|params|query|body)",
+          "Use an allowlist or local path mapping, not an arbitrary URL."),
+    _rule("js-jwt-decode", "JWT decoded without an obvious verification call",
+          "MEDIUM", "CWE-347", (".js", ".ts", ".jsx", ".tsx"),
+          r"\bjwt\.decode\s*\(",
+          "Use jwt.verify with a fixed algorithm allowlist; decode() is not auth.",
+          requires=(r"\bjwt\.decode\s*\(",)),
+    _rule("js-trust-proxy",
+          "Express trust proxy enabled; verify forwarded-header trust", "LOW",
+          "CWE-290", (".js", ".ts", ".jsx", ".tsx"),
+          r"\.set\s*\(\s*['\"]trust proxy['\"]\s*,\s*true\s*\)",
+          "Only trust proxies you control; do not use X-Forwarded-* for auth."),
+    _rule("py-ssrf", "Python HTTP client target built from request input",
+          "MEDIUM", "CWE-918", (".py",),
+          r"\b(?:requests|httpx|session)\.(?:get|post|put|delete|request)\s*\("
+          r"[^\n]*(?:request\.|params|args|data|input\()",
+          "Allowlist outbound destinations and block metadata/loopback ranges."),
+    _rule("py-open-redirect", "Redirect target built from request input",
+          "MEDIUM", "CWE-601", (".py",),
+          r"\bredirect\s*\(\s*(?:request\.|flask\.request|args|params)",
+          "Use an allowlist or local path mapping, not an arbitrary URL."),
+    _rule("py-jwt-no-verify", "JWT decoded with signature verification disabled",
+          "HIGH", "CWE-347", (".py",),
+          r"jwt\.decode\s*\(",
+          "Always verify the signature with a fixed algorithm allowlist.",
+          requires=(r"jwt\.decode\s*\(", r"verify\s*=\s*False")),
+    _rule("py-ssti", "Server-side template built from a string",
+          "HIGH", "CWE-1336", (".py",),
+          r"render_template_string\s*\(",
+          "Render static templates with context variables; do not build templates from input."),
+    _rule("py-sql-format",
+          "SQL execution uses an f-string or concatenation", "HIGH",
+          "CWE-89", (".py",),
+          r"\.(?:execute|executemany)\s*\(\s*(?:f[\"']|[^\n]*\+)",
+          "Use parameterized queries; never format SQL with request/input values.",
+          requires=(r"\.(?:execute|executemany)\s*\(",)),
+    _rule("py-debug-true", "Python web app runs with debug enabled", "MEDIUM",
+          "CWE-489", (".py",),
+          r"\b(?:debug\s*=\s*True|DEBUG\s*=\s*True)\b",
+          "Disable debug mode in production; it can expose tracebacks/console."),
+    _rule("config-cors-wildcard-credentials",
+          "CORS allows any origin together with credentials", "HIGH",
+          "CWE-942", (".conf", ".nginx", ".yaml", ".yml", ".json", ".py", ".js", ".ts"),
+          r"Access-Control-Allow-Origin(?:\s*[:=]\s*|\s+)['\"]?\*",
+          "Reflect only an explicit allowlist when credentials are enabled.",
+          requires=(r"Access-Control-Allow-Credentials(?:\s*[:=]\s*|\s+)['\"]?true",
+                    r"Access-Control-Allow-Origin(?:\s*[:=]\s*|\s+)['\"]?\*")),
+    _rule("config-forwarded-host-trust",
+          "Proxy forwards a client-controlled Host/Host-derived header", "LOW",
+          "CWE-290", (".conf", ".nginx"),
+          r"proxy_set_header\s+X-Forwarded-Host\s+\$http_host\s*;",
+          "Forward an explicit trusted host value; verify app does not use it for auth/redirects."),
 ]
 
 SKIP_DIRS = {".git", "node_modules", "vendor", "dist", "build", ".venv",
              "__pycache__", "target", ".idea", ".next"}
+NONPROD_DIRS = {"test", "tests", "__tests__", "spec", "specs", "fixtures",
+                "mocks", "docs", "documentation", "testdata"}
+NONPROD_FILE_RE = re.compile(
+    r"(?:^test_.*|.*_test\.[^.]+|.*\.(?:test|spec)\.[^.]+|^conftest\.py$|"
+    r"^setup\.py$|^(?:webpack|vite|rollup)\.config\.[^.]+$|"
+    r".*\.min\.js$|.*_pb2\.py$)", re.I)
 MAX_FILE = 1_500_000
 
 
@@ -310,14 +379,18 @@ def _fp(path, line, rule_id):
     return hashlib.sha256(f"{path}:{line}:{rule_id}".encode()).hexdigest()[:16]
 
 
-def scan(root, include=None, max_findings=1000):
+def _iter_files(root, include_nonproduction=False, include=None):
     exts = None
     if include:
         exts = {e if e.startswith(".") else "." + e for e in include}
-    findings = []
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
-        for name in filenames:
+        skip = set(SKIP_DIRS)
+        if not include_nonproduction:
+            skip |= NONPROD_DIRS
+        dirnames[:] = sorted(d for d in dirnames if d not in skip)
+        for name in sorted(filenames):
+            if not include_nonproduction and NONPROD_FILE_RE.match(name):
+                continue
             path = os.path.join(dirpath, name)
             ext = os.path.splitext(name)[1].lower()
             if exts is not None and ext not in exts:
@@ -330,41 +403,147 @@ def scan(root, include=None, max_findings=1000):
                 continue
             if "\x00" in text[:1000]:
                 continue
-            rel = os.path.relpath(path, root)
-            for rule in RULES:
-                if rule["exts"] and "" not in rule["exts"] and ext not in rule["exts"]:
+            yield path, ext, text
+
+
+def scan(root, include=None, max_findings=1000, include_nonproduction=False):
+    findings = []
+    for path, ext, text in _iter_files(
+            root, include_nonproduction=include_nonproduction, include=include):
+        rel = os.path.relpath(path, root)
+        for rule in RULES:
+            if rule["exts"] and "" not in rule["exts"] and ext not in rule["exts"]:
+                continue
+            if any(not rx.search(text) for rx in rule["requires"]):
+                continue
+            if any(rx.search(text) for rx in rule["absent"]):
+                continue
+            for lineno, line in enumerate(text.splitlines(), 1):
+                if rule["unless"] and rule["unless"].search(line):
                     continue
-                if any(not rx.search(text) for rx in rule["requires"]):
-                    continue
-                if any(rx.search(text) for rx in rule["absent"]):
-                    continue
-                for lineno, line in enumerate(text.splitlines(), 1):
-                    if rule["unless"] and rule["unless"].search(line):
-                        continue
-                    if rule["pattern"].search(line):
-                        findings.append({
-                            "module": "src_audit",
-                            "severity": rule["severity"],
-                            "title": rule["title"],
-                            "url": f"{path}:{lineno}",
-                            "file": path,
-                            "line": lineno,
-                            "detail": f"{rule['id']} / {rule['cwe']} {rule['note']}".strip(),
-                            "evidence": line.strip()[:400],
-                            "confidence": "candidate",
-                            "fingerprint": _fp(rel, lineno, rule["id"]),
-                        })
-                        if len(findings) >= max_findings:
-                            return findings
+                if rule["pattern"].search(line):
+                    findings.append({
+                        "module": "src_audit",
+                        "severity": rule["severity"],
+                        "title": rule["title"],
+                        "url": f"{path}:{lineno}",
+                        "file": path,
+                        "line": lineno,
+                        "detail": f"{rule['id']} / {rule['cwe']} {rule['note']}".strip(),
+                        "evidence": line.strip()[:400],
+                        "confidence": "candidate",
+                        "proof_basis": "static-analysis-unexecuted",
+                        "requires_manual_review": True,
+                        "fingerprint": _fp(rel, lineno, rule["id"]),
+                    })
+                    if len(findings) >= max_findings:
+                        return findings
     return findings
+
+
+ROUTE_PATTERNS = {
+    ".py": [
+        re.compile(r"@(?:app|router|api|bp|blueprint)\.(?:route|get|post|put|"
+                   r"patch|delete)\(\s*['\"]([^'\"]+)['\"]", re.I),
+        re.compile(r"add_url_rule\(\s*['\"]([^'\"]+)['\"]", re.I),
+    ],
+    ".js": [
+        re.compile(r"\b(?:app|router|server)\.(get|post|put|patch|delete|all)"
+                   r"\(\s*['\"`]([^'\"`]+)['\"`]", re.I),
+    ],
+    ".ts": [
+        re.compile(r"\b(?:app|router|server)\.(get|post|put|patch|delete|all)"
+                   r"\(\s*['\"`]([^'\"`]+)['\"`]", re.I),
+    ],
+}
+INPUT_SOURCE_RE = re.compile(
+    r"\b(request\.(?:args|form|json|values|headers|cookies|files|query|body)|"
+    r"req\.(?:query|params|body|headers|cookies)|ctx\.request|"
+    r"\$_(?:GET|POST|REQUEST|COOKIE|FILES|SERVER))\b")
+DEFENSE_PATTERNS = [
+    ("auth", re.compile(
+        r"\b(?:login_required|jwt_required|requires_auth|authenticate|"
+        r"isAuthenticated|requireAuth|authorize|permission_required|"
+        r"onlyOwner|onlyAdmin|middleware\.auth)\b")),
+    ("sanitize", re.compile(
+        r"\b(?:escapeHtml|DOMPurify\.sanitize|html\.escape|bleach\.clean|"
+        r"sanitize|validator|zod|yup|joi|parameterized|prepared)\b", re.I)),
+    ("csrf", re.compile(r"\b(?:csrf|csurf|CSRFProtect|csrf_token)\b", re.I)),
+    ("cors", re.compile(r"\b(?:CORS|cors|Access-Control-Allow-Origin)\b", re.I)),
+    ("orm", re.compile(
+        r"\b(?:sequelize|prisma|mongoose|typeorm|sqlalchemy|knex|"
+        r"django\.db|ActiveRecord|EntityManager)\b", re.I)),
+]
+
+
+def inventory(root, include_nonproduction=False):
+    """Best-effort input inventory + shared defense catalog for codeaudit."""
+    entrypoints, input_sources, defenses = [], [], []
+    files_scanned = 0
+    for path, ext, text in _iter_files(
+            root, include_nonproduction=include_nonproduction):
+        files_scanned += 1
+        rel = os.path.relpath(path, root)
+        lines = text.splitlines()
+        for lineno, line in enumerate(lines, 1):
+            if ext in ROUTE_PATTERNS:
+                for rx in ROUTE_PATTERNS[ext]:
+                    for match in rx.finditer(line):
+                        if match.lastindex >= 2:
+                            method = match.group(1).upper()
+                            route = match.group(2)
+                        else:
+                            method, route = "ANY", match.group(1)
+                            if ext == ".py":
+                                mm = re.search(
+                                    r"@[\w.]+\.(route|get|post|put|patch|delete)\b",
+                                    line, re.I)
+                                if mm and mm.group(1).lower() != "route":
+                                    method = mm.group(1).upper()
+                        entrypoints.append({
+                            "type": "http", "method": method,
+                            "path": route, "file": rel, "line": lineno,
+                        })
+            if len(input_sources) < 2000 and INPUT_SOURCE_RE.search(line):
+                input_sources.append({
+                    "file": rel, "line": lineno,
+                    "source": INPUT_SOURCE_RE.search(line).group(0),
+                })
+            for kind, rx in DEFENSE_PATTERNS:
+                if rx.search(line) and len(defenses) < 500:
+                    defenses.append({
+                        "kind": kind, "file": rel, "line": lineno,
+                        "evidence": line.strip()[:180],
+                    })
+    # De-duplicate entrypoints by file/line/path.
+    seen, unique_eps = set(), []
+    for item in entrypoints:
+        key = (item["file"], item["line"], item["path"], item["method"])
+        if key not in seen:
+            seen.add(key)
+            unique_eps.append(item)
+    return {
+        "root": str(root),
+        "files_scanned": files_scanned,
+        "entrypoints": unique_eps,
+        "input_sources": input_sources,
+        "defense_catalog": defenses,
+        "notes": [
+            "best-effort static inventory; each entrypoint still needs explicit "
+            "disposition (traced, tested safe, or eliminated with evidence)",
+        ],
+    }
 
 
 def main():
     ap = argparse.ArgumentParser(description="Source-assisted sink review")
     ap.add_argument("path", help="file or directory to scan")
     ap.add_argument("-o", "--output", help="write findings JSON here")
+    ap.add_argument("--inventory", help="write input inventory + defense catalog JSON")
     ap.add_argument("--include", help="comma-separated extensions (e.g. .php,.js)")
     ap.add_argument("--json", action="store_true", help="print JSON to stdout")
+    ap.add_argument("--include-nonproduction", action="store_true",
+                    help="also scan tests, docs, fixtures and build config")
     ap.add_argument("--max", type=int, default=1000)
     args = ap.parse_args()
 
@@ -373,10 +552,23 @@ def main():
     if os.path.isfile(root):
         findings = scan(os.path.dirname(root) or ".", include=include,
                         max_findings=args.max)
-        findings = [f for f in findings if os.path.abspath(f["file"]) == os.path.abspath(root)]
+        findings = [f for f in findings
+                    if os.path.abspath(f["file"]) == os.path.abspath(root)]
     else:
-        findings = scan(root, include=include, max_findings=args.max)
+        findings = scan(root, include=include, max_findings=args.max,
+                        include_nonproduction=args.include_nonproduction)
 
+    inv = None
+    if args.inventory:
+        inv_root = (os.path.dirname(root) or ".")
+        if not os.path.isdir(root):
+            inv = inventory(inv_root,
+                            include_nonproduction=args.include_nonproduction)
+        else:
+            inv = inventory(root,
+                            include_nonproduction=args.include_nonproduction)
+        with open(args.inventory, "w") as fh:
+            json.dump(inv, fh, indent=2)
     if args.output:
         with open(args.output, "w") as fh:
             json.dump(findings, fh, indent=2)
@@ -384,6 +576,10 @@ def main():
         print(json.dumps(findings, indent=2))
     else:
         print(f"[ok] {len(findings)} source findings")
+        if inv is not None:
+            print(f"[inventory] {len(inv['entrypoints'])} entrypoint(s), "
+                  f"{len(inv['input_sources'])} input source site(s), "
+                  f"{len(inv['defense_catalog'])} defense site(s)")
         for f in findings[:20]:
             print(f"  [{f['severity']}] {f['file']}:{f['line']} {f['title']}")
     return 0

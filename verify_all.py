@@ -5,6 +5,11 @@ import sys
 
 SUITES = [
     ("verify_scope.py", 120),
+    ("verify_unscoped.py", 240),
+    ("verify_api_recon.py", 240),
+    ("verify_evidence.py", 120),
+    ("verify_scanner_ingest.py", 120),
+    ("verify_codeaudit.py", 120),
     ("verify_scope_lock.py", 120),
     ("verify_targets.py", 60),
     ("verify_target_manifest_harness.py", 180),

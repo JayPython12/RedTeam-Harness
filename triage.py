@@ -116,6 +116,12 @@ def verify_credentials(path="output/credentials.json"):
     return True, [], []
 
 
+def verify_evidence(findings, path="evidence"):
+    """Run the traffic-bound evidence gate for confirmed findings."""
+    import evidence
+    return evidence.verify_traffic_evidence(findings, path)
+
+
 def verify_report(case_dir="case", findings=None, require_reproduce=False):
     """Run the case-ledger exit gate. Returns (ok, errors, warnings).
 
@@ -213,6 +219,11 @@ def main():
                          "confirmed hypothesis")
     ap.add_argument("--case", default="case",
                     help="case ledger directory for --verify-report")
+    ap.add_argument("--require-traffic-evidence", action="store_true",
+                    help="require verified bound traffic + verbatim report "
+                         "quotes for every confirmed finding")
+    ap.add_argument("--evidence", default="evidence",
+                    help="evidence ledger directory for --require-traffic-evidence")
     ap.add_argument("--require-cleanup", action="store_true",
                     help="fail if any created test object is still active")
     ap.add_argument("--ledger", default="output/test_objects.json",
@@ -226,6 +237,15 @@ def main():
     findings = dedupe(load(args.findings))
     raw_count = len(findings)
     findings = select(findings, args.confirmed_only, args.require_retest)
+
+    if args.require_traffic_evidence:
+        ok, errors = verify_evidence(findings, args.evidence)
+        if not ok:
+            print("[FAIL] traffic evidence gate:")
+            for error in errors:
+                print(f"  - {error}")
+            return 2
+        print("[ok] traffic evidence gate passed")
 
     if args.verify_report:
         ok, errors, warnings = verify_report(

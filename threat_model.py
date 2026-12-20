@@ -117,8 +117,10 @@ def build(scope, targets, selected_modules, findings, coverage=None):
         calibration[str(level).upper()] = str(meaning)
 
     in_scope = list(getattr(scope, "in_scope", []) or [])
+    unscoped = bool(getattr(scope, "unscoped", False))
     surface = {
         "targets": list(targets or []),
+        "scope_mode": "unscoped" if unscoped else "scoped",
         "in_scope": in_scope,
         "assessment_type": assessment.get("type", "security assessment"),
         "client": assessment.get("client", "(internal)"),
@@ -174,7 +176,8 @@ def render_section(model):
     surface = model["attack_surface"]
     lines += ["", "### Attack surface", "",
               f"- **Targets:** {', '.join(surface['targets']) or '(none)'}",
-              f"- **In scope:** {', '.join(surface['in_scope']) or '(none)'}",
+              f"- **Scope mode:** {surface.get('scope_mode', 'scoped')}",
+              f"- **In scope:** {', '.join(surface['in_scope']) or ('(open — no host allowlist)' if surface.get('scope_mode') == 'unscoped' else '(none)')}",
               f"- **Assessment type:** {surface['assessment_type']}",
               f"- **Modules selected:** {len(surface['modules'])}",
               f"- **Finding classes:** {', '.join(surface['finding_classes']) or '(none)'}",

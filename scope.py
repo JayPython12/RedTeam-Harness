@@ -35,6 +35,12 @@ Private, loopback, link-local, and reserved addresses are denied unless the
 host is explicitly listed as an IP literal in ``in_scope`` or the scope sets
 ``allow_private: true`` (intended for local labs only).  This blocks the usual
 DNS-rebinding/private-IP bypass without breaking explicit ``127.0.0.1`` labs.
+
+Open assessments explicitly opt out of the host allowlist with ``mode: open``
+(or ``unscoped: true``) in the scope YAML, or with ``--unscoped`` on the CLI.
+In open mode every host and private address is permitted except optional
+``exclude`` rules, while the window, rate limit, stop file, budget, audit log,
+headers and risk gates still apply.  Scoped mode remains the default.
 """
 import argparse
 import hashlib
@@ -190,9 +196,14 @@ def _parse_rule(raw):
 class Scope:
     def __init__(self, engagement="", in_scope=(), exclude=(), window=None,
                  contacts=None, headers=None, max_rps=None, assessment=None,
-                 allow_private=False):
+                 allow_private=False, unscoped=False):
         self.engagement = engagement
+        self.unscoped = bool(unscoped)
         self.in_scope = [str(p) for p in (in_scope or [])]
+        if self.unscoped and self.in_scope:
+            raise ValueError(
+                "unscoped scope cannot define in_scope; use exclude to carve "
+                "out hosts or omit in_scope")
         self.exclude = [str(p) for p in (exclude or [])]
         self.window = window
         self.contacts = contacts
@@ -201,6 +212,7 @@ class Scope:
         self.assessment = dict(assessment or {})
         # Explicit opt-in for local labs; otherwise private/loopback addresses
         # are only allowed when they appear as IP literals in in_scope.
+        # Open mode permits private addresses and arbitrary hosts by design.
         self.allow_private = bool(allow_private)
         self._includes = [r for r in (_parse_rule(p) for p in self.in_scope) if r]
         self._excludes = [r for r in (_parse_rule(p) for p in self.exclude) if r]
@@ -211,6 +223,11 @@ class Scope:
                 raise ValueError("scope.window must be 'START/END' ISO-8601")
             self._start = _parse_ts(start_s)
             self._end = _parse_ts(end_s)
+
+    @classmethod
+    def open(cls, engagement="unscoped", **kwargs):
+        """Create an explicit open/unscoped assessment scope."""
+        return cls(engagement=engagement, unscoped=True, **kwargs)
 
     @classmethod
     def load(cls, path):
@@ -225,6 +242,19 @@ class Scope:
         allow_private = data.get("allow_private", False)
         if isinstance(allow_private, str):
             allow_private = allow_private.strip().lower() in ("1", "true", "yes", "on")
+        raw_unscoped = data.get("unscoped", data.get("unrestricted", data.get("open", False)))
+        if isinstance(raw_unscoped, str):
+            raw_unscoped = raw_unscoped.strip().lower() in ("1", "true", "yes", "on")
+        unscoped = bool(raw_unscoped)
+        mode = str(data.get("mode") or "").strip().lower()
+        if mode in ("open", "unscoped", "unrestricted"):
+            unscoped = True
+        elif mode in ("scoped", "enforced", "restricted"):
+            if unscoped:
+                raise ValueError("scope mode 'scoped' conflicts with unscoped: true")
+        elif mode:
+            raise ValueError(
+                f"unknown scope mode {mode!r}; use 'scoped' or 'open'")
         return cls(
             engagement=data.get("engagement", ""),
             in_scope=data.get("in_scope", []),
@@ -235,19 +265,26 @@ class Scope:
             max_rps=data.get("max_rps"),
             assessment=data.get("assessment"),
             allow_private=allow_private,
+            unscoped=unscoped,
         )
+
+    def _host_excluded(self, host):
+        host = (host or "").lower()
+        # Only a whole-host exclusion (no scheme/port/path narrowing) can deny
+        # host-level membership. A path- or port-scoped exclude still leaves
+        # other paths/ports on that host in scope.
+        return any(r._host_match(host) and not r.path and r.port is None
+                   and r.scheme is None for r in self._excludes)
 
     def permits_host(self, host):
         """Host-level membership (ignores scheme/port/path)."""
         host = (host or "").lower()
         if not host:
             return False
-        # Only a whole-host exclusion (no scheme/port/path narrowing) can deny
-        # host-level membership. A path- or port-scoped exclude still leaves
-        # other paths/ports on that host in scope.
-        if any(r._host_match(host) and not r.path and r.port is None
-               and r.scheme is None for r in self._excludes):
+        if self._host_excluded(host):
             return False
+        if self.unscoped:
+            return True
         return any(r._host_match(host) for r in self._includes)
 
     def permits_ip(self, ip, host=None):
@@ -265,6 +302,15 @@ class Scope:
         for rule in self._excludes:
             if rule.network is not None and addr in rule.network:
                 return False
+        if self.unscoped:
+            if host is not None:
+                host = str(host).strip("[]").lower()
+                try:
+                    ipaddress.ip_address(host)
+                except ValueError:
+                    if host and self._host_excluded(host):
+                        return False
+            return True
         for rule in self._includes:
             if rule.network is not None and addr in rule.network:
                 return True
@@ -292,9 +338,13 @@ class Scope:
         if "://" not in url:
             url = "http://" + url
         parsed = urlparse(url)
+        if not parsed.hostname:
+            return False, "URL has no host"
         for rule in self._excludes:
             if rule.matches(parsed):
                 return False, f"excluded by {rule.raw}"
+        if self.unscoped:
+            return True, "unscoped mode (no host allowlist)"
         for rule in self._includes:
             if rule.matches(parsed):
                 return True, f"matched {rule.raw}"
@@ -308,12 +358,28 @@ class Scope:
 
     def summary(self):
         hdrs = ",".join(sorted(self.headers)) or "(none)"
+        mode = "unscoped" if self.unscoped else "scoped"
+        in_scope = "(open)" if self.unscoped else self.in_scope
         return (f"engagement={self.engagement or '(unnamed)'} "
-                f"in_scope={self.in_scope} exclude={self.exclude or '(none)'} "
+                f"mode={mode} "
+                f"in_scope={in_scope} exclude={self.exclude or '(none)'} "
                 f"window={self.window or '(unbounded)'} "
                 f"headers={hdrs} max_rps={self.max_rps or '(cli)'} "
                 f"allow_private={self.allow_private} "
                 f"assessment={self.assessment.get('type', '(unspecified)')}")
+
+
+def resolve_scope(scope_path=None, unscoped=False, engagement="unscoped"):
+    """Load a scope file or create an explicit open scope for CLI helpers."""
+    if scope_path and unscoped:
+        raise ValueError("use either --scope FILE or --unscoped, not both")
+    if scope_path:
+        return Scope.load(scope_path)
+    if unscoped:
+        return Scope.open(engagement=engagement)
+    raise ValueError(
+        "scope required: pass --scope FILE, or --unscoped for an explicit "
+        "open assessment")
 
 
 def _sha256_file(path):
@@ -338,6 +404,8 @@ def create_lock(scope_path, lock_path=None):
         "scope": str(scope_path),
         "sha256": _sha256_file(scope_path),
         "engagement": sc.engagement,
+        "mode": "unscoped" if sc.unscoped else "scoped",
+        "unscoped": sc.unscoped,
         "in_scope": sc.in_scope,
         "exclude": sc.exclude,
         "window": sc.window,

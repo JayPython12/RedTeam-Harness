@@ -614,11 +614,13 @@ def generate_report(findings, output_dir, targets, scope=None,
         f"",
     ]
     if scope is not None:
+        scoped = not getattr(scope, "unscoped", False)
         lines += [
             "## Engagement",
             "",
             f"**Engagement:** {scope.engagement or '(unnamed)'}",
-            f"**In scope:** {', '.join(scope.in_scope)}",
+            f"**Mode:** {'scoped' if scoped else 'unscoped (open — no host allowlist)'}",
+            f"**In scope:** {', '.join(scope.in_scope) if scoped else '(open — no host allowlist)'}",
             f"**Excluded:** {', '.join(scope.exclude) or '(none)'}",
             f"**Window:** {scope.window or '(unbounded)'}",
             "",
@@ -813,6 +815,9 @@ def main():
                               "authenticated browser session")
     mod_grp.add_argument("--runtime-pages",
                          help="comma-separated SPA routes to visit")
+    mod_grp.add_argument("--runtime-config",
+                         help="api-recon style JSON config for credential-free "
+                              "browser stubs/mocks and response neutralisation")
     mod_grp.add_argument("--har", help="HAR file to import into the observation "
                                        "store and route graph")
     mod_grp.add_argument("--transactions",
@@ -971,7 +976,13 @@ def main():
     safety_grp = parser.add_argument_group("Safety")
     safety_grp.add_argument("--scope",
                             help="Engagement scope file (YAML/JSON); every "
-                                 "request host must match in_scope and not exclude")
+                                 "request host must match in_scope and not exclude "
+                                 "(use scope mode: open for an open assessment)")
+    safety_grp.add_argument("--unscoped", "--no-scope", dest="unscoped",
+                            action="store_true",
+                            help="Explicit open assessment with no in_scope host "
+                                 "allowlist (rate limit, excludes, stop file, "
+                                 "budget, audit and risk gates still apply)")
     safety_grp.add_argument("--require-lock", action="store_true",
                             help="Refuse to run unless the scope file matches "
                                  "its SHA-256 lock (<scope>.lock)")
@@ -1005,6 +1016,11 @@ def main():
         print(text)
         return 0 if matches else 2
 
+    if args.scope and args.unscoped:
+        print("[SCOPE] use either --scope FILE or --unscoped, not both "
+              "(a scope file can set mode: open)")
+        sys.exit(2)
+
     target_manifest = None
     if args.target_manifest:
         try:
@@ -1021,6 +1037,10 @@ def main():
         for warning in warnings:
             print(f"[TARGETS] warning: {warning}")
         if target_manifest.scope_path:
+            if args.unscoped:
+                print("[TARGETS] --unscoped conflicts with manifest scope; use "
+                      "mode: open in the scope file or remove the manifest scope")
+                sys.exit(2)
             if args.scope and Path(args.scope).resolve() != \
                     target_manifest.scope_path.resolve():
                 print("[TARGETS] --scope does not match manifest scope")
@@ -1043,20 +1063,28 @@ def main():
             for reason in reasons:
                 print(f"  - {reason}")
             sys.exit(2)
-        if args.scope:
-            if mission_obj.scope_path and \
+        if mission_obj.scope_path:
+            if args.scope and \
                     Path(args.scope).resolve() != mission_obj.scope_path.resolve():
                 print("[MISSION] --scope does not match mission.scope; use one "
                       "authoritative scope file")
                 sys.exit(2)
+            if args.unscoped and not mission_obj.scope.unscoped:
+                print("[MISSION] --unscoped conflicts with scoped mission.scope")
+                sys.exit(2)
+            if not args.scope:
+                args.scope = str(mission_obj.scope_path)
         else:
-            args.scope = str(mission_obj.scope_path)
+            if args.scope:
+                print("[MISSION] mission defines an open scope without a scope "
+                      "file; omit --scope")
+                sys.exit(2)
         print(f"[MISSION] {mission_obj.engagement or '(unnamed)'} "
               f"risk={sorted(mission_obj.allowed_risk)} "
               f"stop={mission_obj.stop_file}")
 
     if args.require_lock and not args.scope:
-        print("[SCOPE] --require-lock needs --scope")
+        print("[SCOPE] --require-lock needs a scope file (--scope or mission.scope)")
         sys.exit(2)
 
     if not args.target and not args.file and target_manifest is None:
@@ -1137,38 +1165,51 @@ def main():
     # ── Engagement scope + rate limit + coverage ledger ─────────
     sc = None
     limiter = None
-    if args.scope:
+    scope_path = args.scope
+    if mission_obj is not None:
+        sc = mission_obj.scope
+        scope_path = (str(mission_obj.scope_path)
+                      if mission_obj.scope_path else None)
+    elif args.scope:
         try:
-            sc = mission_obj.scope if mission_obj is not None else scope_mod.Scope.load(args.scope)
+            sc = scope_mod.Scope.load(args.scope)
         except Exception as e:  # noqa: BLE001
             print(f"[SCOPE] cannot load {args.scope}: {e}")
             sys.exit(2)
-        if getattr(args, "require_lock", False):
-            ok, reason = scope_mod.verify_lock(args.scope, args.scope_lock)
-            if not ok:
-                print(f"[SCOPE] {reason}")
-                sys.exit(2)
+    elif args.unscoped:
+        sc = scope_mod.Scope.open(engagement="unscoped")
+    else:
+        print("[SCOPE] refusing to run without a scope file")
+        print("[SCOPE] pass --scope FILE, or --unscoped for an explicitly "
+              "authorized open assessment with no host allowlist")
+        sys.exit(2)
+
+    if getattr(args, "require_lock", False):
+        ok, reason = scope_mod.verify_lock(scope_path, args.scope_lock)
+        if not ok:
             print(f"[SCOPE] {reason}")
-        bad = [t for t in targets if not sc.permits_url(t)]
-        if bad:
-            print(f"[SCOPE] refusing out-of-scope targets: {bad}")
             sys.exit(2)
-        if not sc.in_window():
-            print(f"[SCOPE] outside engagement window: {sc.window}")
-            sys.exit(2)
-        rps = args.max_rps or sc.max_rps or 0
-        limiter = scope_mod.RateLimiter(rps) if rps else None
-        print(f"[SCOPE] {sc.summary()}")
-        if sc.max_rps and not args.max_rps:
-            print(f"[RATE] scope cap {sc.max_rps:g} rps (from {args.scope})")
-    elif args.max_rps:
-        limiter = scope_mod.RateLimiter(args.max_rps)
-        print(f"[RATE] global cap {args.max_rps} rps")
+        print(f"[SCOPE] {reason}")
+    bad = [t for t in targets if not sc.permits_url(t)]
+    if bad:
+        print(f"[SCOPE] refusing out-of-scope targets: {bad}")
+        sys.exit(2)
+    if not sc.in_window():
+        print(f"[SCOPE] outside engagement window: {sc.window}")
+        sys.exit(2)
+    rps = args.max_rps or sc.max_rps or 0
+    limiter = scope_mod.RateLimiter(rps) if rps else None
+    print(f"[SCOPE] {sc.summary()}")
+    if sc.unscoped:
+        print("[SCOPE] open mode: no in_scope host allowlist; excludes, window, "
+              "rate limit, stop file, budget, audit and risk gates still apply")
+    if sc.max_rps and not args.max_rps:
+        source = scope_path or "scope"
+        print(f"[RATE] scope cap {sc.max_rps:g} rps (from {source})")
 
     scoped_headers = []
     if target_manifest is not None:
-        if sc is not None:
-            sc.headers.update(target_manifest.default_headers())
+        sc.headers.update(target_manifest.default_headers())
         scoped_headers = target_manifest.scoped_headers()
         if len(target_manifest.targets) == 1:
             target = target_manifest.targets[0]
@@ -1188,10 +1229,10 @@ def main():
 
     mission_hash_start = mission_obj.hash() if mission_obj is not None else None
     scope_hash_start = None
-    if args.scope:
+    if scope_path:
         try:
             scope_hash_start = hashlib.sha256(
-                Path(args.scope).read_bytes()).hexdigest()
+                Path(scope_path).read_bytes()).hexdigest()
         except OSError:
             scope_hash_start = None
 
@@ -1216,6 +1257,8 @@ def main():
                 "mission": str(mission_obj.path) if mission_obj else None,
                 "mission_hash": mission_hash_start,
                 "scope": sc.summary() if sc else None,
+                "scope_mode": "unscoped" if sc.unscoped else "scoped",
+                "scope_path": scope_path,
                 "scope_hash": scope_hash_start,
                 "audit_path": str(audit_path),
             })
@@ -1236,36 +1279,32 @@ def main():
         hname, sep, hvalue = args.header.partition(":")
         if sep and hname.strip():
             cli_headers[hname.strip()] = hvalue.strip()
-    if sc is not None:
-        sc.headers.update(cli_headers)
+    sc.headers.update(cli_headers)
 
     scope_mod.install_guard(sc, limiter, coverage=cov,
-                            headers=(sc.headers if sc is not None else cli_headers),
+                            headers=sc.headers,
                             scoped_headers=scoped_headers)
 
     if getattr(args, "provision", None) and not getattr(args, "identities", None):
-        if not getattr(args, "scope", None):
-            print("[PROVISION] skipped: --provision needs --scope", flush=True)
-        else:
+        try:
+            import provision as provision_mod
+            with open(args.provision) as fh:
+                cfg = json.load(fh)
+            os.makedirs(args.output, exist_ok=True)
+            out = provision_mod.provision(cfg, sc)
+            path = os.path.join(args.output, "identities.json")
+            with open(path, "w") as fh:
+                json.dump(out, fh, indent=2)
             try:
-                import provision as provision_mod
-                with open(args.provision) as fh:
-                    cfg = json.load(fh)
-                os.makedirs(args.output, exist_ok=True)
-                out = provision_mod.provision(cfg, args.scope)
-                path = os.path.join(args.output, "identities.json")
-                with open(path, "w") as fh:
-                    json.dump(out, fh, indent=2)
-                try:
-                    os.chmod(path, 0o600)
-                except OSError:
-                    pass
-                args.identities = path
-                print(f"[PROVISION] wrote {path} "
-                      f"({len(out.get('identities') or {})} identities)",
-                      flush=True)
-            except Exception as exc:  # noqa: BLE001
-                print(f"[PROVISION] failed: {exc}", flush=True)
+                os.chmod(path, 0o600)
+            except OSError:
+                pass
+            args.identities = path
+            print(f"[PROVISION] wrote {path} "
+                  f"({len(out.get('identities') or {})} identities)",
+                  flush=True)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[PROVISION] failed: {exc}", flush=True)
 
     store = None
     try:
@@ -1340,7 +1379,8 @@ def main():
                     cookies=owner_cookies,
                     headers=(sc.headers if sc is not None else cli_headers),
                     paths=pages, store=store,
-                    identity="owner" if owner_cookies else None)
+                    identity="owner" if owner_cookies else None,
+                    config=getattr(args, "runtime_config", None))
                 for row in found:
                     _add_route(row, t)
             print(f"[RUNTIME] captured {len(route_objects)} total routes")
@@ -1450,8 +1490,8 @@ def main():
         no_scope = [name for name in selected
                     if tool_registry.get(name).get("requires_scope") and sc is None]
         if no_scope:
-            print(f"[TOOLS] warning: scope-required tools without --scope: "
-                  f"{', '.join(no_scope)}")
+            print(f"[TOOLS] warning: scope-required tools without an explicit "
+                  f"scope context: {', '.join(no_scope)}")
 
     def tool_risk(name):
         return (tool_registry.risk_for(name, args) if tool_registry is not None
@@ -1618,7 +1658,7 @@ def main():
                       if mission_obj is not None else None})
         integrity_ok, integrity_errors, audit_info = verify_run_integrity(
             audit_path, mission_obj, mission_hash_start,
-            args.scope, scope_hash_start)
+            scope_path, scope_hash_start)
         if not integrity_ok:
             print("[AUDIT] report gate failed:")
             for error in integrity_errors:

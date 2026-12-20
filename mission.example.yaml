@@ -2,6 +2,10 @@ engagement: example-engagement
 authorization: "Replace with the program/contract reference, signatory, and date"
 scope: scope.example.yaml
 
+# For an explicitly open/unscoped assessment with no host allowlist, remove
+# `scope:` and set `mode: open` (or `unscoped: true`). Authorization, risk
+# approvals, stop file, budget and data-handling still apply.
+
 # Exact risk classes the operator approved. Read-only is the safe default.
 # Add state_change / credential / financial / destructive / exfil only after
 # explicit written approval.

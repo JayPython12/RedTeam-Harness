@@ -1,0 +1,24 @@
+name: api-security
+description: Authorized REST/GraphQL/WebSocket/SOAP API security assessment.
+  Maps the api-recon surface handoff and api-security hunting phases to harness
+  modules and OWASP API Top 10 2023.
+frameworks: [OWASP-API-Top10-2023, OWASP-WSTG, MITRE-ATTACK, PTES]
+phases:
+  - name: API surface and spec discovery
+    modules: [openapi_drive, shadow_api, discovery, paths]
+  - name: Authentication and tokens
+    modules: [auth, jwt_audit, oauth, oauth_flow, oidc, captcha]
+  - name: Object and function authorization
+    modules: [authz, idor, graphql_authz, objects]
+  - name: GraphQL and parser abuse
+    modules: [graphql_authz, api_advanced]
+  - name: REST input validation
+    modules: [injection, sqli, xss, coverage_fuzz, deser, fileupload]
+  - name: Business logic and races
+    modules: [bizlogic, flow_engine, race_engine]
+  - name: WebSocket and protocol surfaces
+    modules: [websocket, protocol]
+  - name: Rate limits and trust boundaries
+    modules: [api_advanced, waf]
+  - name: Data exposure and inventory regression
+    modules: [creds, api_advanced, shadow_api, protocol]

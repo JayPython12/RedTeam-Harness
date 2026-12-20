@@ -195,10 +195,14 @@ def _signup(session, method, url, kwargs):
     return r
 
 
-def provision(cfg, scope_path):
+def provision(cfg, scope_path=None, unscoped=False):
     if cfg.get("confirm") is not True or cfg.get("allow_account_creation") is not True:
         raise RuntimeError("confirm and allow_account_creation must be true")
-    sc = scope_mod.Scope.load(scope_path)
+    if isinstance(scope_path, scope_mod.Scope):
+        sc = scope_path
+    else:
+        sc = scope_mod.resolve_scope(scope_path, unscoped,
+                                     engagement="provision")
     base = cfg["base_url"]
     if not sc.permits_url(base):
         raise RuntimeError(f"base URL out of scope: {base}")
@@ -266,11 +270,20 @@ def main():
     ap = argparse.ArgumentParser(description="Provision test accounts")
     ap.add_argument("-c", "--config", required=True)
     ap.add_argument("-o", "--output", required=True)
-    ap.add_argument("--scope", required=True)
+    ap.add_argument("--scope", help="scope YAML/JSON file")
+    ap.add_argument("--unscoped", "--no-scope", dest="unscoped",
+                    action="store_true",
+                    help="explicit open assessment (no in_scope host allowlist)")
     args = ap.parse_args()
+    try:
+        sc = scope_mod.resolve_scope(args.scope, args.unscoped,
+                                     engagement="provision")
+    except Exception as e:  # noqa: BLE001
+        print(f"[SCOPE] {e}", file=sys.stderr)
+        return 2
     cfg = json.load(open(args.config))
     try:
-        out = provision(cfg, args.scope)
+        out = provision(cfg, sc)
     except Exception as e:  # noqa: BLE001
         print(f"[FAIL] {type(e).__name__}: {e}", file=sys.stderr)
         return 2

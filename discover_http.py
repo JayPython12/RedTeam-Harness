@@ -94,6 +94,12 @@ PARAM_RE = re.compile(
 FIELD_RE = re.compile(r"""([A-Za-z_$][\w$]*)\s*:""")
 PLACEHOLDER_RE = re.compile(r"""(?:\{(\w+)\}|:(\w+)|\$\{(\w+)\})""")
 JS_REF_RE = re.compile(r"""["'`]([^"'`\s]+\.js(?:\?[^"'`\s]*)?)["'`]""", re.I)
+API_PATH_RE = re.compile(
+    r"/(?:api|rest|service|services|gateway|graphql|v\d|web|admin|backend|open)"
+    r"(?:/|$)", re.I)
+ASSET_EXT_RE = re.compile(
+    r"\.(?:js|css|png|jpe?g|svg|gif|woff2?|ttf|ico|map|json|mp4|webp)(?:\?|$)",
+    re.I)
 
 
 def _clean_path(value, base_host):
@@ -174,6 +180,51 @@ def _html_scripts(html, base, base_host, scope=None):
     return refs
 
 
+def _matched_object(text, end_idx):
+    """Return the balanced {...} block ending at end_idx, or ''. """
+    depth = 0
+    j = end_idx
+    while j >= 0:
+        if text[j] == "}":
+            depth += 1
+        elif text[j] == "{":
+            depth -= 1
+            if depth == 0:
+                return text[j:end_idx + 1]
+        j -= 1
+    return ""
+
+
+def _chunk_refs(text, base, base_host, scope=None):
+    """Find lazy webpack/Vite chunk URLs from runtime manifests in JS."""
+    out = set()
+    p = urlparse(base)
+    origin = f"{p.scheme}://{p.netloc}"
+    pubs = re.findall(r'(?:\.p|publicPath)\s*=\s*["\']([^"\']*)["\']',
+                      text or "")
+    for m in re.finditer(r'\}\[[A-Za-z_$]\]\s*\+\s*["\']\.js["\']',
+                         text or ""):
+        body = _matched_object(text, m.start())
+        pairs = re.findall(r'(\d+):"([0-9a-fA-F]{6,16})"', body)
+        if not pairs:
+            continue
+        for cid, h in pairs:
+            for pp in (pubs or ["/assets/", "/"]):
+                prefix = pp if pp.endswith("/") else pp + "/"
+                if prefix.startswith("http"):
+                    candidate = f"{prefix}{cid}.{h}.js"
+                else:
+                    prefix = prefix if prefix.startswith("/") else "/" + prefix
+                    candidate = f"{origin}{prefix}{cid}.{h}.js"
+                if _same_origin(candidate, base, base_host, scope):
+                    out.add(candidate)
+    for m in re.finditer(r'["\'](/?assets/[^"\']+\.js)["\']', text or ""):
+        candidate = urljoin(origin + "/", m.group(1))
+        if _same_origin(candidate, base, base_host, scope):
+            out.add(candidate)
+    return out
+
+
 def _manifest_refs(session, base, base_host, scope=None):
     refs = set()
     for path in MANIFESTS:
@@ -216,7 +267,9 @@ def _fetch_js(session, base, base_host, seeds, scope=None):
             continue
         total += len(r.content)
         out.append((url, r.text))
-        for ref in _js_refs(r.text, url, base, base_host, scope):
+        refs = _js_refs(r.text, url, base, base_host, scope)
+        refs |= _chunk_refs(r.text, base, base_host, scope)
+        for ref in refs:
             if ref not in seen:
                 queue.append(ref)
     return out
@@ -350,15 +403,38 @@ def _extract_routes(text, source, base_host):
     return routes
 
 
+def _extract_frontend_routes(text):
+    routes = set()
+    for key in ("path", "to", "redirect", "href"):
+        for m in re.finditer(
+                key + r"""\s*:\s*["'](/[A-Za-z0-9_\-/:]*)["']""",
+                text or ""):
+            path = m.group(1)
+            if (ASSET_EXT_RE.search(path) or API_PATH_RE.search(path)
+                    or path in ("/",)):
+                continue
+            routes.add(path)
+    for m in re.finditer(r'<a[^>]+href=["\'](/[^"\'#?]+)', text or "", re.I):
+        path = m.group(1)
+        if not ASSET_EXT_RE.search(path) and path != "/":
+            routes.add(path)
+    return routes
+
+
 def _dedupe_routes(routes):
     best = {}
     for r in routes:
         key = (r["method"], r["path"])
         prev = best.get(key)
         if prev is None:
-            best[key] = r
+            item = dict(r)
+            src = str(item.get("source") or "static")
+            item["sources"] = sorted({src})
+            best[key] = item
         else:
             prev["params"] = sorted(set(prev["params"]) | set(r["params"]))[:25]
+            src = str(r.get("source") or "static")
+            prev["sources"] = sorted(set(prev.get("sources") or []) | {src})
     return sorted(best.values(), key=lambda r: (r["path"], r["method"]))
 
 
@@ -384,7 +460,7 @@ def _graphql(session, base, host, endpoints, gql):
             return
 
 
-def discover(base, headers=None, scope=None):
+def discover(base, headers=None, scope=None, artifacts=None):
     parsed = urlparse(base)
     host = parsed.hostname or ""
     session = requests.Session()
@@ -392,6 +468,8 @@ def discover(base, headers=None, scope=None):
     if headers:
         session.headers.update(headers)
     endpoints, routes = set(), []
+    frontend_routes = set()
+    js_urls = []
     graphql_fields = {"queries": [], "mutations": [], "endpoint": None}
 
     try:
@@ -400,8 +478,10 @@ def discover(base, headers=None, scope=None):
         host = urlparse(base).hostname or host
         html = r.text
         _harvest_text(endpoints, html, host)
+        frontend_routes |= _extract_frontend_routes(html)
         seeds = _html_scripts(html, base, host, scope) | _manifest_refs(
             session, base, host, scope)
+        seeds |= _chunk_refs(html, base, host, scope)
     except Exception:  # noqa: BLE001
         html, seeds = "", set()
 
@@ -411,10 +491,13 @@ def discover(base, headers=None, scope=None):
                                    re.S | re.I))
     if inline:
         _harvest_text(endpoints, inline, host)
+        frontend_routes |= _extract_frontend_routes(inline)
         routes.extend(_extract_routes(inline, "inline", host))
 
     for js_url, js_text in _fetch_js(session, base, host, seeds, scope):
+        js_urls.append(js_url)
         _harvest_text(endpoints, js_text, host)
+        frontend_routes |= _extract_frontend_routes(js_text)
         routes.extend(_extract_routes(js_text, "js", host))
 
     for path in OPENAPI:
@@ -454,6 +537,11 @@ def discover(base, headers=None, scope=None):
     routes = _dedupe_routes(routes)
     for r in routes:
         _add(endpoints, r["path"], host)
+    if artifacts is not None:
+        artifacts.update({
+            "js_urls": sorted(set(js_urls)),
+            "frontend_routes": sorted(frontend_routes),
+        })
     return sorted(endpoints), graphql_fields, routes
 
 
@@ -468,13 +556,22 @@ def main():
                     help="Playwright storage_state.json for an authenticated session")
     ap.add_argument("--runtime-pages",
                     help="comma-separated SPA routes to visit after the entry page")
+    ap.add_argument("--runtime-config",
+                    help="api-recon style JSON config with mock auth cookies, "
+                         "localStorage, stubs and response-code neutralisation")
     ap.add_argument("--har", help="HAR file to import into the store and routes")
     ap.add_argument("--store", help="SQLite transaction store "
                                     "(default: <output>/transactions.db)")
     ap.add_argument("--scope", help="scope YAML/JSON; enforced for HTTP and browser passes")
+    ap.add_argument("--unscoped", "--no-scope", dest="unscoped",
+                    action="store_true",
+                    help="explicit open assessment (no in_scope host allowlist)")
     ap.add_argument("--max-rps", type=float, default=0,
                     help="global rate cap for the static pass (0 = scope/default)")
     args = ap.parse_args()
+    if args.scope and args.unscoped:
+        print("[SCOPE] use either --scope FILE or --unscoped, not both")
+        return 2
 
     base = args.target if args.target.startswith(("http://", "https://")) else f"https://{args.target}"
     headers = {}
@@ -485,15 +582,22 @@ def main():
         headers = identity.headers(owner)
 
     sc = None
-    if args.scope:
+    if args.scope or args.unscoped:
         import scope as scope_mod
-        sc = scope_mod.Scope.load(args.scope)
+        try:
+            sc = scope_mod.resolve_scope(args.scope, args.unscoped,
+                                         engagement="discover")
+        except Exception as e:  # noqa: BLE001
+            print(f"[SCOPE] {e}")
+            return 2
         if not sc.permits_url(base):
             print(f"[SCOPE] refusing out-of-scope target: {base}")
             return 2
         rps = args.max_rps or sc.max_rps or 0
         scope_mod.install_guard(sc, scope_mod.RateLimiter(rps) if rps else None)
         print(f"[SCOPE] {sc.summary()}")
+        if sc.unscoped:
+            print("[SCOPE] open mode: no in_scope host allowlist")
 
     os.makedirs(args.output, exist_ok=True)
     store = None
@@ -503,7 +607,9 @@ def main():
         store = transactions.Store(store_path)
         print(f"[STORE] {store_path}")
 
-    endpoints, gql, routes = discover(base, headers=headers, scope=sc)
+    static_artifacts = {}
+    endpoints, gql, routes = discover(base, headers=headers, scope=sc,
+                                      artifacts=static_artifacts)
     if store is not None:
         store.add_routes(routes)
 
@@ -514,7 +620,8 @@ def main():
         runtime_routes = runtime_harvest.harvest(
             base, scope=sc, storage_state=args.runtime_storage,
             cookies=(owner or {}).get("cookies"), headers=headers, paths=pages,
-            store=store, identity="owner" if owner else None)
+            store=store, identity="owner" if owner else None,
+            config=args.runtime_config)
         routes = _dedupe_routes(routes + runtime_routes)
         print(f"[runtime] {len(runtime_routes)} routes captured")
 
@@ -540,6 +647,68 @@ def main():
     if args.runtime:
         with open(os.path.join(args.output, "runtime_routes.json"), "w") as fh:
             json.dump({"target": base, "routes": runtime_routes}, fh, indent=2)
+
+    # api-recon compatible artifacts: static endpoints, frontend routes,
+    # chunk map, parameter candidates and a merged site map.
+    api_static = sorted(ep for ep in endpoints if API_PATH_RE.search(ep))
+    other_paths = sorted(ep for ep in endpoints if not API_PATH_RE.search(ep))
+    static_route_paths = sorted({r["path"] for r in routes
+                                 if r.get("source") != "runtime"})
+    with open(os.path.join(args.output, "api_static.txt"), "w") as fh:
+        fh.write("\n".join(api_static) + ("\n" if api_static else ""))
+    with open(os.path.join(args.output, "paths_other.txt"), "w") as fh:
+        fh.write("\n".join(other_paths) + ("\n" if other_paths else ""))
+    with open(os.path.join(args.output, "routes.txt"), "w") as fh:
+        routes_txt = sorted(set(static_artifacts.get("frontend_routes") or [])
+                            | set(static_route_paths))
+        fh.write("\n".join(routes_txt) + ("\n" if routes_txt else ""))
+    chunk_basenames = sorted({os.path.basename(urlparse(u).path)
+                              for u in static_artifacts.get("js_urls") or []})
+    with open(os.path.join(args.output, "chunkmap.txt"), "w") as fh:
+        fh.write("\n".join(chunk_basenames) + ("\n" if chunk_basenames else ""))
+
+    param_merged = []
+    for row in routes:
+        sources = set(row.get("sources") or [row.get("source") or "static"])
+        has_static = bool(sources & {"js", "inline", "static", "openapi"})
+        has_runtime = "runtime" in sources or "har" in sources
+        params = list(row.get("params") or [])
+        if params:
+            confidence = "high" if (has_static and has_runtime) else "medium"
+        else:
+            confidence = "low"
+        param_merged.append({
+            "method": row.get("method"),
+            "path": row.get("path"),
+            "transport": row.get("transport") or "unknown",
+            "fields": params,
+            "sources": sorted(sources),
+            "confidence": confidence,
+        })
+    with open(os.path.join(args.output, "frontend_routes.json"), "w") as fh:
+        json.dump(static_artifacts.get("frontend_routes") or [], fh, indent=2)
+    with open(os.path.join(args.output, "param_candidates.json"), "w") as fh:
+        json.dump(param_merged, fh, indent=2)
+    with open(os.path.join(args.output, "params_merged.json"), "w") as fh:
+        json.dump(param_merged, fh, indent=2)
+    runtime_mode = ("both" if args.runtime and routes else
+                    "runtime" if args.runtime else "static")
+    site_map = {
+        "site": base,
+        "runtimeMode": runtime_mode,
+        "appType": "spa" if static_artifacts.get("js_urls") else "mpa",
+        "apisFromStatic": endpoints,
+        "apisFromRuntime": sorted({r["path"] for r in runtime_routes}),
+        "apis": [f"{r.get('method', 'GET')} {r.get('path')}" for r in routes],
+        "params": param_merged,
+        "frontendRoutes": static_artifacts.get("frontend_routes") or [],
+        "routesVerifiedByClick": [],
+        "limitations": ("runtime pass not run" if not args.runtime else
+                        "automatic exploration; interactive tabs/modals may "
+                        "trigger additional APIs"),
+    }
+    with open(os.path.join(args.output, "site_map.json"), "w") as fh:
+        json.dump(site_map, fh, indent=2)
 
     requests_seed = [{"method": "GET", "path": p, "expect": "authenticated"}
                      for p in endpoints if "?" not in p][:200]
